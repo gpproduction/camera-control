@@ -1,0 +1,80 @@
+# Camera Control
+
+Camera tools for our church production booth. Two parts live in this repo:
+
+- `web/` — **the web app (active work).** A small Node.js server that runs on the
+  production Mac and talks to the cameras; operators open its page in any browser on
+  the network. Tracking-focused: live preview, the camera's own auto tracking on/off,
+  shot size, Tilt Lock, saved shots, Stage Scan and Follow by name.
+- `Sources/`, `Package.swift`, `build.sh` — the Swift macOS app, a fork of
+  [Churchfront Video](https://github.com/Churchfront/churchfront-video) (Apache 2.0, see
+  `NOTICE`). Kept as reference: its VISCA code (`Sources/ControlEngine/PTZ.swift`),
+  tracker (`Sources/CameraControl/Tracker.swift`) and Stage Scan framing math
+  (`Sources/CameraControl/StageScan.swift`, `ShotMath`). Don't delete it.
+
+Switching is done by a separate ATEM app. This project does not control the ATEM.
+
+## Hardware
+
+| Device | Address | Notes |
+| --- | --- | --- |
+| PTZOptics Move 4K (SKU PT20X-4K-WH-G3) | 192.168.1.190 | VISCA over TCP port 5678. Web UI needs a login. Built-in AI auto tracking. |
+| Blackmagic ATEM 1 M/E Production Studio 4K | 192.168.1.15 | Cam 1 on input 1. Not controlled from here. |
+
+One camera today; more may be added, so keep camera config a list.
+
+### Move 4K details learned so far
+
+- **NDI:** Discovery Server must be **Off** or Macs won't find the camera.
+  Stream 1 is 1920x1080/60; stream 2 was changed from 720x480 to 720x408.
+- **Built-in tracking** (web UI: Dashboard → Control → Automation): mode
+  Off / AutoTracking / AutoFraming, Presenter Lock (Select Target), horizontal and
+  vertical composition (Left/Center/Right, Top/Center/Bottom), sensitivity, zoom level
+  (Dynamic / Medium Close Up / Medium Shot / Long Shot), Tilt Lock, start/stop
+  location, target-loss timeout and preset.
+  - Documented HTTP (Move 4K manual, "Starter HTTP Commands"):
+    tracking on `/cgi-bin/ptzctrl.cgi?post_image_value&autotrack&2`,
+    off `/cgi-bin/ptzctrl.cgi?post_image_value&autotrack&3`; home
+    `/cgi-bin/ptzctrl.cgi?ptzcmd&home`; still picture `/snapshot.jpg`.
+    PTZOptics' joystick guide uses `/cgi-bin/param.cgi?set_overlay&autotracking&on|off`.
+    Not yet verified on this camera: from a logged-in browser tab, `snapshot.jpg` and
+    `param.cgi?get_device_conf` didn't answer. Test from the server with the camera login.
+  - The camera's own web UI (firmware webware 1.5.5) uses a REST API, e.g.
+    `GET/POST /api/v1/control/track` returning JSON like
+    `{"trackMode":"tracking","boundingBoxes":"select-target","verticalComposition":"top",
+    "trackingZoomLevel":"mediumshot","tiltLock":"off","lossPosition":"home","lossTime":6,...}`.
+    Its calls carry a per-session login ticket; it isn't publicly documented. Only use it
+    through a proper login with credentials the operator enters, never by copying a
+    browser session.
+  - Default web login is admin/admin unless changed. No VISCA command for tracking is
+    documented. IR remote: F3 tracking on, F4 off.
+  - Vertical composition **Top** gives the least headroom; it still leaves a lot.
+    **Tilt Lock On** (pan only, height set by hand) framed best in testing.
+  - Its motion is much smoother than Churchfront's tracker on this camera.
+- After a camera reboot, the Swift app lost control until restarted. The web app's
+  VISCA connection must reconnect on its own.
+
+### Why Churchfront's tracker struggled on this camera
+
+Its tracker was built for Canon cameras, which report exact angles. For VISCA it
+estimates: fixed 14.4 counts/degree, a guessed field of view, and a linear map from
+speed to VISCA speed steps (`VISCALink.drive`/`driveRaw`). Its learned speed gain is
+clamped to 1.5x. Default latency 0.45 s was tuned for Canon; 0.2 s was far better here.
+Symptoms seen: hunting side to side, tilt running away when zoomed in, lag while
+walking, coasting after the person stops. Its Stage Scan only runs on Canon cameras
+(`StageScan.swift`: "only Canon cameras report where they point").
+
+## Plan for the web app
+
+1. Server (`web/server.js`): Node.js, no npm dependencies. VISCA over TCP with
+   auto-reconnect, camera CGI calls, snapshot proxy for preview, JSON config file.
+2. Page (`web/public/`): plain HTML/JS. Person detection runs in the browser.
+3. Follow by name = recall the person's saved preset, then turn on the camera's own
+   tracking (Presenter Lock picks the person nearest center). Needs testing.
+4. Our own tracker only if the camera's tracking falls short.
+
+## Working here
+
+- Camera tools refuse to move a camera that's on Live unless told to; keep that rule.
+- Test against the real camera before calling something done. Note what you verified.
+- Branches: work on a branch, open a pull request into `main`.
