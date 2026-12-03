@@ -46,8 +46,7 @@ One camera today; more may be added, so keep camera config a list.
     Its calls carry a per-session login ticket; it isn't publicly documented. Only use it
     through a proper login with credentials the operator enters, never by copying a
     browser session.
-  - Default web login is admin/admin unless changed. No VISCA command for tracking is
-    documented. IR remote: F3 tracking on, F4 off.
+  - No VISCA command for tracking is documented. IR remote: F3 tracking on, F4 off.
   - Vertical composition **Top** gives the least headroom; it still leaves a lot.
     **Tilt Lock On** (pan only, height set by hand) framed best in testing.
   - Its motion is much smoother than Churchfront's tracker on this camera.
