@@ -61,7 +61,7 @@ test("only answers this Mac by default; opened to the network it wants the acces
   } finally { lan.kill(); }
 });
 
-test("snapshot goes through with a Digest login", async () => {
+test("snapshot goes through with a SHA-256 Digest login (Move 4K G3)", async () => {
   const r = await fetch(base + "/api/cam/cam1/snapshot");
   assert.equal(r.status, 200);
   assert.equal(r.headers.get("content-type"), "image/jpeg");

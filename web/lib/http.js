@@ -4,7 +4,7 @@
 import http from "node:http";
 import crypto from "node:crypto";
 
-const md5 = (s) => crypto.createHash("md5").update(s).digest("hex");
+const hash = (alg, s) => crypto.createHash(alg).update(s).digest("hex");
 
 function once(host, port, path, headers, timeout) {
   return new Promise((resolve, reject) => {
@@ -27,13 +27,19 @@ function once(host, port, path, headers, timeout) {
 function digestHeader(challenge, { user, pass }, path) {
   const f = {};
   for (const m of challenge.matchAll(/(\w+)="?([^",]*)"?/g)) f[m[1].toLowerCase()] = m[2];
+  // PTZOptics G3 firmware asks for SHA-256; older cameras use MD5 (RFC 7616).
+  const name = (f.algorithm || "MD5").toUpperCase();
+  const sess = name.endsWith("-SESS");
+  const alg = name.startsWith("SHA-256") ? "sha256" : "md5";
+  const H = (x) => hash(alg, x);
   const cnonce = crypto.randomBytes(8).toString("hex");
   const nc = "00000001";
-  const ha1 = md5(`${user}:${f.realm}:${pass}`);
-  const ha2 = md5(`GET:${path}`);
+  let ha1 = H(`${user}:${f.realm}:${pass}`);
+  if (sess) ha1 = H(`${ha1}:${f.nonce}:${cnonce}`);
+  const ha2 = H(`GET:${path}`);
   const qop = f.qop ? f.qop.split(",")[0].trim() : null;
-  const response = qop ? md5(`${ha1}:${f.nonce}:${nc}:${cnonce}:${qop}:${ha2}`) : md5(`${ha1}:${f.nonce}:${ha2}`);
-  let h = `Digest username="${user}", realm="${f.realm}", nonce="${f.nonce}", uri="${path}", response="${response}"`;
+  const response = qop ? H(`${ha1}:${f.nonce}:${nc}:${cnonce}:${qop}:${ha2}`) : H(`${ha1}:${f.nonce}:${ha2}`);
+  let h = `Digest username="${user}", realm="${f.realm}", nonce="${f.nonce}", uri="${path}", algorithm=${f.algorithm || "MD5"}, response="${response}"`;
   if (qop) h += `, qop=${qop}, nc=${nc}, cnonce="${cnonce}"`;
   if (f.opaque) h += `, opaque="${f.opaque}"`;
   return h;
