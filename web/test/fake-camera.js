@@ -1,0 +1,54 @@
+// A pretend PTZOptics camera for tests: VISCA over TCP that answers position inquiries and
+// records commands, and an HTTP server that wants a Digest login for its pictures and commands.
+
+import net from "node:net";
+import http from "node:http";
+import crypto from "node:crypto";
+
+const md5 = (s) => crypto.createHash("md5").update(s).digest("hex");
+
+export async function fakeCamera({ user = "admin", pass = "secret" } = {}) {
+  const cam = { commands: [], http: [], pan: 0, tilt: 0, zoom: 0, sockets: new Set() };
+  const nib = (v) => { v &= 0xffff; return [12, 8, 4, 0].map((s) => (v >> s) & 0x0f); };
+
+  const visca = net.createServer((s) => {
+    cam.sockets.add(s);
+    s.on("close", () => cam.sockets.delete(s));
+    s.on("error", () => {});
+    let buf = Buffer.alloc(0);
+    s.on("data", (d) => {
+      buf = Buffer.concat([buf, d]);
+      let end;
+      while ((end = buf.indexOf(0xff)) >= 0) {
+        const m = [...buf.subarray(0, end + 1)];
+        buf = buf.subarray(end + 1);
+        cam.commands.push(m);
+        if (m[1] === 0x09 && m[2] === 0x06 && m[3] === 0x12) s.write(Buffer.from([0x90, 0x50, ...nib(cam.pan), ...nib(cam.tilt), 0xff]));
+        else if (m[1] === 0x09 && m[2] === 0x04 && m[3] === 0x47) s.write(Buffer.from([0x90, 0x50, ...nib(cam.zoom), 0xff]));
+        else if (m[1] === 0x01) { s.write(Buffer.from([0x90, 0x41, 0xff])); s.write(Buffer.from([0x90, 0x51, 0xff])); }
+      }
+    });
+  });
+  await new Promise((r) => visca.listen(0, "127.0.0.1", r));
+
+  const nonce = crypto.randomBytes(8).toString("hex");
+  const web = http.createServer((req, res) => {
+    const a = req.headers.authorization || "";
+    const f = {};
+    for (const m of a.matchAll(/(\w+)="?([^",]*)"?/g)) f[m[1]] = m[2];
+    const ha1 = md5(`${user}:cam:${pass}`), ha2 = md5(`GET:${f.uri}`);
+    const ok = a.startsWith("Digest") && f.response === md5(`${ha1}:${nonce}:${f.nc}:${f.cnonce}:${f.qop}:${ha2}`) && f.uri === req.url;
+    cam.http.push({ url: req.url, ok });
+    if (!ok) { res.writeHead(401, { "WWW-Authenticate": `Digest realm="cam", nonce="${nonce}", qop="auth"` }); return res.end(); }
+    if (req.url === "/snapshot.jpg") { res.writeHead(200, { "Content-Type": "image/jpeg" }); return res.end(Buffer.from([0xff, 0xd8, 0xff, 0xd9])); }
+    if (req.url.startsWith("/cgi-bin/ptzctrl.cgi?post_image_value&autotrack&")) { cam.tracking = req.url.endsWith("&2"); res.writeHead(200); return res.end("ok"); }
+    res.writeHead(404); res.end();
+  });
+  await new Promise((r) => web.listen(0, "127.0.0.1", r));
+
+  cam.viscaPort = visca.address().port;
+  cam.httpPort = web.address().port;
+  cam.close = () => { for (const s of cam.sockets) s.destroy(); visca.close(); web.close(); };
+  cam.dropConnections = () => { for (const s of cam.sockets) s.destroy(); };
+  return cam;
+}

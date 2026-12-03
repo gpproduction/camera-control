@@ -1,0 +1,88 @@
+// End-to-end: run the real server against the pretend camera.
+// Run with `npm test` in web/.
+
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { fakeCamera } from "./fake-camera.js";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const PORT = 18000 + Math.floor(Math.random() * 1000);
+const base = `http://127.0.0.1:${PORT}`;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let cam, server, configFile;
+
+const get = async (p) => (await fetch(base + p)).json();
+const post = async (p, b = {}) => (await fetch(base + p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) })).json();
+const sent = (prefix) => cam.commands.filter((m) => prefix.every((b, i) => m[i] === b));
+
+before(async () => {
+  cam = await fakeCamera();
+  configFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cc-")), "config.json");
+  fs.writeFileSync(configFile, JSON.stringify({ cameras: [{ id: "cam1", name: "Cam 1", host: "127.0.0.1", viscaPort: cam.viscaPort, httpPort: cam.httpPort, login: { user: "admin", pass: "secret" }, shots: [] }] }));
+  server = spawn(process.execPath, [path.join(here, "..", "server.js")], { env: { ...process.env, PORT: String(PORT), CAMERA_CONTROL_CONFIG: configFile }, stdio: "ignore" });
+  for (let i = 0; i < 50; i++) { try { if ((await get("/api/state")).cameras[0].online) break; } catch {} await wait(100); }
+});
+after(() => { server?.kill(); cam?.close(); });
+
+test("connects over VISCA and serves the page", async () => {
+  const s = await get("/api/state");
+  assert.equal(s.cameras[0].online, true);
+  assert.equal(s.cameras[0].hasLogin, true);
+  const html = await (await fetch(base + "/")).text();
+  assert.match(html, /Camera Control/);
+});
+
+test("never sends the camera password to the page", async () => {
+  const s = JSON.stringify(await get("/api/setup")) + JSON.stringify(await get("/api/state"));
+  assert.ok(!s.includes("secret"));
+});
+
+test("snapshot goes through with a Digest login", async () => {
+  const r = await fetch(base + "/api/cam/cam1/snapshot");
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("content-type"), "image/jpeg");
+  assert.ok(cam.http.some((h) => h.url === "/snapshot.jpg" && h.ok));
+});
+
+test("joystick stops by itself if the page goes quiet", async () => {
+  const before = sent([0x81, 0x01, 0x06, 0x01]).length;
+  await post("/api/cam/cam1/drive", { pan: 0.5, tilt: 0 });
+  await wait(900);
+  const drives = sent([0x81, 0x01, 0x06, 0x01]).slice(before);
+  assert.equal(drives[0][6], 0x02, "panned right");
+  const last = drives.at(-1);
+  assert.deepEqual([last[6], last[7]], [0x03, 0x03], "then stopped");
+});
+
+test("tracking on and off use the documented command", async () => {
+  assert.equal((await post("/api/cam/cam1/tracking", { on: true })).ok, true);
+  assert.equal(cam.tracking, true);
+  assert.equal((await post("/api/cam/cam1/tracking", { on: false })).ok, true);
+  assert.equal(cam.tracking, false);
+});
+
+test("save a shot, then follow: tracking off, recall, settle, tracking on", async () => {
+  const saved = await post("/api/cam/cam1/shot/save", { name: "Pastor" });
+  assert.equal(saved.shot.preset, 10);
+  assert.ok(sent([0x81, 0x01, 0x04, 0x3f, 0x01, 10]).length, "stored preset 10 on the camera");
+  const r = await post("/api/cam/cam1/shot/recall", { name: "Pastor", follow: true });
+  assert.equal(r.ok, true);
+  assert.equal(r.settled, true);
+  assert.ok(sent([0x81, 0x01, 0x04, 0x3f, 0x02, 10]).length, "recalled preset 10");
+  assert.equal(cam.tracking, true);
+  const saved2 = JSON.parse(fs.readFileSync(configFile, "utf8"));
+  assert.equal(saved2.cameras[0].shots[0].name, "Pastor");
+});
+
+test("reconnects on its own after the camera drops the connection (e.g. a reboot)", async () => {
+  cam.dropConnections();
+  await wait(300);
+  assert.equal((await get("/api/state")).cameras[0].online, false);
+  for (let i = 0; i < 50 && !(await get("/api/state")).cameras[0].online; i++) await wait(100);
+  assert.equal((await get("/api/state")).cameras[0].online, true);
+});

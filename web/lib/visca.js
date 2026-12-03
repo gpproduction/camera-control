@@ -1,0 +1,143 @@
+// VISCA over TCP (PTZOptics port 5678). One connection per camera that redials on its
+// own, so a camera reboot or unplugged cable never leaves the app needing a restart.
+
+import net from "node:net";
+import { EventEmitter } from "node:events";
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+export class Visca extends EventEmitter {
+  constructor({ host, port = 5678, name = host }) {
+    super();
+    this.host = host;
+    this.port = port;
+    this.name = name;
+    this.online = false;
+    this.sock = null;
+    this.rx = Buffer.alloc(0);
+    this.pending = []; // inquiries waiting for an answer, oldest first: { kind, len, resolve, timer }
+    this.closed = false;
+    this.lastHeard = 0;
+    this.connect();
+    // A camera that loses power never closes the stream; ask it something now and then.
+    this.ping = setInterval(() => {
+      if (this.online && Date.now() - this.lastHeard > 5000) this.position().catch(() => {});
+      if (this.online && Date.now() - this.lastHeard > 12000) this.drop("no answer");
+    }, 3000);
+  }
+
+  connect() {
+    if (this.closed) return;
+    const s = net.createConnection({ host: this.host, port: this.port });
+    this.sock = s;
+    s.setNoDelay(true);
+    s.setKeepAlive(true, 5000);
+    s.setTimeout(5000, () => { if (!this.online) this.drop("timeout"); });
+    s.on("connect", () => {
+      s.setTimeout(0);
+      this.online = true;
+      this.lastHeard = Date.now();
+      this.emit("state", true);
+    });
+    s.on("data", (d) => this.received(d));
+    s.on("error", (e) => this.drop(e.code || e.message));
+    s.on("close", () => this.drop("closed"));
+  }
+
+  drop(why) {
+    const s = this.sock;
+    if (!s) return;
+    this.sock = null;
+    s.removeAllListeners();
+    s.on("error", () => {});
+    s.destroy();
+    for (const p of this.pending) { clearTimeout(p.timer); p.resolve(null); }
+    this.pending = [];
+    this.rx = Buffer.alloc(0);
+    if (this.online) { this.online = false; this.emit("state", false, why); }
+    if (!this.closed) setTimeout(() => this.connect(), 3000);
+  }
+
+  close() { this.closed = true; clearInterval(this.ping); this.drop("closed by app"); }
+
+  send(bytes) {
+    if (!this.sock || !this.online) return false;
+    this.sock.write(Buffer.from(bytes));
+    return true;
+  }
+
+  // Replies end in FF. "y0 50 …" answers the oldest inquiry of that length; "y0 60 …" refuses one.
+  received(data) {
+    this.lastHeard = Date.now();
+    this.rx = Buffer.concat([this.rx, data]);
+    let end;
+    while ((end = this.rx.indexOf(0xff)) >= 0) {
+      const m = this.rx.subarray(0, end + 1);
+      this.rx = this.rx.subarray(end + 1);
+      if (m.length < 3 || (m[1] !== 0x50 && m[1] !== 0x60) || !this.pending.length) continue;
+      if (m[1] === 0x60) { const p = this.pending.shift(); clearTimeout(p.timer); p.resolve(null); continue; }
+      const i = this.pending.findIndex((p) => p.len === m.length);
+      if (i < 0) continue;
+      const [p] = this.pending.splice(i, 1);
+      clearTimeout(p.timer);
+      p.resolve(Buffer.from(m));
+    }
+  }
+
+  inquire(bytes, len) {
+    return new Promise((resolve) => {
+      if (!this.send(bytes)) return resolve(null);
+      const p = { len, resolve, timer: null };
+      p.timer = setTimeout(() => {
+        const i = this.pending.indexOf(p);
+        if (i >= 0) this.pending.splice(i, 1);
+        resolve(null);
+      }, 800);
+      this.pending.push(p);
+    });
+  }
+
+  static word(m, at) {
+    const v = [0, 1, 2, 3].reduce((a, k) => (a << 4) | (m[at + k] & 0x0f), 0);
+    return v >= 0x8000 ? v - 0x10000 : v;
+  }
+  static nibbles(v) { v &= 0xffff; return [12, 8, 4, 0].map((s) => (v >> s) & 0x0f); }
+
+  /** Where the camera points, in its own counts: { pan, tilt, zoom } or null. */
+  async position() {
+    const [pt, z] = await Promise.all([
+      this.inquire([0x81, 0x09, 0x06, 0x12, 0xff], 11),
+      this.inquire([0x81, 0x09, 0x04, 0x47, 0xff], 7),
+    ]);
+    if (!pt || !z) return null;
+    return { pan: Visca.word(pt, 2), tilt: Visca.word(pt, 6), zoom: Visca.word(z, 2) & 0xffff };
+  }
+
+  /** Drive pan and tilt, each -1 (left / down) to 1 (right / up); 0 stops that axis. */
+  drive(pan, tilt) {
+    const ps = pan === 0 ? 1 : clamp(Math.round(Math.abs(pan) * 0x18), 1, 0x18);
+    const ts = tilt === 0 ? 1 : clamp(Math.round(Math.abs(tilt) * 0x14), 1, 0x14);
+    const p = pan === 0 ? 0x03 : pan < 0 ? 0x01 : 0x02;
+    const t = tilt === 0 ? 0x03 : tilt > 0 ? 0x01 : 0x02;
+    return this.send([0x81, 0x01, 0x06, 0x01, ps, ts, p, t, 0xff]);
+  }
+  stop() { return this.drive(0, 0); }
+
+  /** Zoom -1 (wide) to 1 (tight); 0 stops. */
+  zoom(v) {
+    if (v === 0) return this.send([0x81, 0x01, 0x04, 0x07, 0x00, 0xff]);
+    const s = clamp(Math.round(Math.abs(v) * 7), 0, 7);
+    return this.send([0x81, 0x01, 0x04, 0x07, (v > 0 ? 0x20 : 0x30) | s, 0xff]);
+  }
+
+  /** Straight to a position in the camera's own counts. */
+  goTo({ pan, tilt, zoom }, speed = { pan: 0x14, tilt: 0x12 }) {
+    this.send([0x81, 0x01, 0x06, 0x02, speed.pan, speed.tilt, ...Visca.nibbles(pan), ...Visca.nibbles(tilt), 0xff]);
+    if (zoom != null) this.send([0x81, 0x01, 0x04, 0x47, ...Visca.nibbles(Math.max(0, zoom)), 0xff]);
+  }
+
+  home() { return this.send([0x81, 0x01, 0x06, 0x04, 0xff]); }
+  recall(n) { return this.send([0x81, 0x01, 0x04, 0x3f, 0x02, clamp(n, 0, 254), 0xff]); }
+  store(n) { return this.send([0x81, 0x01, 0x04, 0x3f, 0x01, clamp(n, 0, 254), 0xff]); }
+  focusOnce() { return this.send([0x81, 0x01, 0x04, 0x18, 0x01, 0xff]); }
+}

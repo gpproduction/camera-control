@@ -1,0 +1,13 @@
+{
+  "name": "camera-control-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Web app for PTZ camera tracking control on the production Mac",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": { "node": ">=20" },
+  "license": "Apache-2.0"
+}

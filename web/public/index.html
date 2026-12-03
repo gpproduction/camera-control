@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camera Control</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Camera Control</h1>
+  <select id="camPick" aria-label="Camera"></select>
+  <span id="conn" class="pill">…</span>
+  <button id="setupBtn" class="ghost">Setup</button>
+</header>
+
+<main>
+  <section class="preview">
+    <div class="frame">
+      <img id="pic" alt="">
+      <div id="picNote" class="note"></div>
+    </div>
+  </section>
+
+  <section class="controls">
+    <div class="card">
+      <h2>Tracking</h2>
+      <div class="row">
+        <button id="trackOn" class="big go">Track</button>
+        <button id="trackOff" class="big">Stop tracking</button>
+      </div>
+      <p id="trackState" class="muted">Uses the camera's own auto tracking.</p>
+    </div>
+
+    <div class="card">
+      <h2>Move</h2>
+      <div class="move">
+        <div id="pad" class="pad" aria-label="Joystick: press and drag"><div id="knob"></div></div>
+        <div class="zoom">
+          <button data-zoom="1">Zoom in</button>
+          <button data-zoom="-1">Zoom out</button>
+          <button id="focus" class="ghost">Focus</button>
+          <button id="home" class="ghost">Home</button>
+        </div>
+      </div>
+      <p class="muted">Drag the pad to move. Moving by hand stops tracking.</p>
+    </div>
+
+    <div class="card">
+      <h2>Shots</h2>
+      <ul id="shots"></ul>
+      <form id="saveShot" class="row">
+        <input id="shotName" placeholder="Name this shot, e.g. Pastor" maxlength="40" autocomplete="off">
+        <button type="submit">Save where it is</button>
+      </form>
+      <p class="muted"><b>Follow</b> goes to the shot, then turns on tracking for whoever it frames.</p>
+    </div>
+
+    <details class="card">
+      <summary>Status</summary>
+      <button id="check" class="ghost">Check camera</button>
+      <pre id="log"></pre>
+    </details>
+  </section>
+</main>
+
+<dialog id="setup">
+  <form method="dialog" id="setupForm">
+    <h2>Setup</h2>
+    <div id="camRows"></div>
+    <button type="button" id="addCam" class="ghost">Add camera</button>
+    <p class="muted">The camera login is the one for its web page (default admin / admin). It's kept only on this Mac. Leave the password empty to keep the saved one.</p>
+    <div class="row end">
+      <button value="cancel" class="ghost">Cancel</button>
+      <button id="saveSetup" value="save" class="go">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="app.js" type="module"></script>
+</body>
+</html>

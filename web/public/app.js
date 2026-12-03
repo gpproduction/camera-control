@@ -1,0 +1,169 @@
+const $ = (s) => document.querySelector(s);
+let state = { cameras: [], log: [] };
+let camId = localStorage.getItem("cam") || null;
+const cam = () => state.cameras.find((c) => c.id === camId) || state.cameras[0];
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  return r.json();
+}
+const camApi = (p, body) => api(`/api/cam/${cam().id}/${p}`, body);
+
+// ---------- state ----------
+
+async function refresh() {
+  try { state = await api("/api/state"); } catch { $("#conn").textContent = "Server offline"; $("#conn").className = "pill off"; return; }
+  render();
+}
+function render() {
+  const c = cam();
+  const pick = $("#camPick");
+  pick.innerHTML = state.cameras.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
+  if (!c) {
+    $("#conn").textContent = "No camera"; $("#conn").className = "pill off";
+    $("#picNote").textContent = "Add your camera in Setup.";
+    return;
+  }
+  camId = c.id; pick.value = c.id;
+  $("#conn").textContent = c.online ? "Connected" : "Not connected";
+  $("#conn").className = "pill " + (c.online ? "on" : "off");
+  $(".frame").classList.toggle("tracking", c.tracking === true);
+  $("#trackState").textContent = c.tracking === true ? "Tracking is on (camera's own tracking)." : c.tracking === false ? "Tracking is off." : "Uses the camera's own auto tracking.";
+  $("#shots").innerHTML = c.shots.length ? c.shots.map((s) => `
+    <li><span title="Camera preset ${s.preset}">${esc(s.name)}</span>
+      <button data-go="${esc(s.name)}">Go</button>
+      <button class="go" data-follow="${esc(s.name)}">Follow</button>
+      <button class="ghost" data-del="${esc(s.name)}" aria-label="Delete ${esc(s.name)}">✕</button></li>`).join("")
+    : `<li class="empty">No shots yet. Aim the camera, name the shot, and save it.</li>`;
+  $("#log").textContent = state.log.join("\n");
+}
+const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+
+$("#camPick").onchange = (e) => { camId = e.target.value; try { localStorage.setItem("cam", camId); } catch {} render(); };
+
+// ---------- picture ----------
+// A still from the camera a few times a second. It only asks for the next one once the
+// last has arrived, so a slow camera is never flooded.
+
+let picBusy = false, picFails = 0;
+function nextPicture() {
+  const c = cam();
+  if (!c || picBusy || document.hidden) return;
+  picBusy = true;
+  const img = new Image();
+  img.onload = () => { $("#pic").src = img.src; picBusy = false; picFails = 0; $("#picNote").textContent = ""; };
+  img.onerror = () => { picBusy = false; if (++picFails > 3) $("#picNote").textContent = "No picture from the camera. Check its login in Setup, or Status → Check camera."; };
+  img.src = `/api/cam/${c.id}/snapshot?t=${Date.now()}`;
+}
+setInterval(nextPicture, 300);
+
+// ---------- tracking ----------
+
+async function tracking(on) {
+  const r = await camApi("tracking", { on });
+  if (!r.ok) alert(`The camera didn't accept the tracking command.\n\n${JSON.stringify(r.tried, null, 1)}`);
+  refresh();
+}
+$("#trackOn").onclick = () => tracking(true);
+$("#trackOff").onclick = () => tracking(false);
+
+// ---------- joystick ----------
+
+const pad = $("#pad"), knob = $("#knob");
+let driving = null, driveVec = { pan: 0, tilt: 0 };
+function setVec(e) {
+  const r = pad.getBoundingClientRect();
+  let x = (e.clientX - r.left - r.width / 2) / (r.width / 2), y = (e.clientY - r.top - r.height / 2) / (r.height / 2);
+  const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+  knob.style.transform = `translate(${x * 52}px, ${y * 52}px)`;
+  // Gentle near the middle, full speed at the edge.
+  const curve = (v) => Math.sign(v) * Math.max(0, (Math.abs(v) - 0.08) / 0.92) ** 2;
+  driveVec = { pan: curve(x), tilt: curve(-y) };
+}
+pad.addEventListener("pointerdown", async (e) => {
+  pad.setPointerCapture(e.pointerId);
+  setVec(e);
+  if (cam()?.tracking) tracking(false);
+  camApi("drive", driveVec);
+  driving = setInterval(() => camApi("drive", driveVec), 200);
+});
+pad.addEventListener("pointermove", (e) => { if (driving) setVec(e); });
+const release = () => { if (!driving) return; clearInterval(driving); driving = null; knob.style.transform = ""; camApi("stop", {}); };
+pad.addEventListener("pointerup", release);
+pad.addEventListener("pointercancel", release);
+window.addEventListener("blur", release);
+
+for (const b of document.querySelectorAll("[data-zoom]")) {
+  let t = null;
+  const v = Number(b.dataset.zoom) * 0.6;
+  const start = (e) => { e.preventDefault(); camApi("zoom", { v }); t = setInterval(() => camApi("zoom", { v }), 200); };
+  const end = () => { if (t) { clearInterval(t); t = null; camApi("zoom", { v: 0 }); } };
+  b.addEventListener("pointerdown", start);
+  b.addEventListener("pointerup", end);
+  b.addEventListener("pointerleave", end);
+  b.addEventListener("pointercancel", end);
+}
+$("#focus").onclick = () => camApi("focus", {});
+$("#home").onclick = async () => { if (cam()?.tracking) await tracking(false); camApi("home", {}); };
+
+// ---------- shots ----------
+
+$("#shots").onclick = async (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.go) { if (cam()?.tracking) await tracking(false); await camApi("shot/recall", { name: b.dataset.go }); }
+  if (b.dataset.follow) {
+    b.disabled = true; b.textContent = "Going…";
+    const r = await camApi("shot/recall", { name: b.dataset.follow, follow: true });
+    if (!r.ok) alert(r.error || `Went to the shot, but the camera didn't accept the tracking command.\n\n${JSON.stringify(r.tried, null, 1)}`);
+  }
+  if (b.dataset.del && confirm(`Delete the shot "${b.dataset.del}"?`)) await camApi("shot/delete", { name: b.dataset.del });
+  refresh();
+};
+$("#saveShot").onsubmit = async (e) => {
+  e.preventDefault();
+  const name = $("#shotName").value.trim(); if (!name) return;
+  const r = await camApi("shot/save", { name });
+  if (!r.ok) return alert(r.error);
+  $("#shotName").value = "";
+  refresh();
+};
+
+// ---------- status ----------
+
+$("#check").onclick = async () => { $("#log").textContent = "Checking…"; $("#log").textContent = JSON.stringify(await camApi("check"), null, 2); };
+
+// ---------- setup ----------
+
+function camRow(c = {}) {
+  const d = document.createElement("div");
+  d.className = "camRow";
+  d.dataset.id = c.id || "";
+  d.innerHTML = `
+    <input name="name" placeholder="Name" value="${esc(c.name || "")}">
+    <input name="host" placeholder="Camera address, e.g. 192.168.1.190" value="${esc(c.host || "")}">
+    <input name="viscaPort" placeholder="VISCA port" value="${esc(c.viscaPort || 5678)}">
+    <input name="user" placeholder="Login" value="${esc(c.user || "")}" autocomplete="off">
+    <input name="password" type="password" placeholder="${c.hasPassword ? "Password (saved)" : "Password"}" autocomplete="new-password">
+    <button type="button" class="ghost" data-remove>Remove</button>`;
+  d.querySelector("[data-remove]").onclick = () => d.remove();
+  return d;
+}
+$("#setupBtn").onclick = async () => {
+  const s = await api("/api/setup");
+  const rows = $("#camRows"); rows.innerHTML = "";
+  (s.cameras.length ? s.cameras : [{}]).forEach((c) => rows.append(camRow(c)));
+  $("#setup").showModal();
+};
+$("#addCam").onclick = () => $("#camRows").append(camRow());
+$("#setup").addEventListener("close", async () => {
+  if ($("#setup").returnValue !== "save") return;
+  const cameras = [...document.querySelectorAll(".camRow")].map((d) => {
+    const v = (n) => d.querySelector(`[name=${n}]`).value.trim();
+    return { id: d.dataset.id || undefined, name: v("name"), host: v("host"), viscaPort: v("viscaPort"), user: v("user"), password: v("password") };
+  });
+  await api("/api/setup", { cameras });
+  refresh();
+});
+
+refresh();
+setInterval(refresh, 1500);

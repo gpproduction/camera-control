@@ -4,3 +4,8 @@ Camera Control.app/
 *.xcodeproj/
 .DS_Store
 __pycache__/
+
+# Web app: camera login lives here, never commit it
+web/config.json
+web/config.json.tmp
+node_modules/
