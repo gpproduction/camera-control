@@ -1,7 +1,7 @@
 {
   "mcpServers": {
-    "cuevideo": {
-      "command": "./Churchfront Video.app/Contents/MacOS/cuevideo-mcp",
+    "camera-control": {
+      "command": "./Camera Control.app/Contents/MacOS/camera-control-mcp",
       "args": []
     }
   }

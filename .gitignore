@@ -1,7 +1,6 @@
 .build/
 .swiftpm/
-CueVideo.app/
-Churchfront Video.app/
+Camera Control.app/
 *.xcodeproj/
 .DS_Store
 __pycache__/

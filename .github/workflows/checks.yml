@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           hits=$(grep -rnE 'NWListener\(|bind\(|listen\(|0\.0\.0\.0|INADDR_ANY' Sources || true)
-          allowed='Sources/CueVideo/ControlServer.swift'
+          allowed='Sources/CameraControl/ControlServer.swift'
           bad=$(printf '%s\n' "$hits" | grep -v "^$allowed:" | grep -v '^$' || true)
           if [ -n "$bad" ]; then
             echo "::error::New network listener found. Bind it to 127.0.0.1, require a key, and add the file to this check's allow list in the same PR (see SECURITY.md)."
@@ -59,13 +59,12 @@ jobs:
           grep -q 'requiredLocalEndpoint = NWEndpoint.hostPort(host: "127.0.0.1"' "$allowed" \
             || { echo "::error::ControlServer no longer binds to 127.0.0.1 only."; exit 1; }
           echo "Only the control server listens, on 127.0.0.1."
-      - name: Dependencies come from Churchfront
-        # Package.resolved is the full list of outside code built into the app.
+      - name: No outside packages
+        # Package.resolved would list any outside code built into the app. There is none today.
         run: |
           set -euo pipefail
-          others=$(grep -oE '"location" : "[^"]+"' Package.resolved | grep -v 'github.com/Churchfront/' || true)
-          if [ -n "$others" ]; then
-            echo "::error::A package from outside Churchfront was added. Name it and why in the PR's Security section, then add it to this check's allow list."
-            printf '%s\n' "$others"; exit 1
+          if [ -f Package.resolved ] && grep -q '"location"' Package.resolved; then
+            echo "::error::An outside Swift package was added. Name it and why in the PR's Security section, then update this check."
+            grep -oE '"location" : "[^"]+"' Package.resolved; exit 1
           fi
-          echo "All packages are Churchfront's own."
+          echo "No outside packages."

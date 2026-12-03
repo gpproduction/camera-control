@@ -51,7 +51,7 @@ const char *ndi_load(void) {
         "/Applications/NDI Router.app/Contents/Frameworks/NTFramework.framework/Versions/A/Frameworks/libndi.dylib",
         "/Applications/NDI Video Monitor.app/Contents/Frameworks/libndi_advanced.dylib",
         // Another app's bundled copy is that app's licence, not ours: only when a developer asks.
-        getenv("CUEVIDEO_NDI_BORROW") ? "/Applications/ProPresenter.app/Contents/Frameworks/libndi.dylib" : NULL,
+        getenv("CAMERACONTROL_NDI_BORROW") ? "/Applications/ProPresenter.app/Contents/Frameworks/libndi.dylib" : NULL,
     };
     for (unsigned i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
         if (!paths[i]) continue;
@@ -111,7 +111,7 @@ void *ndi_recv_open_bw(const char *source_name, bool lowest) {
     rc.color_format = 0;        // BGRX, or BGRA when the source has alpha
     rc.bandwidth = lowest ? 0 : 100;  // lowest: the sender's small preview stream
     rc.allow_video_fields = false;
-    rc.p_ndi_recv_name = "CueVideo";
+    rc.p_ndi_recv_name = "CameraControl";
     return f_recv_create_v3(&rc);
 }
 

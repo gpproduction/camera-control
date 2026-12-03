@@ -1,16 +1,15 @@
 #!/bin/zsh
-# Builds "Churchfront Video.app" (release) next to this script.
-# The executable inside, the bundle ID and the MCP binary keep their CueVideo names on purpose.
+# Builds "Camera Control.app" (release) next to this script.
 set -e
 cd "$(dirname "$0")"
 MODE=${1:-release}
 swift build -c $MODE
-BIN="$(swift build -c $MODE --show-bin-path)/CueVideo"
-APP="Churchfront Video.app"
+BIN="$(swift build -c $MODE --show-bin-path)/CameraControl"
+APP="Camera Control.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/CueVideo"
-cp "$(dirname "$BIN")/cuevideo-mcp" "$APP/Contents/MacOS/cuevideo-mcp"
+cp "$BIN" "$APP/Contents/MacOS/CameraControl"
+cp "$(dirname "$BIN")/camera-control-mcp" "$APP/Contents/MacOS/camera-control-mcp"
 cp Resources/Figtree-VariableFont_wght.ttf "$APP/Contents/Resources/"
 [ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 cat > "$APP/Contents/Info.plist" <<PLIST
@@ -18,10 +17,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Churchfront Video</string>
-  <key>CFBundleDisplayName</key><string>Churchfront Video</string>
-  <key>CFBundleIdentifier</key><string>com.churchfront.cuevideo</string>
-  <key>CFBundleExecutable</key><string>CueVideo</string>
+  <key>CFBundleName</key><string>Camera Control</string>
+  <key>CFBundleDisplayName</key><string>Camera Control</string>
+  <key>CFBundleIdentifier</key><string>com.gpproduction.cameracontrol</string>
+  <key>CFBundleExecutable</key><string>CameraControl</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.2</string>
   <key>CFBundleVersion</key><string>3</string>
@@ -29,7 +28,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
-  <key>NSLocalNetworkUsageDescription</key><string>Churchfront Video controls your ATEM switcher and PTZ cameras and shows NDI video from your network.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Camera Control controls your ATEM switcher and PTZ cameras and shows NDI video from your network.</string>
   <key>NSBonjourServices</key><array><string>_ndi._tcp</string><string>_blackmagic._tcp</string><string>_http._tcp</string></array>
 </dict>
 </plist>

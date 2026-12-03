@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""A pretend ATEM switcher on UDP 9910, for testing CueVideo with no hardware.
+"""A pretend ATEM switcher on UDP 9910, for testing Camera Control with no hardware.
 
     python3 Tools/fake_atem.py [port]
 
 Speaks enough of the ATEM protocol to connect, send its state, take every
-command CueVideo sends, and echo the changes back. Prints each command.
+command Camera Control sends, and echo the changes back. Prints each command.
 Also answers as three VISCA over IP cameras on UDP 52381-52383 (--cams).
 """
 import socket, struct, sys, threading, time
