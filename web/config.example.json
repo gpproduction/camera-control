@@ -5,7 +5,7 @@
       "name": "Cam 1",
       "host": "192.168.1.190",
       "viscaPort": 5678,
-      "login": { "user": "admin", "pass": "your-camera-password" },
+      "user": "admin",
       "shots": []
     }
   ]

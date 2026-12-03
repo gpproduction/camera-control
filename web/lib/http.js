@@ -10,7 +10,12 @@ function once(host, port, path, headers, timeout) {
   return new Promise((resolve, reject) => {
     const req = http.request({ host, port, path, method: "GET", headers, timeout }, (res) => {
       const chunks = [];
-      res.on("data", (c) => chunks.push(c));
+      let size = 0;
+      res.on("data", (c) => {
+        size += c.length;
+        if (size > 8 * 1024 * 1024) { req.destroy(new Error("camera answer too large")); return; } // a picture is well under this
+        chunks.push(c);
+      });
       res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
     });
     req.on("timeout", () => req.destroy(new Error(`no answer from ${host} within ${timeout} ms`)));

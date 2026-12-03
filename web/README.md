@@ -17,21 +17,35 @@ No npm packages: just Node.js.
    npm start
    ```
 
-3. Open <http://localhost:8080> on that Mac. From other devices, use the Mac's address,
-   e.g. `http://192.168.1.50:8080` (System Settings → Network shows it).
+3. Open <http://localhost:8080> on that Mac.
 4. Click **Setup**, add the camera (address `192.168.1.190`, VISCA port `5678`) and the
-   login for the camera's web page. The login is saved only in `web/config.json` on this
-   Mac (git ignores it) and is never sent to the page.
+   login for the camera's web page. The password goes in this Mac's Keychain, never in a
+   file, and is never sent to the page.
+
+### Use it from other devices (iPad, booth laptop)
+
+By default only the production Mac can open the page (see `../SECURITY.md`). To allow other
+devices on the church network, start it with:
+
+```sh
+HOST=0.0.0.0 npm start
+```
+
+The first time, it makes an access key and prints a link with it,
+`http://<this Mac's address>:8080/#key=…`. Open that link once on each device; the browser
+remembers the key. Anyone with the key can move the cameras, so share it only with operators.
+To change the key, delete `web/.access-key` and restart.
 
 ### Start it automatically at login (optional)
 
 ```sh
-sed "s#__WEB_DIR__#$PWD#; s#__NODE__#$(command -v node)#" macos/com.gpproduction.camera-control.plist \
+sed "s#__WEB_DIR__#$PWD#; s#__NODE__#$(command -v node)#; s#__HOST__#127.0.0.1#" macos/com.gpproduction.camera-control.plist \
   > ~/Library/LaunchAgents/com.gpproduction.camera-control.plist
 launchctl load ~/Library/LaunchAgents/com.gpproduction.camera-control.plist
 ```
 
-Logs go to `/tmp/camera-control.log`. To stop it:
+Change `127.0.0.1` to `0.0.0.0` in that command to allow other devices. The access-key
+link is in the log, `/tmp/camera-control.log`. To stop it:
 `launchctl unload ~/Library/LaunchAgents/com.gpproduction.camera-control.plist`.
 
 ## Using it

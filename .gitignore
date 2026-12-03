@@ -9,3 +9,4 @@ __pycache__/
 web/config.json
 web/config.json.tmp
 node_modules/
+web/.access-key

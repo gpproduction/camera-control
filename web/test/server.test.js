@@ -24,7 +24,7 @@ before(async () => {
   cam = await fakeCamera();
   configFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cc-")), "config.json");
   fs.writeFileSync(configFile, JSON.stringify({ cameras: [{ id: "cam1", name: "Cam 1", host: "127.0.0.1", viscaPort: cam.viscaPort, httpPort: cam.httpPort, login: { user: "admin", pass: "secret" }, shots: [] }] }));
-  server = spawn(process.execPath, [path.join(here, "..", "server.js")], { env: { ...process.env, PORT: String(PORT), CAMERA_CONTROL_CONFIG: configFile }, stdio: "ignore" });
+  server = spawn(process.execPath, [path.join(here, "..", "server.js")], { env: { ...process.env, PORT: String(PORT), CAMERA_CONTROL_CONFIG: configFile, CAMERA_CONTROL_NO_KEYCHAIN: "1" }, stdio: "ignore" });
   for (let i = 0; i < 50; i++) { try { if ((await get("/api/state")).cameras[0].online) break; } catch {} await wait(100); }
 });
 after(() => { server?.kill(); cam?.close(); });
@@ -37,9 +37,28 @@ test("connects over VISCA and serves the page", async () => {
   assert.match(html, /Camera Control/);
 });
 
-test("never sends the camera password to the page", async () => {
+test("never sends the camera password to the page, and moves it out of the config file", async () => {
   const s = JSON.stringify(await get("/api/setup")) + JSON.stringify(await get("/api/state"));
   assert.ok(!s.includes("secret"));
+  assert.ok(!fs.readFileSync(configFile, "utf8").includes("secret"));
+  assert.equal((await get("/api/setup")).cameras[0].hasPassword, true);
+});
+
+test("only answers this Mac by default; opened to the network it wants the access key", async () => {
+  const port = PORT + 1;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc-lan-"));
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ cameras: [] }));
+  const lan = spawn(process.execPath, [path.join(here, "..", "server.js")],
+    { env: { ...process.env, PORT: String(port), HOST: "0.0.0.0", CAMERA_CONTROL_CONFIG: path.join(dir, "config.json") }, stdio: ["ignore", "pipe", "ignore"] });
+  let out = "";
+  lan.stdout.on("data", (d) => (out += d));
+  try {
+    for (let i = 0; i < 50 && !out.includes("#key="); i++) await wait(100);
+    const key = out.match(/#key=(\S+)/)[1];
+    assert.equal((await fetch(`http://127.0.0.1:${port}/api/state`)).status, 401);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/api/state`, { headers: { "X-Access-Key": "wrong" } })).status, 401);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/api/state`, { headers: { "X-Access-Key": key } })).status, 200);
+  } finally { lan.kill(); }
 });
 
 test("snapshot goes through with a Digest login", async () => {

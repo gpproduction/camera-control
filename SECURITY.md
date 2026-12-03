@@ -23,7 +23,15 @@ release notes if you'd like.
 - **Outbound only to your gear.** The app connects out to the ATEM switcher, the PTZ cameras
   (Canon HTTP, VISCA over IP) and NDI sources on the local network. It never accepts connections
   from them.
-- **Camera admin login in the Keychain.** The optional Canon admin login is kept in the macOS
+- **The web app (`web/`) stays on this Mac unless opened on purpose.** By default it listens on
+  `127.0.0.1:8080` only. Started with `HOST=0.0.0.0` so an iPad or the booth laptop can use it,
+  every request must carry an access key, made once and kept in `web/.access-key` (readable only
+  by the signed-in user; git ignores it). Anyone with the key can move the cameras, so share the
+  link only with operators, and keep the Mac on the production network, never forwarded from
+  the internet. The page and API are plain HTTP on the local network.
+- **Camera admin login in the Keychain.** The web app keeps each camera's web login password in
+  the login Keychain too ("Camera Control (web)"); `web/config.json` holds only the username.
+- **Camera admin login (Swift app) in the Keychain.** The optional Canon admin login is kept in the macOS
   Keychain, never in the app's settings file. Canon's control protocol is plain HTTP, so keep the
   cameras on a production network or VLAN that guests can't join.
 

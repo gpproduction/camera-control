@@ -3,8 +3,20 @@ let state = { cameras: [], log: [] };
 let camId = localStorage.getItem("cam") || null;
 const cam = () => state.cameras.find((c) => c.id === camId) || state.cameras[0];
 
+// Access key: needed when the server is open to other devices. It arrives once in the link
+// (#key=…), then stays in this browser.
+let key = null;
+try { key = localStorage.getItem("key"); } catch {}
+const fromLink = new URLSearchParams(location.hash.slice(1)).get("key");
+if (fromLink) { key = fromLink; try { localStorage.setItem("key", key); } catch {} history.replaceState(null, "", location.pathname); }
+
 async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const headers = { "Content-Type": "application/json", ...(key ? { "X-Access-Key": key } : {}) };
+  const r = await fetch(path, body === undefined ? { headers } : { method: "POST", headers, body: JSON.stringify(body) });
+  if (r.status === 401) {
+    const k = prompt("Enter the access key for Camera Control (shown on the production Mac when it starts).");
+    if (k) { key = k.trim(); try { localStorage.setItem("key", key); } catch {} return api(path, body); }
+  }
   return r.json();
 }
 const camApi = (p, body) => api(`/api/cam/${cam().id}/${p}`, body);
@@ -53,7 +65,7 @@ function nextPicture() {
   const img = new Image();
   img.onload = () => { $("#pic").src = img.src; picBusy = false; picFails = 0; $("#picNote").textContent = ""; };
   img.onerror = () => { picBusy = false; if (++picFails > 3) $("#picNote").textContent = "No picture from the camera. Check its login in Setup, or Status → Check camera."; };
-  img.src = `/api/cam/${c.id}/snapshot?t=${Date.now()}`;
+  img.src = `/api/cam/${c.id}/snapshot?t=${Date.now()}${key ? `&key=${encodeURIComponent(key)}` : ""}`;
 }
 setInterval(nextPicture, 300);
 

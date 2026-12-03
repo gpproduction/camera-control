@@ -6,6 +6,8 @@
   <key>ProgramArguments</key>
   <array><string>__NODE__</string><string>__WEB_DIR__/server.js</string></array>
   <key>WorkingDirectory</key><string>__WEB_DIR__</string>
+  <key>EnvironmentVariables</key>
+  <dict><key>HOST</key><string>__HOST__</string></dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>StandardOutPath</key><string>/tmp/camera-control.log</string>
