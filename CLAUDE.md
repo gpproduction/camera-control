@@ -127,3 +127,13 @@ The scan grabs a full 1080p frame from RTSP `/1` with ffmpeg (`/frame?full=1`; t
   config); it's on by default.
 - Test against the real camera before calling something done. Note what you verified.
 - Branches: work on a branch, open a pull request into `main`.
+- **Whenever you ask the user to restart Camera Control, give them the exact steps to paste**
+  (they asked for this, Dec 4). It runs in a Terminal window on the production Mac:
+
+  ```sh
+  # In the Terminal window running Camera Control, press Control-C, then:
+  cd ~/Documents/camera-control/web && HOST=0.0.0.0 npm start
+  ```
+
+  If it was set up to start at login instead (launch agent), restart it with:
+  `launchctl kickstart -k gui/$(id -u)/com.gpproduction.camera-control`
