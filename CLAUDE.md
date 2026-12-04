@@ -103,6 +103,8 @@ SHA-256, serves them). Scan runs on the full picture plus 6 overlapping crops.
 
 ## Working here
 
-- Camera tools refuse to move a camera that's on Live unless told to; keep that rule.
+- Camera tools refuse to move a camera that's on Live unless told to; keep that rule. The
+  operator can turn the warning off per camera (checkbox under the joystick, `liveGuard` in
+  config); it's on by default.
 - Test against the real camera before calling something done. Note what you verified.
 - Branches: work on a branch, open a pull request into `main`.

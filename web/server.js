@@ -241,6 +241,7 @@ const publicCam = (l) => ({
   tracking: l.tracking, shots: l.cam.shots.map((s) => ({ name: s.name, preset: s.preset, position: s.position ?? s.at ?? null, scanned: !!s.scanned, kind: s.kind ?? "one", members: s.members ?? null })),
   hasLogin: !!l.login?.user, video: !!l.video, calibration: l.cam.calibration ?? null,
   atemInput: l.cam.atemInput ?? null, live: onLive(l), preview: onPreview(l), tally: l.cam.tally !== false,
+  liveGuard: l.cam.liveGuard !== false,
 });
 
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".wasm": "application/wasm", ".task": "application/octet-stream" };
@@ -274,6 +275,15 @@ const routes = {
   "GET /api/cam/:id/position": async (l) => ({ position: await l.visca.position() }),
 
   "POST /api/cam/:id/tracking": async (l, b) => setTracking(l, !!b.on),
+
+  // The Live warning on or off for this camera: { on: true | false }. Saved, so it applies to
+  // every browser. Off means moves go straight through while the camera is on program.
+  "POST /api/cam/:id/live-guard": (l, b) => {
+    l.cam.liveGuard = b.on !== false;
+    saveConfig();
+    note(`${l.cam.name}: Live warning ${l.cam.liveGuard ? "on" : "off"}`);
+    return { ok: true, liveGuard: l.cam.liveGuard };
+  },
 
   // Try the tally light for a few seconds: { color: "red" | "green" | "off" }.
   "POST /api/cam/:id/tally-test": (l, b) => {
@@ -417,7 +427,8 @@ const routes = {
 };
 
 // The Live rule (CLAUDE.md): nothing moves a camera that's on program unless the operator
-// says so (allowLive: true, which the page asks for with a confirm).
+// says so (allowLive: true, which the page asks for with a confirm), or has turned the Live
+// warning off for that camera (liveGuard: false, the checkbox under the joystick).
 const MOVES = new Set(["drive", "zoom", "home", "goto", "zoom-end", "shot/recall"]);
 for (const key of Object.keys(routes)) {
   const what = key.replace("POST /api/cam/:id/", "");
@@ -426,7 +437,7 @@ for (const key of Object.keys(routes)) {
   const fn = routes[key];
   routes[key] = (l, b) => {
     const starts = what !== "tracking" || b.on; // turning tracking off never moves anything
-    if (starts && onLive(l) && !b.allowLive && !(what === "drive" && !b.pan && !b.tilt) && !(what === "zoom" && !b.v)) {
+    if (starts && onLive(l) && l.cam.liveGuard !== false && !b.allowLive && !(what === "drive" && !b.pan && !b.tilt) && !(what === "zoom" && !b.v)) {
       return { ok: false, live: true, error: `${l.cam.name} is on Live (ATEM input ${l.cam.atemInput}).` };
     }
     return fn(l, b);

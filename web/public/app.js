@@ -51,6 +51,7 @@ function render() {
   $("#conn").className = "pill " + (c.online ? "on" : "off");
   $(".frame").classList.toggle("tracking", c.tracking === true);
   $(".frame").classList.toggle("live", !!c.live);
+  if (document.activeElement !== $("#liveGuard")) $("#liveGuard").checked = c.liveGuard !== false;
   $("#onair").textContent = c.live ? "LIVE" : c.preview ? "PREVIEW" : "";
   $("#onair").className = "onair " + (c.live ? "live" : c.preview ? "pv" : "");
   $("#trackState").textContent = c.tracking === true ? "Tracking is on (camera's own tracking)." : c.tracking === false ? "Tracking is off." : "Uses the camera's own auto tracking.";
@@ -139,6 +140,13 @@ async function loadTrackSize() {
   for (const b of document.querySelectorAll("#trackSize button")) b.classList.toggle("on", r?.ok && b.dataset.size === r.settings.trackingZoomLevel);
   if (r?.ok) $("#tiltLock").checked = r.settings.tiltLock === "on";
 }
+$("#liveGuard").onchange = async (e) => {
+  const on = e.target.checked;
+  if (!on && !confirm("Turn off the Live warning? The camera will move even while it's on the program output.")) { e.target.checked = true; return; }
+  const r = await camApi("live-guard", { on });
+  if (!r?.ok) { e.target.checked = !on; alert(r?.error || "Couldn't change the Live warning."); }
+  else { cam().liveGuard = r.liveGuard; }
+};
 $("#tiltLock").onchange = async (e) => {
   const r = await camApi("track-settings", { tiltLock: e.target.checked ? "on" : "off" });
   if (!r.ok) alert(`The camera didn't take Tilt Lock.\n\n${r.error}`);
@@ -170,7 +178,7 @@ pad.addEventListener("pointerdown", async (e) => {
   pad.setPointerCapture(e.pointerId);
   setVec(e);
   allowLiveDrive = false;
-  if (cam()?.live) {
+  if (cam()?.live && cam().liveGuard !== false) {
     if (!confirm(`${cam().name} is on Live. Move it anyway? This will show on the program output.`)) { knob.style.transform = ""; return; }
     allowLiveDrive = true;
   }
@@ -190,8 +198,9 @@ for (const b of document.querySelectorAll("[data-zoom]")) {
   const v = Number(b.dataset.zoom) * 0.6;
   const start = (e) => {
     e.preventDefault();
-    const allowLive = cam()?.live ? confirm(`${cam().name} is on Live. Zoom anyway? This will show on the program output.`) : false;
-    if (cam()?.live && !allowLive) return;
+    const guarded = cam()?.live && cam().liveGuard !== false;
+    const allowLive = guarded ? confirm(`${cam().name} is on Live. Zoom anyway? This will show on the program output.`) : false;
+    if (guarded && !allowLive) return;
     const send = () => api(`/api/cam/${cam().id}/zoom`, { v, allowLive });
     send(); t = setInterval(send, 200);
   };

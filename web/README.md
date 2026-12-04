@@ -75,7 +75,8 @@ Camera Control. It reads the camera's RTSP stream (`rtsp://<camera>:554/1`, no l
   preview (sent over NDI: needs NDI Tools on the production Mac; the helper in `native/` is
   built the first time with Apple's compiler). Without NDI Tools, the camera's Standby light
   goes green while it's on program instead. **Status → Test tally** tries it.
-  The picture shows LIVE/PREVIEW, and the app asks before moving a camera that's on Live. It only listens to
+  The picture shows LIVE/PREVIEW, and the app asks before moving a camera that's on Live (untick **Ask before moving the
+  camera while it's Live**, under the joystick, to turn that off; it's saved per camera). It only listens to
   the ATEM; switching stays in your ATEM app.
 - Moving the joystick turns tracking off. If the page loses contact while the joystick is
   held, the camera stops on its own within 0.6 s. Stopping the server stops the camera.

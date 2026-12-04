@@ -165,6 +165,11 @@ test("the Live rule: a camera on program doesn't move unless the operator says s
   assert.equal((await post("/api/cam/cam1/drive", { pan: 0, tilt: 0 })).ok, true, "stopping is always allowed");
   assert.equal((await post("/api/cam/cam1/tracking", { on: false })).ok, true, "tracking off is always allowed");
   assert.equal((await post("/api/cam/cam1/goto", { pan: 10, tilt: 0, zoom: 0, allowLive: true })).ok, true);
+  assert.equal((await post("/api/cam/cam1/live-guard", { on: false })).liveGuard, false);
+  assert.equal((await get("/api/state")).cameras[0].liveGuard, false);
+  assert.equal((await post("/api/cam/cam1/goto", { pan: 10, tilt: 0, zoom: 0 })).ok, true, "Live warning off: moves go through");
+  await post("/api/cam/cam1/live-guard", { on: true });
+  assert.equal((await post("/api/cam/cam1/goto", { pan: 10, tilt: 0, zoom: 0 })).live, true, "and back on");
   atem.program = 1; atem.sendTally();
   await wait(300);
 });
