@@ -86,3 +86,39 @@ test("server: OBS stills, PTZ picture settings, looks, and the Live rule", async
     assert.equal((await post("/api/cam/cam1/color", { kelvin: 5000, allowLive: true })).color.kelvin, 5000);
   } finally { srv.kill(); obs.close(); atem.close?.(); cam.close?.(); }
 });
+
+test("Planning Center: next plan's people (no one who declined), read-only, photos only from Planning Center", async () => {
+  const { fakePco } = await import("./fake-pco.js");
+  const pco = await fakePco();
+  const cam = await fakeCamera();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc-pco-"));
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ cameras: [{ id: "cam1", name: "Cam 1", host: "127.0.0.1", viscaPort: cam.viscaPort, httpPort: cam.httpPort, login: { user: "admin", pass: "secret" }, shots: [] }] }));
+  const PORT = 19800 + Math.floor(Math.random() * 150), base = `http://127.0.0.1:${PORT}`;
+  const srv = spawn(process.execPath, [path.join(here, "..", "server.js")], { env: { ...process.env, PORT: String(PORT), CAMERA_CONTROL_PCO_URL: pco.url, CAMERA_CONTROL_CONFIG: path.join(dir, "config.json"), CAMERA_CONTROL_NO_KEYCHAIN: "1", CAMERA_CONTROL_NO_VIDEO: "1", CAMERA_CONTROL_NO_DOWNLOAD: "1", CAMERA_CONTROL_NO_NDI: "1" }, stdio: "ignore" });
+  const get = async (p) => (await fetch(base + p)).json();
+  const post = async (p, b = {}) => (await fetch(base + p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) })).json();
+  try {
+    for (let i = 0; i < 50; i++) { try { if ((await get("/api/state")).cameras[0].online) break; } catch {} await wait(100); }
+    assert.equal((await get("/api/pco")).configured, false);
+    await post("/api/pco/setup", { appId: "app", secret: "wrong" });
+    assert.match((await get("/api/pco")).error, /token/);
+    await post("/api/pco/setup", { secret: "sec" });
+    const r = await get("/api/pco");
+    assert.equal(r.serviceTypeId, "22", "picks the Sunday service type");
+    assert.equal(r.plan.dates, "December 6, 2026");
+    assert.deepEqual(r.people.map((p) => [p.name, p.positions.join("+")]), [["Ann Example", "Vocals+Keys"], ["Ben Sample", "Vocals"], ["Cy Test", "Drums"]]);
+    assert.equal(r.people[1].photo, null, "a photo from anywhere else is dropped");
+    assert.deepEqual(r.positions, ["Vocals"]);
+    assert.ok(pco.requests.every((x) => x.startsWith("GET ")), "only reads");
+    assert.ok(!fs.readFileSync(path.join(dir, "config.json"), "utf8").includes("sec"), "the token isn't in config.json");
+    const ann = r.people[0];
+    const put = await post("/api/cam/cam1/shot/put", { name: ann.name, position: { pan: 10, tilt: 2, zoom: 900 }, scanned: true, person: { id: ann.personId, photo: ann.photo, position: "Vocals" } });
+    assert.equal(put.ok, true);
+    const shot = (await get("/api/state")).cameras[0].shots[0];
+    assert.equal(shot.person.photo, ann.photo);
+    const bad = await post("/api/cam/cam1/shot/put", { name: "X", position: { pan: 0, tilt: 0, zoom: 0 }, person: { id: "5", photo: "javascript:alert(1)" } });
+    assert.equal(bad.shot.person.photo, undefined);
+    await post("/api/cam/cam1/shot/recall", { name: ann.name }); await wait(200);
+    assert.deepEqual([cam.pan, cam.tilt, cam.zoom], [10, 2, 900], "tapping the face goes to the person");
+  } finally { srv.kill(); pco.close(); cam.close(); }
+});

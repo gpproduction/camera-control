@@ -165,3 +165,26 @@ td.good { color: #7ee2a8; font-weight: 600; } td.warn { color: #e9b44c; font-wei
 .looks li span:first-child { flex: 1; }
 .pill.live { background: #5b1d1d; color: #ffb3b3; }
 details.step > summary { cursor: pointer; font-weight: 600; font-size: 15px; }
+
+/* Planning Center faces */
+.faces { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 12px; }
+.face { display: grid; justify-items: center; gap: 2px; width: 76px; }
+.facebtn { display: grid; justify-items: center; gap: 4px; padding: 4px; background: none; border: 2px solid transparent; border-radius: 12px; width: 100%; }
+.facebtn img, .facebtn .none, .av { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; background: #2a3039; display: grid; place-items: center; font-weight: 700; color: var(--muted); }
+.facebtn span:last-child { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 70px; }
+.facebtn:hover { border-color: var(--line); }
+.face.on .facebtn { border-color: var(--accent); }
+.face .link { font-size: 11px; }
+img.mini { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; vertical-align: -5px; margin-right: 6px; }
+.roster { margin: 4px 0 12px; }
+#roster { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.who { display: grid; justify-items: center; gap: 2px; width: 84px; padding: 6px 4px; background: var(--panel); border: 2px solid var(--line); border-radius: 12px; }
+.who span { font-size: 12px; font-weight: 600; } .who small { font-size: 10px; color: var(--muted); max-width: 78px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.who.on { border-color: var(--accent); } .who.used { opacity: .4; }
+.scanwin #people li.sel .pic { outline: 3px solid var(--accent); outline-offset: 2px; }
+.scanwin #people .pic { cursor: pointer; }
+.av.on-pic { position: absolute; right: 6px; bottom: 6px; width: 44px; height: 44px; border: 2px solid #fff; }
+.av.none { font-size: 16px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; }
+.chip input { margin: 0; }

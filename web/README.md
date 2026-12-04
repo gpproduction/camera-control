@@ -73,6 +73,12 @@ Camera Control. It reads the camera's RTSP stream (`rtsp://<camera>:554/1`, no l
 - **Move:** drag anywhere in the circle (farther from the middle is faster; let go to stop),
   push the zoom rocker up or down, or use the arrow keys and + / −. The speed dial
   (🐢 to 🐇, 0.25× to 2×) slows everything for fine framing; it's saved for every browser.
+- **Planning Center** (in the Stage Scan window): connect once with a Personal Access Token
+  (api.planningcenteronline.com/oauth/applications → Personal Access Tokens; kept in the
+  Keychain). After a scan, the next plan's people in the chosen positions (Vocals by default)
+  appear as photos: tap a person the camera found, then their photo, and it moves on to the
+  next. **Save shots and names** gives each shot the person's name and photo. On the main page
+  their photos sit at the top of Shots: **tap a photo to send the camera there**, or Follow.
 - **Two people** (in the Stage Scan window): pick two people's shots and name it. The camera frames both; **Follow**
   turns on the camera's AutoFraming, which keeps everyone it sees in frame.
 - **Stage Scan** opens in its own window (button at the top right), laid out like

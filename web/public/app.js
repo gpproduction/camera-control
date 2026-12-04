@@ -38,8 +38,20 @@ function render() {
   $("#onair").textContent = c.live ? "LIVE" : c.preview ? "PREVIEW" : "";
   $("#onair").className = "onair " + (c.live ? "live" : c.preview ? "pv" : "");
   $("#trackState").textContent = c.tracking === true ? "Tracking is on (camera's own tracking)." : c.tracking === false ? "Tracking is off." : "Uses the camera's own auto tracking.";
+  // People from Stage Scan + Planning Center: tap a face to send the camera there.
+  const people = c.shots.filter((s) => s.person);
+  const faces = people.map((s) => `
+    <div class="face ${s.name === lastGo ? "on" : ""}">
+      <button class="facebtn" data-go="${esc(s.name)}" title="Go to ${esc(s.name)}${s.person.position ? ` (${esc(s.person.position)})` : ""}">
+        ${s.person.photo ? `<img src="${esc(s.person.photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="none">${esc(s.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase())}</span>`}
+        <span>${esc(s.name.split(" ")[0])}</span>
+      </button>
+      <button class="link" data-follow="${esc(s.name)}">Follow</button>
+    </div>`).join("");
+  if ($("#faces").dataset.html !== faces) { $("#faces").innerHTML = faces; $("#faces").dataset.html = faces; }
+  $("#faces").hidden = !people.length;
   $("#shots").innerHTML = c.shots.length ? c.shots.map((s) => `
-    <li><span title="${s.preset != null ? `Camera preset ${s.preset}` : "Saved position"}">${esc(s.name)}</span>
+    <li><span title="${s.preset != null ? `Camera preset ${s.preset}` : "Saved position"}">${s.person?.photo ? `<img class="mini" src="${esc(s.person.photo)}" alt="" referrerpolicy="no-referrer">` : ""}${esc(s.name)}</span>
       ${s.kind === "two" ? `<span class="tag">2 people</span>` : s.scanned ? `<span class="tag">scan</span>` : ""}
       <button data-go="${esc(s.name)}">Go</button>
       <button class="go" data-follow="${esc(s.name)}">Follow</button>
@@ -275,17 +287,21 @@ $("#scanOpen").onclick = () => {
 
 // ---------- shots ----------
 
-$("#shots").onclick = async (e) => {
+let lastGo = null;
+async function shotClick(e) {
   const b = e.target.closest("button"); if (!b) return;
-  if (b.dataset.go) { if (cam()?.tracking) await tracking(false); await camApi("shot/recall", { name: b.dataset.go }); }
+  if (b.dataset.go) { if (cam()?.tracking) await tracking(false); const r = await camApi("shot/recall", { name: b.dataset.go }); if (r.ok) lastGo = b.dataset.go; }
   if (b.dataset.follow) {
     b.disabled = true; b.textContent = "Going…";
     const r = await camApi("shot/recall", { name: b.dataset.follow, follow: true });
+    if (r.ok || r.settled) lastGo = b.dataset.follow;
     if (!r.ok) alert(r.error ? `Went to the shot, but: ${r.error}` : `Went to the shot, but the camera didn't accept the tracking command.\n\n${JSON.stringify(r.tried, null, 1)}`);
   }
   if (b.dataset.del && confirm(`Delete the shot "${b.dataset.del}"?`)) await camApi("shot/delete", { name: b.dataset.del });
   refresh();
-};
+}
+$("#shots").onclick = shotClick;
+$("#faces").onclick = shotClick;
 $("#saveShot").onsubmit = async (e) => {
   e.preventDefault();
   const name = $("#shotName").value.trim(); if (!name) return;

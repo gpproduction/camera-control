@@ -14,6 +14,7 @@ import { Vendor } from "./lib/vendor.js";
 import { Atem } from "./lib/atem.js";
 import { NdiTally } from "./lib/ndi-tally.js";
 import { Obs } from "./lib/obs.js";
+import { Pco, okPhoto } from "./lib/pco.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG = process.env.CAMERA_CONTROL_CONFIG || path.join(here, "config.json");
@@ -242,7 +243,7 @@ async function readBody(req) {
 }
 const publicCam = (l) => ({
   id: l.cam.id, name: l.cam.name, host: l.cam.host, online: l.visca.online,
-  tracking: l.tracking, shots: l.cam.shots.map((s) => ({ name: s.name, preset: s.preset, position: s.position ?? s.at ?? null, scanned: !!s.scanned, kind: s.kind ?? "one", members: s.members ?? null })),
+  tracking: l.tracking, shots: l.cam.shots.map((s) => ({ name: s.name, preset: s.preset, position: s.position ?? s.at ?? null, scanned: !!s.scanned, kind: s.kind ?? "one", members: s.members ?? null, person: s.person ?? null })),
   hasLogin: !!l.login?.user, video: !!l.video, calibration: l.cam.calibration ?? null,
   atemInput: l.cam.atemInput ?? null, live: onLive(l), preview: onPreview(l), tally: l.cam.tally !== false,
   liveGuard: l.cam.liveGuard !== false,
@@ -356,6 +357,11 @@ const routes = {
     if (mine && !mine.scanned && !b.replace) return { ok: false, kept: true, error: `There's already a shot you saved called "${name}"; it was kept.` };
     const shot = { name, position: { pan: int16(p.pan), tilt: int16(p.tilt), zoom: Math.max(0, Math.round(Number(p.zoom) || 0)) }, scanned: !!b.scanned };
     if (b.kind === "two" && Array.isArray(b.members)) { shot.kind = "two"; shot.members = b.members.slice(0, 2).map((m) => String(m).slice(0, 40)); }
+    // A person from Planning Center (Stage Scan): their photo shows on the shot.
+    if (b.person && typeof b.person === "object") {
+      shot.person = { id: String(b.person.id ?? "").replace(/\D/g, "").slice(0, 20), position: String(b.person.position ?? "").slice(0, 60) };
+      if (okPhoto(b.person.photo)) shot.person.photo = b.person.photo;
+    }
     l.cam.shots = l.cam.shots.filter((x) => x !== mine).concat(shot);
     saveConfig();
     note(`${l.cam.name}: ${b.scanned ? "Stage Scan " : ""}shot "${name}" saved`);
@@ -478,6 +484,35 @@ const routes = {
     return { ok: true };
   },
 
+  // ---------- Planning Center: who's serving on the next plan (read-only) ----------
+  "GET /api/pco": async () => {
+    const c = config.pco ?? {};
+    const out = { configured: false, serviceTypeId: c.serviceTypeId ?? "", positions: c.positions ?? ["Vocals"], serviceTypes: null, plan: null, people: null };
+    const pco = await pcoClient();
+    if (!pco) return out;
+    out.configured = true;
+    try {
+      out.serviceTypes = await pco.serviceTypes();
+      const st = out.serviceTypeId || out.serviceTypes.find((t) => /sunday/i.test(t.name))?.id || out.serviceTypes[0]?.id;
+      out.serviceTypeId = st ?? "";
+      if (st) {
+        out.plan = await pco.nextPlan(st);
+        if (out.plan) out.people = await pco.people(st, out.plan.id);
+      }
+    } catch (e) { out.error = e.message; }
+    return out;
+  },
+  "POST /api/pco/setup": async (_, b) => {
+    const c = (config.pco ??= {});
+    if (typeof b.appId === "string" && b.appId.trim()) await setPassword("pco-app-id", b.appId.trim());
+    if (typeof b.secret === "string" && b.secret.trim()) await setPassword("pco-secret", b.secret.trim());
+    if (b.forget) { await deletePassword("pco-app-id"); await deletePassword("pco-secret"); }
+    if (b.serviceTypeId !== undefined) c.serviceTypeId = String(b.serviceTypeId).replace(/\D/g, "");
+    if (Array.isArray(b.positions)) c.positions = b.positions.map((x) => String(x).slice(0, 60)).slice(0, 30);
+    saveConfig();
+    return { ok: true };
+  },
+
   "GET /api/setup": () => ({ atemHost: config.atem?.host ?? "", cameras: config.cameras.map((c) => ({ id: c.id, name: c.name, host: c.host, viscaPort: c.viscaPort ?? 5678, user: c.user ?? "", hasPassword: !!live.get(c.id)?.login?.pass, atemInput: c.atemInput ?? "", tally: c.tally !== false })) }),
   "POST /api/setup": async (_, b) => {
     const old = new Map(config.cameras.map((c) => [c.id, c]));
@@ -532,6 +567,10 @@ for (const key of Object.keys(routes)) {
 }
 
 const obs = new Obs(note);
+async function pcoClient() {
+  const id = await getPassword("pco-app-id"), secret = await getPassword("pco-secret");
+  return id && secret ? new Pco(id, secret) : null;
+}
 async function obsUp() {
   const o = config.obs ?? {};
   return obs.connect(o.host || "127.0.0.1", o.port || 4455, (await getPassword("obs")) || "");

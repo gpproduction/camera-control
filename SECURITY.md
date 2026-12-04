@@ -39,6 +39,11 @@ release notes if you'd like.
   `web/lib/obs.js` sends only GetVersion, GetInputList, GetSceneList and GetSourceScreenshot and
   refuses anything else, so it can't switch scenes or touch the stream. The OBS password is kept
   in the Keychain ("Camera Control (web)", account `obs`), never in `config.json` or the page.
+- **Planning Center is read-only.** Stage Scan reads who is scheduled on the next plan from
+  `api.planningcenteronline.com` (`web/lib/pco.js`): GET requests only, with a Personal Access
+  Token kept in the Keychain (accounts `pco-app-id`, `pco-secret`), never in `config.json` or the
+  page. This is the web app's one connection to the internet. Shots keep a person's photo
+  address only if it's on `avatars.planningcenteronline.com`; browsers load those photos from there.
 - **ATEM link is listen-only.** The web app connects to the switcher (UDP 9910) only to read
   tally; it sends the protocol's hello and acknowledgements, never a switcher command. A test
   checks this.

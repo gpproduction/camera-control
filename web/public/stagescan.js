@@ -199,7 +199,7 @@ async function scan() {
   if (!c?.calibration) return alert("Calibrate the camera first (step 1, once). It measures this camera's lens so Stage Scan knows where to point.");
   if (busy || !(await readyToMove())) return;
   busy = true; working(true);
-  found = []; notes = []; $("#saved").innerHTML = ""; renderPeople();
+  found = []; notes = []; selected = null; pickedPerson = null; $("#saved").innerHTML = ""; renderPeople();
   const start = await position();
   try {
     const det = detector(); // load while the camera moves
@@ -223,6 +223,7 @@ async function scan() {
       position: M.positionOf(c.calibration, M.shot({ eye: p.eye, scale: p.scale, from: view, eyeLine: sz.eyeLine, wantScale: sz.scale, aspect, limits: lim })),
     }));
     if (!found.length) notes.push(`${c.name} saw no one in its wide shot. Make sure people are on stage with the lights up, or save a shot called "Stage" that shows the whole stage.`);
+    selected = found[0] ?? null;
     progress(found.length ? `Found ${found.length} ${found.length === 1 ? "person" : "people"}.` : "");
   } catch (e) {
     notes.push(`Stage Scan stopped: ${e.message}`); progress("");
@@ -232,34 +233,104 @@ async function scan() {
     if (start && !cam()?.live) await goto(start);
     else if (start) notes.push(`${c.name} was left on its wide shot because it's now on Live.`);
     busy = false; working(false);
-    renderPeople(); renderNotes();
+    renderPeople(); renderRoster(); renderNotes();
   }
 }
 
 function renderNotes() { $("#notes").innerHTML = notes.map((n) => `<li>${esc(n)}</li>`).join(""); }
+
+// ---------- Planning Center: this Sunday's people ----------
+// Their photos sit above the person cards. Tap a card, then a photo (or a photo, then a card)
+// to give that person's name and photo to the shot.
+
+let pco = null, selected = null, pickedPerson = null;
+const initials = (n) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+const avatar = (person, cls = "") => person.photo
+  ? `<img class="av ${cls}" src="${esc(person.photo)}" alt="" referrerpolicy="no-referrer">`
+  : `<span class="av ${cls} none">${esc(initials(person.name))}</span>`;
+const positions = () => pco?.positions ?? ["Vocals"];
+const shown = () => (pco?.people ?? []).filter((p) => !positions().length || p.positions.some((x) => positions().includes(x)));
+
+async function loadPco() {
+  pco = await api("/api/pco");
+  $("#pcoSetup").open = !pco.configured || !!pco.error;
+  $("#pcoState").textContent = !pco.configured ? "Not connected." : pco.error ? pco.error
+    : pco.plan ? `${pco.plan.title ? `${pco.plan.title}, ` : ""}${pco.plan.dates}` : "No plan found for this service type.";
+  $("#pcoState").className = pco.error ? "warn" : "muted";
+  const sel = $("#pcoType");
+  sel.innerHTML = (pco.serviceTypes ?? []).map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("");
+  sel.value = pco.serviceTypeId;
+  const all = [...new Set((pco.people ?? []).flatMap((p) => p.positions))].sort();
+  $("#pcoPositions").innerHTML = all.map((x) => `<label class="chip"><input type="checkbox" value="${esc(x)}" ${positions().includes(x) ? "checked" : ""}> ${esc(x)}</label>`).join("");
+  for (const cb of $("#pcoPositions").querySelectorAll("input")) cb.onchange = async () => {
+    pco.positions = [...$("#pcoPositions").querySelectorAll("input:checked")].map((x) => x.value);
+    await api("/api/pco/setup", { positions: pco.positions });
+    renderRoster();
+  };
+  renderRoster(); renderPeople();
+}
+
+function renderRoster() {
+  const box = $("#roster");
+  const people = shown();
+  $("#rosterBox").hidden = !pco?.configured || !people.length;
+  $("#rosterTitle").textContent = pco?.plan ? `Serving ${pco.plan.dates}` : "";
+  const used = new Set(found.map((f) => f.person?.personId).filter(Boolean));
+  box.innerHTML = people.map((p, i) => `<button type="button" class="who ${used.has(p.personId) ? "used" : ""} ${pickedPerson === p ? "on" : ""}" data-i="${i}" title="${esc(p.positions.join(", "))}${p.confirmed ? "" : " (not confirmed yet)"}">
+      ${avatar(p)}<span>${esc(p.name.split(" ")[0])}</span><small>${esc(p.positions.join(", "))}</small></button>`).join("");
+  for (const b of box.querySelectorAll(".who")) b.onclick = () => choosePerson(people[b.dataset.i]);
+}
+
+/** Give a person to the selected card (or hold them until a card is tapped). */
+function choosePerson(person) {
+  const target = selected ?? found.find((f) => !f.person && !f.label.trim());
+  if (!target) { pickedPerson = pickedPerson === person ? null : person; renderRoster(); return; }
+  assign(target, person);
+}
+function assign(card, person) {
+  for (const f of found) if (f !== card && f.person?.personId === person.personId) { f.person = null; f.label = ""; } // one shot each
+  card.person = person; card.label = person.name;
+  pickedPerson = null;
+  selected = found.find((f) => !f.person && !f.label.trim()) ?? null; // on to the next one
+  renderPeople(); renderRoster();
+}
 
 function renderPeople() {
   const ul = $("#people");
   ul.innerHTML = "";
   for (const p of found) {
     const li = document.createElement("li");
+    li.classList.toggle("sel", p === selected);
     const pic = document.createElement("div");
     pic.className = "pic";
     pic.append(p.thumb);
-    pic.insertAdjacentHTML("beforeend", `<span class="badge">${p.id}</span>`);
+    pic.insertAdjacentHTML("beforeend", `<span class="badge">${p.id}</span>${p.person ? avatar(p.person, "on-pic") : ""}`);
+    pic.onclick = () => {
+      if (pickedPerson) return assign(p, pickedPerson);
+      selected = selected === p ? null : p; renderPeople();
+    };
     li.append(pic);
     li.insertAdjacentHTML("beforeend", `
-      <input placeholder="Name or role" maxlength="40" value="${esc(p.label)}">
+      <input placeholder="${pco?.configured ? "Tap a photo, or type a name" : "Name or role"}" maxlength="40" value="${esc(p.label)}">
       <div class="row nowrap"><button class="ghost try">Try the shot</button>
+      ${p.person ? `<button class="link clear">Clear</button>` : ""}
       ${p.rough ? `<span class="rough" title="Only this person's outline was found, so how tight the shot is was estimated. Try the shot and adjust.">size is a guess</span>` : ""}</div>`);
-    li.querySelector("input").oninput = (e) => { p.label = e.target.value; $("#savePeople").disabled = !found.some((q) => q.label.trim()); };
+    li.querySelector("input").oninput = (e) => {
+      p.label = e.target.value;
+      if (p.person && p.label.trim() !== p.person.name) { p.person = null; renderRoster(); }
+      $("#savePeople").disabled = !found.some((q) => q.label.trim());
+    };
+    li.querySelector("input").onfocus = () => { selected = p; for (const x of ul.children) x.classList.toggle("sel", x === li); };
     li.querySelector(".try").onclick = async () => { if (await readyToMove()) goto(p.position); };
+    li.querySelector(".clear")?.addEventListener("click", () => { p.person = null; p.label = ""; selected = p; renderPeople(); renderRoster(); });
     ul.append(li);
   }
   $("#saveRow").hidden = !found.length;
   $("#savePeople").disabled = !found.some((q) => q.label.trim());
   $("#peopleHint").textContent = found.length
-    ? "Type a name or a role under each person. Leave a person blank to skip them. \"Try the shot\" sends the camera there to check it."
+    ? (pco?.configured && shown().length
+      ? "Tap a person the camera found, then tap their photo above (it moves on to the next person by itself). Or type a name. Leave someone blank to skip them."
+      : "Type a name or a role under each person. Leave a person blank to skip them. \"Try the shot\" sends the camera there to check it.")
     : notes.length ? "The last scan found no one. Check the notes above, then scan again."
     : "After a scan, each person the camera saw appears here with a box for their name.";
 }
@@ -278,13 +349,22 @@ async function savePeople() {
   for (const s of c.shots.filter((s) => s.scanned && s.kind !== "two" && !named.has(s.name.toLowerCase()))) await camApi("shot/delete", { name: s.name });
   let saved = 0;
   for (const p of named.values()) {
-    const r = await camApi("shot/put", { name: p.label.trim(), position: p.position, scanned: true });
+    const person = p.person ? { id: p.person.personId, photo: p.person.photo, position: p.person.positions.join(", ") } : undefined;
+    const r = await camApi("shot/put", { name: p.label.trim(), position: p.position, scanned: true, person });
     if (r.ok) saved++; else said.push(r.kept ? `${c.name} already has your own shot called ${p.label.trim()}, so it was kept.` : r.error);
   }
-  said.unshift(`Saved ${saved} shot${saved === 1 ? "" : "s"} for ${named.size} ${named.size === 1 ? "person" : "people"}.`);
+  said.unshift(`Saved ${saved} shot${saved === 1 ? "" : "s"} for ${named.size} ${named.size === 1 ? "person" : "people"}.${saved ? " Their photos are on the main page: tap one to send the camera there." : ""}`);
   $("#saved").innerHTML = said.map((t, i) => `<li class="${i ? "warn" : "ok"}">${esc(t)}</li>`).join("");
   refresh();
 }
+
+$("#pcoSave").onclick = async () => {
+  await api("/api/pco/setup", { appId: $("#pcoId").value, secret: $("#pcoSecret").value, serviceTypeId: $("#pcoType").value || undefined });
+  $("#pcoId").value = $("#pcoSecret").value = "";
+  loadPco();
+};
+$("#pcoType").onchange = async () => { await api("/api/pco/setup", { serviceTypeId: $("#pcoType").value }); loadPco(); };
+$("#pcoReload").onclick = loadPco;
 
 // ---------- two people ----------
 
@@ -341,4 +421,5 @@ $("#scanBtn").onclick = scan;
 $("#savePeople").onclick = savePeople;
 $("#twoForm").onsubmit = makeTwo;
 refresh();
+loadPco();
 setInterval(() => { if (!busy) refresh(); }, 2000);

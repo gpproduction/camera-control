@@ -48,6 +48,10 @@
 
   <section class="step">
     <h2><span class="num">3</span> Name people and save</h2>
+    <div id="rosterBox" class="roster" hidden>
+      <div class="row"><b id="rosterTitle"></b><span class="muted nomargin small">from Planning Center</span></div>
+      <div id="roster"></div>
+    </div>
     <p id="peopleHint" class="muted">After a scan, each person the camera saw appears here with a box for their name.</p>
     <ul id="people"></ul>
     <div class="row" id="saveRow" hidden>
@@ -56,6 +60,23 @@
     </div>
     <ul id="saved" class="saved"></ul>
   </section>
+
+  <details class="step" id="pcoSetup">
+    <summary>Planning Center</summary>
+    <p id="pcoState" class="muted"></p>
+    <div class="row">
+      <label class="field nomargin" style="flex:1">Service type <select id="pcoType"></select></label>
+      <button id="pcoReload" class="ghost" type="button">Reload</button>
+    </div>
+    <p class="muted small">Show these positions:</p>
+    <div id="pcoPositions" class="chips"></div>
+    <div class="row" style="margin-top:10px">
+      <input id="pcoId" placeholder="Application ID" autocomplete="off">
+      <input id="pcoSecret" type="password" placeholder="Secret" autocomplete="off">
+      <button id="pcoSave" class="ghost" type="button">Connect</button>
+    </div>
+    <p class="muted small">Make a Personal Access Token at api.planningcenteronline.com/oauth/applications (bottom of the page). It's kept in the production Mac's Keychain. Camera Control only reads who's scheduled on the next plan; it never changes anything in Planning Center.</p>
+  </details>
 
   <section class="step">
     <h2>Two-person shots</h2>
