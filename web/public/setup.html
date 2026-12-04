@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup · Camera Control</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="setuppage">
+<div class="setupwrap">
+  <aside class="sidebar" aria-label="Setup sections">
+    <h1>Setup</h1>
+    <nav id="sections">
+      <a href="#cameras" data-s="cameras"><i class="dot" id="dot-cameras"></i>Cameras</a>
+      <a href="#atem" data-s="atem"><i class="dot" id="dot-atem"></i>ATEM switcher</a>
+      <a href="#pco" data-s="pco"><i class="dot" id="dot-pco"></i>Planning Center</a>
+      <a href="#obs" data-s="obs"><i class="dot" id="dot-obs"></i>OBS</a>
+      <a href="#access" data-s="access"><i class="dot" id="dot-access"></i>Access</a>
+      <a href="#status" data-s="status"><i class="dot" id="dot-status"></i>Status</a>
+    </nav>
+  </aside>
+
+  <main class="setupmain">
+    <!-- Cameras -->
+    <section data-s="cameras" hidden>
+      <h2 class="pagehead">Cameras</h2>
+      <p class="lead">The PTZ cameras, the ATEM input each one feeds, and the login for its web page.</p>
+      <div class="panel">
+        <div class="camhead"><span>Name</span><span>Address</span><span>VISCA port</span><span>ATEM input</span><span>Tally</span><span></span></div>
+        <div id="camRows"></div>
+        <button type="button" id="addCam" class="pillbtn">+ Add a camera</button>
+      </div>
+      <div class="row end"><span id="camMsg" class="muted nomargin"></span><button id="saveCams" class="primary">Save cameras</button></div>
+      <p class="help">PTZOptics cameras take VISCA over TCP on port 5678. The login is the camera's web page login; the password goes in this Mac's Keychain and is never sent to a browser. Leave the password empty to keep the saved one. The ATEM input lets the tally light show Live and Next, and stops a camera that's Live from moving without asking.</p>
+    </section>
+
+    <!-- ATEM -->
+    <section data-s="atem" hidden>
+      <h2 class="pagehead">ATEM switcher</h2>
+      <p class="lead">Where the switcher is. Camera Control only listens to it: for the tally lights, and to protect the camera that's on Live. Switching stays in your ATEM app.</p>
+      <div class="panel">
+        <label class="field">Address<input id="atemHost" placeholder="e.g. 192.168.1.15" autocomplete="off"></label>
+        <p id="atemState" class="muted"></p>
+      </div>
+      <div class="row end"><span id="atemMsg" class="muted nomargin"></span><button id="saveAtem" class="primary">Save</button></div>
+    </section>
+
+    <!-- Planning Center -->
+    <section data-s="pco" hidden>
+      <h2 class="pagehead">Planning Center</h2>
+      <p class="lead">Stage Scan shows who's serving on the next plan, with their photos, so you can tap a vocalist to name their shot.</p>
+      <div class="panel">
+        <p id="pcoState" class="muted"></p>
+        <label class="field">Service type <select id="pcoType"></select></label>
+        <p class="label">Show these positions in Stage Scan</p>
+        <div id="pcoPositions" class="chips"></div>
+      </div>
+      <div class="panel">
+        <p class="label">Personal Access Token</p>
+        <div class="row">
+          <input id="pcoId" placeholder="Application ID" autocomplete="off">
+          <input id="pcoSecret" type="password" placeholder="Secret" autocomplete="off">
+          <button id="pcoSave" class="primary">Connect</button>
+        </div>
+        <p class="help">Make one at api.planningcenteronline.com/oauth/applications (bottom of the page: Personal Access Tokens). It's kept in the production Mac's Keychain. Camera Control only reads who's scheduled; it never changes anything in Planning Center.</p>
+      </div>
+    </section>
+
+    <!-- OBS -->
+    <section data-s="obs" hidden>
+      <h2 class="pagehead">OBS</h2>
+      <p class="lead">Match Color takes stills from OBS (which already has the ATEM's feed) to compare the PTZ with the Canon cameras.</p>
+      <div class="panel">
+        <p id="obsState" class="muted"></p>
+        <div class="row">
+          <label class="field grow">Address<input id="obsHost" placeholder="127.0.0.1" autocomplete="off"></label>
+          <label class="field" style="max-width:110px">Port<input id="obsPort" placeholder="4455" inputmode="numeric"></label>
+        </div>
+        <label class="field">Password<input id="obsPw" type="password" placeholder="OBS WebSocket password" autocomplete="off"></label>
+        <label class="field">Source with the ATEM feed<select id="obsSource"></select></label>
+      </div>
+      <div class="row end"><span id="obsMsg" class="muted nomargin"></span><button id="obsSave" class="primary">Connect</button></div>
+      <p class="help">In OBS: Tools → WebSocket Server Settings → Enable WebSocket server; "Show Connect Info" shows the password. It's kept in the Keychain. Camera Control only reads stills from OBS; it never switches scenes or touches the stream.</p>
+    </section>
+
+    <!-- Access -->
+    <section data-s="access" hidden>
+      <h2 class="pagehead">Access</h2>
+      <p class="lead" id="accessNote"></p>
+      <div class="panel">
+        <p class="label">Access password</p>
+        <div class="row">
+          <input id="accessPw" type="password" placeholder="New password (6+ characters)" autocomplete="new-password">
+          <input id="accessPw2" type="password" placeholder="Again" autocomplete="new-password">
+          <button id="accessSet" class="primary">Set password</button>
+        </div>
+        <p id="accessMsg" class="muted" hidden></p>
+      </div>
+      <button id="signOut" class="pillbtn">Sign out of this browser</button>
+      <p class="help">Setting a new password signs out every other browser. If no one can get in, run <code>npm run password</code> in Terminal on the production Mac.</p>
+    </section>
+
+    <!-- Status -->
+    <section data-s="status" hidden>
+      <h2 class="pagehead">Status</h2>
+      <p class="lead">What's connected, and tools for checking a camera.</p>
+      <div id="statusList" class="panel statuslist"></div>
+      <div class="panel">
+        <p class="label">Camera</p>
+        <div class="row">
+          <select id="statusCam" aria-label="Camera"></select>
+          <button id="check" class="pillbtn">Check camera</button>
+          <span class="muted nomargin">Test tally:</span>
+          <button class="pillbtn" data-tally="red">Red</button>
+          <button class="pillbtn" data-tally="green">Green</button>
+        </div>
+        <pre id="checkOut"></pre>
+      </div>
+      <div class="panel">
+        <p class="label">Log</p>
+        <pre id="log"></pre>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="setup.js" type="module"></script>
+</body>
+</html>

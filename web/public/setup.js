@@ -1,0 +1,198 @@
+// Setup page: a sidebar of connections (Cameras, ATEM, Planning Center, OBS, Access, Status),
+// each opening on the right. Each section saves its own part.
+
+import { api, esc, setKey, signOut, $ } from "./client.js";
+import { topBar, showStatus } from "./shell.js";
+
+topBar("setup");
+let state = null;
+
+// ---------- sections ----------
+
+function show(id) {
+  const s = ["cameras", "atem", "pco", "obs", "access", "status"].includes(id) ? id : "cameras";
+  for (const el of document.querySelectorAll("main section")) el.hidden = el.dataset.s !== s;
+  for (const a of document.querySelectorAll("#sections a")) a.classList.toggle("on", a.dataset.s === s);
+  ({ cameras: loadCams, atem: loadAtem, pco: loadPco, obs: loadObs, access: loadAccess, status: renderStatus })[s]?.();
+}
+window.addEventListener("hashchange", () => show(location.hash.slice(1)));
+
+function dots() {
+  if (!state) return;
+  const set = (id, cls, title) => { const d = $(`#dot-${id}`); d.className = `dot ${cls}`; d.title = title; };
+  const down = state.cameras.filter((c) => !c.online);
+  set("cameras", !state.cameras.length ? "" : down.length ? "bad" : "on", !state.cameras.length ? "No cameras yet" : down.length ? `${down.map((c) => c.name).join(", ")} not answering` : "All answering");
+  set("atem", !state.atem ? "" : state.atem.online ? "on" : "bad", !state.atem ? "Not set up" : state.atem.online ? "Connected" : "Not answering");
+  set("pco", state.pco?.set ? "on" : "", state.pco?.set ? "Connected" : "Not set up");
+  set("obs", !state.obs?.set ? "" : state.obs.state === "connected" ? "on" : state.obs.state === "not set up" ? "" : "warn", `OBS: ${state.obs?.state ?? "not set up"}`);
+  set("access", !state.access?.network ? "" : state.access.password ? "on" : "warn", !state.access?.network ? "Only this Mac" : state.access.password ? "Password set" : "No password yet");
+  set("status", down.length || (state.atem && !state.atem.online) ? "bad" : "on", "");
+}
+
+async function refresh() {
+  try { state = await api("/api/state"); } catch { showStatus(null); return; }
+  showStatus(state); dots();
+  if (!$('section[data-s="status"]').hidden) renderStatus();
+}
+
+// ---------- cameras ----------
+
+function camRow(c = {}) {
+  const d = document.createElement("div");
+  d.className = "camrow";
+  d.dataset.id = c.id || "";
+  const online = state?.cameras.find((x) => x.id === c.id)?.online;
+  d.innerHTML = `
+    <div class="camline">
+      <i class="dot ${c.id ? (online ? "on" : "bad") : ""}" title="${c.id ? (online ? "Answering" : "Not answering") : "New"}"></i>
+      <input name="name" placeholder="Cam 1" value="${esc(c.name || "")}" aria-label="Name">
+      <input name="host" placeholder="192.168.1.190" value="${esc(c.host || "")}" aria-label="Address">
+      <input name="viscaPort" placeholder="5678" value="${esc(c.viscaPort || 5678)}" aria-label="VISCA port" inputmode="numeric">
+      <input name="atemInput" placeholder="1" inputmode="numeric" value="${esc(c.atemInput ?? "")}" aria-label="ATEM input">
+      <label class="check nomargin"><input name="tally" type="checkbox" ${c.tally !== false ? "checked" : ""}> Light</label>
+      <button type="button" class="iconbtn" data-remove title="Remove this camera" aria-label="Remove this camera">✕</button>
+    </div>
+    <div class="camline login">
+      <span class="muted nomargin">Web page login</span>
+      <input name="user" placeholder="admin" value="${esc(c.user || "")}" autocomplete="off" aria-label="Login">
+      <input name="password" type="password" placeholder="${c.hasPassword ? "Saved (type to replace)" : "Password"}" autocomplete="new-password" aria-label="Password">
+    </div>`;
+  d.querySelector("[data-remove]").onclick = () => { if (!c.id || confirm(`Remove ${c.name || "this camera"}? Its saved shots go with it.`)) d.remove(); };
+  return d;
+}
+async function loadCams() {
+  const s = await api("/api/setup");
+  const rows = $("#camRows"); rows.innerHTML = "";
+  (s.cameras.length ? s.cameras : [{}]).forEach((c) => rows.append(camRow(c)));
+}
+$("#addCam").onclick = () => $("#camRows").append(camRow());
+$("#saveCams").onclick = async () => {
+  const cameras = [...document.querySelectorAll(".camrow")].map((d) => {
+    const v = (n) => d.querySelector(`[name=${n}]`).value.trim();
+    return { id: d.dataset.id || undefined, name: v("name"), host: v("host"), viscaPort: v("viscaPort"), user: v("user"), password: v("password"),
+             atemInput: v("atemInput"), tally: d.querySelector("[name=tally]").checked };
+  });
+  const r = await api("/api/setup", { cameras });
+  $("#camMsg").textContent = r.ok ? "Saved." : r.error || "Couldn't save.";
+  await refresh(); loadCams();
+};
+
+// ---------- ATEM ----------
+
+async function loadAtem() {
+  const s = await api("/api/setup");
+  $("#atemHost").value = s.atemHost || "";
+  atemState();
+}
+function atemState() {
+  const a = state?.atem;
+  $("#atemState").textContent = !a ? "Not set up." : a.online ? `Connected${a.product ? ` to ${a.product}` : ""}.` : "Not answering. Check the address, and that the ATEM is on the same network.";
+}
+$("#saveAtem").onclick = async () => {
+  const r = await api("/api/setup", { atemHost: $("#atemHost").value.trim() });
+  $("#atemMsg").textContent = r.ok ? "Saved. Connecting…" : r.error;
+  setTimeout(async () => { await refresh(); atemState(); }, 1500);
+};
+
+// ---------- Planning Center ----------
+
+let pco = null;
+async function loadPco() {
+  $("#pcoState").textContent = "Checking…";
+  pco = await api("/api/pco");
+  $("#pcoState").textContent = !pco.configured ? "Not connected." : pco.error ? pco.error
+    : pco.plan ? `Connected. Next plan: ${pco.plan.title ? `${pco.plan.title}, ` : ""}${pco.plan.dates} (${pco.people?.length ?? 0} people serving).` : "Connected. No plan found for this service type.";
+  $("#pcoState").className = pco.error ? "warn" : "muted";
+  $("#pcoType").innerHTML = (pco.serviceTypes ?? []).map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("");
+  $("#pcoType").value = pco.serviceTypeId;
+  const positions = pco.positions ?? ["Vocals"];
+  const all = [...new Set([...(pco.people ?? []).flatMap((p) => p.positions), ...positions])].sort();
+  $("#pcoPositions").innerHTML = all.length ? all.map((x) => `<label class="chip"><input type="checkbox" value="${esc(x)}" ${positions.includes(x) ? "checked" : ""}> ${esc(x)}</label>`).join("")
+    : `<span class="muted nomargin">Connect to see the positions on your plans.</span>`;
+  for (const cb of $("#pcoPositions").querySelectorAll("input")) cb.onchange = () =>
+    api("/api/pco/setup", { positions: [...$("#pcoPositions").querySelectorAll("input:checked")].map((x) => x.value) });
+}
+$("#pcoSave").onclick = async () => {
+  await api("/api/pco/setup", { appId: $("#pcoId").value, secret: $("#pcoSecret").value });
+  $("#pcoId").value = $("#pcoSecret").value = "";
+  await loadPco(); refresh();
+};
+$("#pcoType").onchange = async () => { await api("/api/pco/setup", { serviceTypeId: $("#pcoType").value }); loadPco(); };
+
+// ---------- OBS ----------
+
+async function loadObs() {
+  $("#obsState").textContent = "Checking…";
+  const o = await api("/api/obs");
+  $("#obsHost").value = o.host; $("#obsPort").value = o.port;
+  $("#obsPw").placeholder = o.hasPassword ? "Saved (type to replace)" : "OBS WebSocket password";
+  const ok = o.state === "connected";
+  $("#obsState").textContent = ok ? `Connected to OBS${o.version ? ` (WebSocket ${o.version})` : ""}.` : `OBS: ${o.state}${o.error ? ` (${o.error})` : ""}`;
+  $("#obsState").className = ok ? "muted" : "warn";
+  const names = [...(o.sources?.inputs ?? []).map((i) => i.name), ...(o.sources?.scenes ?? [])];
+  $("#obsSource").innerHTML = `<option value="">${ok ? "Choose…" : "Connect first"}</option>` + names.map((n) => `<option>${esc(n)}</option>`).join("");
+  if (o.source) $("#obsSource").value = o.source;
+}
+$("#obsSave").onclick = async () => {
+  const r = await api("/api/obs/setup", { host: $("#obsHost").value, port: $("#obsPort").value, password: $("#obsPw").value });
+  $("#obsPw").value = "";
+  $("#obsMsg").textContent = r.ok ? "Connected." : `Not connected: ${r.state}`;
+  await loadObs(); refresh();
+};
+$("#obsSource").onchange = () => api("/api/obs/setup", { source: $("#obsSource").value });
+
+// ---------- access ----------
+
+function loadAccess() {
+  const acc = state?.access || {};
+  $("#accessNote").textContent = !acc.network
+    ? "Only this Mac can open Camera Control right now, so no password is needed. It's used when Camera Control is started with HOST=0.0.0.0."
+    : acc.password ? "Other devices sign in with the access password."
+    : "Set a password so operators can sign in on an iPad or laptop without the long access link.";
+  $("#signOut").hidden = !acc.network;
+  $("#accessPw").value = $("#accessPw2").value = ""; $("#accessMsg").hidden = true;
+}
+$("#accessSet").onclick = async () => {
+  const a = $("#accessPw").value, b = $("#accessPw2").value, msg = $("#accessMsg");
+  msg.hidden = false;
+  if (a.length < 6) { msg.textContent = "Use at least 6 characters."; return; }
+  if (a !== b) { msg.textContent = "The two passwords don't match."; return; }
+  const r = await api("/api/access-password", { password: a });
+  if (!r.ok) { msg.textContent = r.error || "Couldn't set it."; return; }
+  if (r.token) setKey(r.token);
+  $("#accessPw").value = $("#accessPw2").value = "";
+  msg.textContent = "Password set. Other browsers will ask for it.";
+  refresh();
+};
+$("#signOut").onclick = () => { if (confirm("Sign out of Camera Control in this browser?")) signOut(); };
+
+// ---------- status ----------
+
+function renderStatus() {
+  if (!state) return;
+  const row = (ok, name, text) => `<div class="srow"><i class="dot ${ok === null ? "" : ok ? "on" : "bad"}"></i><b>${esc(name)}</b><span>${esc(text)}</span></div>`;
+  $("#statusList").innerHTML = [
+    ...state.cameras.map((c) => row(c.online, c.name, `${c.online ? "Answering" : "Not answering"}${c.video ? " · live video" : ""}${c.tracking ? " · tracking on" : ""}${c.live ? " · on Live" : c.preview ? " · on Next" : ""}`)),
+    row(state.atem ? state.atem.online : null, "ATEM", state.atem ? (state.atem.online ? `Connected${state.atem.product ? ` (${state.atem.product})` : ""}` : `Not answering at ${state.atem.host}`) : "Not set up"),
+    row(state.ndiTally ? state.ndiTally.state === "ready" : null, "Tally over NDI", state.ndiTally ? `${state.ndiTally.state}${Object.values(state.ndiTally.sources).length ? ` · ${Object.values(state.ndiTally.sources).join(", ")}` : ""}` : "Off"),
+    row(state.obs?.set ? state.obs.state === "connected" : null, "OBS", state.obs?.state ?? "not set up"),
+    row(state.pco?.set || null, "Planning Center", state.pco?.set ? "Token saved" : "Not set up"),
+    row(state.detection === "ready" ? true : state.detection === "missing" ? null : false, "Person detection", state.detection === "missing" ? "Downloads with the first Stage Scan" : state.detection),
+  ].join("");
+  const sel = $("#statusCam"), was = sel.value;
+  sel.innerHTML = state.cameras.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
+  if (was) sel.value = was;
+  $("#log").textContent = state.log.join("\n");
+}
+$("#check").onclick = async () => {
+  $("#checkOut").textContent = "Checking…";
+  $("#checkOut").textContent = JSON.stringify(await api(`/api/cam/${$("#statusCam").value}/check`), null, 2);
+};
+for (const b of document.querySelectorAll("[data-tally]")) b.onclick = async () => {
+  const r = await api(`/api/cam/${$("#statusCam").value}/tally-test`, { color: b.dataset.tally, ms: 5000 });
+  $("#checkOut").textContent = r.ok ? `Tally ${b.dataset.tally} for 5 seconds. NDI tally: ${r.state}${r.source ? `, camera source ${r.source}` : ", camera not found on NDI yet"}.` : r.error;
+};
+
+await refresh();
+show(location.hash.slice(1));
+setInterval(refresh, 2000);

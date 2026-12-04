@@ -1,0 +1,52 @@
+// The bar across the top of every page, after Churchfront Video's: the page tabs (Operate,
+// Stage Scan, Match Color, Setup), whether the server, ATEM and cameras are up, and each
+// camera's tally (LIVE / NEXT from the ATEM). Each page calls topBar("operate" | …).
+
+import { api, esc } from "./client.js";
+
+const PAGES = [
+  { id: "operate", title: "Operate", href: "index.html", icon: "M3 6h18M3 12h18M3 18h18", help: "Move, frame and follow" },
+  { id: "scan", title: "Stage Scan", href: "scan.html", icon: "M4 4h16v12H4zM8 20h8M12 16v4", help: "Find everyone on stage and save a shot of each" },
+  { id: "match", title: "Match Color", href: "match.html", icon: "M12 3a9 9 0 1 0 0 18 4 4 0 0 1 0-8 4 4 0 0 0 0-8", help: "Make the PTZ look like the Canon cameras" },
+  { id: "setup", title: "Setup", href: "setup.html", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-1-3-2 .5-1.5-1.5.5-2-3-1-1 2h-2l-1-2-3 1 .5 2L5 7.5 3 7l-1 3 2 1v2l-2 1 1 3 2-.5L6.5 17 6 19l3 1 1-2h2l1 2 3-1-.5-2 1.5-1.5 2 .5 1-3-2-1z", help: "Cameras, ATEM, Planning Center, OBS, access and status" },
+];
+
+export function topBar(current) {
+  const camParam = new URLSearchParams(location.search).get("cam");
+  const q = camParam ? `?cam=${encodeURIComponent(camParam)}` : "";
+  const bar = document.createElement("header");
+  bar.className = "topbar";
+  bar.innerHTML = `
+    <a class="brand" href="index.html${q}" title="Camera Control">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2" fill="currentColor"/><path d="M16 10l6-3v10l-6-3z" fill="currentColor"/></svg>
+    </a>
+    <nav class="tabs">${PAGES.map((p) => `
+      <a href="${p.href}${q}" class="${p.id === current ? "on" : ""}" title="${esc(p.help)}" ${p.id === current ? 'aria-current="page"' : ""}>
+        <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="${p.icon}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>${esc(p.title)}</a>`).join("")}
+    </nav>
+    <span id="linkPill" class="linkpill">…</span>
+    <span class="grow"></span>
+    <div id="camTally" class="camtally"></div>`;
+  document.body.prepend(bar);
+  return bar;
+}
+
+/** Updates the bar from /api/state (pages that already poll it pass theirs in). */
+export function showStatus(state) {
+  const pill = document.querySelector("#linkPill");
+  if (!pill) return;
+  if (!state) { pill.textContent = "Offline"; pill.className = "linkpill bad"; return; }
+  const down = state.cameras.filter((c) => !c.online).map((c) => c.name);
+  const atemDown = state.atem && !state.atem.online;
+  pill.textContent = down.length ? `${down.join(", ")} not answering` : atemDown ? "ATEM not answering" : "Online";
+  pill.className = "linkpill " + (down.length || atemDown ? "warn" : "ok");
+  document.querySelector("#camTally").innerHTML = state.cameras.map((c) => `
+    <span class="ct ${c.live ? "live" : c.preview ? "pv" : ""}" title="${esc(c.name)}${c.live ? " is on Live" : c.preview ? " is on Next (preview)" : ""}">
+      ${c.live ? "<b>LIVE</b>" : c.preview ? "<b>NEXT</b>" : ""}${c.tracking ? '<i class="lamp"></i>' : ""}${esc(c.name)}</span>`).join("");
+}
+
+/** For pages that don't poll the state themselves. */
+export function pollStatus(ms = 2000) {
+  const tick = async () => { try { showStatus(await api("/api/state")); } catch { showStatus(null); } };
+  tick(); return setInterval(tick, ms);
+}

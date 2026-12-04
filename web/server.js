@@ -287,7 +287,7 @@ const publicCam = (l) => ({
   looks: (l.cam.looks ?? []).map((x) => ({ name: x.name, color: x.color, at: x.at })),
 });
 
-const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".wasm": "application/wasm", ".task": "application/octet-stream" };
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".wasm": "application/wasm", ".task": "application/octet-stream", ".ttf": "font/ttf", ".txt": "text/plain; charset=utf-8" };
 
 const routes = {
   "GET /api/state": () => ({ cameras: [...live.values()].map(publicCam), log: log.slice(0, 30),
@@ -295,6 +295,9 @@ const routes = {
     ndiTally: ndiTally ? { state: ndiTally.state, sources: Object.fromEntries(ndiTally.sources) } : null,
     speed: config.ptzSpeed ?? 1,
     access: { network: !!KEY, password: access.hasPassword() },
+    // For the Setup sidebar's status dots.
+    obs: { state: obs.state, set: !!config.obs },
+    pco: { set: pcoSet },
     detection: vendor.ready() ? "ready" : vendor.pending ? "downloading" : vendor.error ? `unavailable: ${vendor.error}` : "missing" }),
   // How fast the joystick, zoom and arrow keys move the cameras (0.25 slow and fine, 1 normal,
   // 2 fast), as in Churchfront's speed dial. Shared by every browser; the page applies it.
@@ -568,7 +571,14 @@ const routes = {
   },
 
   "GET /api/setup": () => ({ atemHost: config.atem?.host ?? "", cameras: config.cameras.map((c) => ({ id: c.id, name: c.name, host: c.host, viscaPort: c.viscaPort ?? 5678, user: c.user ?? "", hasPassword: !!live.get(c.id)?.login?.pass, atemInput: c.atemInput ?? "", tally: c.tally !== false })) }),
+  // Each Setup section saves its own part: cameras, or the ATEM address.
   "POST /api/setup": async (_, b) => {
+    if (b.atemHost !== undefined && !Array.isArray(b.cameras)) {
+      const atemHost = String(b.atemHost ?? "").trim();
+      config.atem = /^[A-Za-z0-9.\-]*$/.test(atemHost) && atemHost ? { host: atemHost } : undefined;
+      saveConfig(); startAtem();
+      return { ok: true };
+    }
     const old = new Map(config.cameras.map((c) => [c.id, c]));
     const next = [];
     for (const [i, c] of (b.cameras || []).filter((c) => c.host).entries()) {
@@ -582,8 +592,10 @@ const routes = {
     }
     for (const id of old.keys()) if (!next.some((c) => c.id === id)) await deletePassword(id);
     config.cameras = next;
-    const atemHost = String(b.atemHost ?? "").trim();
-    config.atem = /^[A-Za-z0-9.\-]*$/.test(atemHost) && atemHost ? { host: atemHost } : undefined;
+    if (b.atemHost !== undefined) {
+      const atemHost = String(b.atemHost ?? "").trim();
+      config.atem = /^[A-Za-z0-9.\-]*$/.test(atemHost) && atemHost ? { host: atemHost } : undefined;
+    }
     saveConfig();
     await startCameras();
     startAtem();
@@ -621,10 +633,13 @@ for (const key of Object.keys(routes)) {
 }
 
 const obs = new Obs(note);
+let pcoSet = false; // a Planning Center token is saved (for the Setup sidebar)
 async function pcoClient() {
   const id = await getPassword("pco-app-id"), secret = await getPassword("pco-secret");
-  return id && secret ? new Pco(id, secret) : null;
+  pcoSet = !!(id && secret);
+  return pcoSet ? new Pco(id, secret) : null;
 }
+pcoClient().catch(() => {});
 async function obsUp() {
   const o = config.obs ?? {};
   return obs.connect(o.host || "127.0.0.1", o.port || 4455, (await getPassword("obs")) || "");
