@@ -113,7 +113,7 @@ function camOr404(id, res) {
   return l;
 }
 
-async function setTrackSettings(l, b) {
+async function setTrackSettings(l, b, { remember = true } = {}) {
   const allowed = {
     trackingZoomLevel: ["closeup", "mediumshot", "longshot", "dynamic"],
     verticalComposition: ["top", "center", "bottom"],
@@ -139,13 +139,13 @@ async function setTrackSettings(l, b) {
   const KEEP = ["verticalComposition", "horizontalComposition", "tiltLock"];
   const prefs = (l.cam.trackPrefs ??= { verticalComposition: "top" });
   let prefsChanged = false;
-  for (const k of KEEP) if (change[k] && prefs[k] !== change[k]) { prefs[k] = change[k]; prefsChanged = true; }
+  if (remember) for (const k of KEEP) if (change[k] && prefs[k] !== change[k]) { prefs[k] = change[k]; prefsChanged = true; }
   if (prefsChanged) saveConfig();
   if (change.trackingZoomLevel) {
     const back = await cameraRequest(l.cam.host, "/api/v1/control/track", l.login, { port: l.cam.httpPort ?? 80 });
     let after = null; try { after = JSON.parse(back.body.toString("utf8")); } catch {}
     const fix = {};
-    for (const k of KEEP) if (prefs[k] && after && after[k] !== prefs[k]) fix[k] = prefs[k];
+    for (const k of KEEP) { const want = change[k] ?? prefs[k]; if (want && after && after[k] !== want) fix[k] = want; }
     if (after && Object.keys(fix).length) {
       const r2 = await cameraRequest(l.cam.host, "/api/v1/control/track", l.login, { port: l.cam.httpPort ?? 80, method: "POST", json: { ...after, ...fix } });
       note(`${l.cam.name}: camera reset ${Object.keys(fix).join(", ")}; put back ${JSON.stringify(fix)} → ${r2.status}`);
@@ -459,6 +459,12 @@ const routes = {
       const t = await setTrackSettings(l, { trackMode: "autoframe" });
       return { ok: t.ok, settled, error: t.error };
     }
+    // One person: keep the shot as framed. The camera's tracking otherwise reframes to its own
+    // shot size (Dec 4: Follow zoomed out to Medium with Bottom framing). Dynamic keeps the zoom
+    // ("tracking while allowing manual zoom control"), Tilt Lock keeps the height (headroom);
+    // tracking only pans. Checked on the real camera Dec 4: zoom and tilt held after tracking on.
+    // Not remembered as the operator's own Track settings.
+    await setTrackSettings(l, { trackingZoomLevel: "dynamic", tiltLock: "on", verticalComposition: "top" }, { remember: false }).catch(() => {});
     const t = await setTracking(l, true);
     return { ok: t.ok, settled, tried: t.tried };
   },

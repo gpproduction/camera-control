@@ -150,6 +150,11 @@ test("save a shot, then follow: tracking off, go there, settle, tracking on", as
   const after = cam.commands.slice(before);
   assert.ok(!after.some((m) => m[1] === 0x01 && m[2] === 0x04 && m[3] === 0x3f), "no preset recall: it would put back old picture settings");
   assert.deepEqual([cam.pan, cam.tilt, cam.zoom], [300, -40, 5000], "went to the saved position");
+  assert.equal(cam.track.trackingZoomLevel, "dynamic", "Follow keeps the shot's zoom");
+  assert.equal(cam.track.tiltLock, "on", "and its height");
+  assert.equal(cam.track.verticalComposition, "top", "the camera's reset to center after a size change is undone");
+  const cfg = JSON.parse(fs.readFileSync(configFile, "utf8"));
+  assert.notEqual(cfg.cameras[0].trackPrefs?.tiltLock, "on", "not saved as the operator's own Tilt Lock");
   assert.equal(cam.tracking, true);
   const saved2 = JSON.parse(fs.readFileSync(configFile, "utf8"));
   assert.equal(saved2.cameras[0].shots[0].name, "Pastor");

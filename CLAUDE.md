@@ -80,6 +80,10 @@ One camera today; more may be added, so keep camera config a list.
     setting turns that off. So shots go by their saved position (absolute pan/tilt/zoom); a shot
     with only a preset is recalled once, its colour settings are put back, and its position kept.
     Tracking's `lossPosition` (target lost → go to a preset) may do the same.
+  - **Follow keeps the shot's framing** with trackingZoomLevel **dynamic** (PTZOptics: "tracking
+    while allowing manual zoom control") + **tiltLock on** + composition top. Verified Dec 4 on
+    the real camera: after tracking on, zoom 14950 and tilt held, waist-up shot kept. Without it,
+    tracking reframed to its own size (Medium, and composition had been set to Bottom).
   - Vertical composition **Top** gives the least headroom; it still leaves a lot.
     **Tilt Lock On** (pan only, height set by hand) framed best in testing.
   - Its motion is much smoother than Churchfront's tracker on this camera.

@@ -295,6 +295,7 @@ async function shotClick(e) {
     b.disabled = true; b.textContent = "Going…";
     const r = await camApi("shot/recall", { name: b.dataset.follow, follow: true });
     if (r.ok || r.settled) lastGo = b.dataset.follow;
+    loadTrackSize(); // Follow sets Keep zoom and Tilt Lock
     if (!r.ok) alert(r.error ? `Went to the shot, but: ${r.error}` : `Went to the shot, but the camera didn't accept the tracking command.\n\n${JSON.stringify(r.tried, null, 1)}`);
   }
   if (b.dataset.del && confirm(`Delete the shot "${b.dataset.del}"?`)) await camApi("shot/delete", { name: b.dataset.del });
