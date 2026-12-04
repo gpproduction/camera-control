@@ -48,9 +48,12 @@ One camera today; more may be added, so keep camera config a list.
     `GET/POST /api/v1/control/track` returning JSON like
     `{"trackMode":"tracking","boundingBoxes":"select-target","verticalComposition":"top",
     "trackingZoomLevel":"mediumshot","tiltLock":"off","lossPosition":"home","lossTime":6,...}`.
-    It isn't publicly documented. The web app calls it with Digest login using the
-    operator's saved camera login (not yet confirmed on the real camera that it accepts
-    Digest here; if it doesn't, tracking falls back to the CGI + menu-off).
+    It isn't publicly documented. **Verified Dec 3:** it accepts the same SHA-256 Digest
+    login, GET and POST (full JSON object back). The web app uses it for on/off and shot size.
+  - Any tracking on/off (even via the API) shows a "Start Tracking / IP:…" text box on the
+    video output. That's the camera's **Display Info** setting (Dashboard → Control → Mode
+    → Display Info: Off), which "enables or disables text box overlays in the video stream".
+    Keep it Off on cameras that feed the switcher.
   - No VISCA command for tracking is documented. IR remote: F3 tracking on, F4 off.
   - Vertical composition **Top** gives the least headroom; it still leaves a lot.
     **Tilt Lock On** (pan only, height set by hand) framed best in testing.
