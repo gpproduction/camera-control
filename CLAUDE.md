@@ -63,7 +63,9 @@ One camera today; more may be added, so keep camera config a list.
   - Tally: the front has only **Standby** and **Power** lights. VISCA `81 0A 02 02 02 FF` / `…03 FF`
     lights Standby green while on (user confirmed Dec 3: green whenever Cam 1 goes live). No VISCA
     red. Red/green tally goes over **NDI** (`web/native/ndi-tally.c`, metadata-only receiver +
-    NDIlib_recv_set_tally), not yet confirmed on the real camera. The app uses NDI once the helper
+    NDIlib_recv_set_tally) — **verified Dec 3**: works on the real camera (helper loaded libndi from
+    NDI Scan Converter, found "PTZOPTICS (Chan 1, 192.168.1.190)"). The blue Power light has no
+    off setting (OSD Setup → Other → Tally Mode only enables tally commands). The app uses NDI once the helper
     finds the camera, VISCA green until then. Resending VISCA tally often blinks Standby: send on change only.
   - Vertical composition **Top** gives the least headroom; it still leaves a lot.
     **Tilt Lock On** (pan only, height set by hand) framed best in testing.
