@@ -29,6 +29,7 @@ export function topBar(current) {
     </nav>
     <span id="linkPill" class="linkpill">…</span>
     <span class="grow"></span>
+    <div id="onAir" class="onairbox" hidden title="From the ATEM: what's on program (Live) and preview (Next)"></div>
     <div id="camTally" class="camtally"></div>`;
   document.body.prepend(bar);
   return bar;
@@ -43,6 +44,11 @@ export function showStatus(state) {
   const atemDown = state.atem && !state.atem.online;
   pill.textContent = down.length ? `${down.join(", ")} not answering` : atemDown ? "ATEM not answering" : "Online";
   pill.className = "linkpill " + (down.length || atemDown ? "warn" : "ok");
+  // What the ATEM has on program and preview, by its input names (it only listens).
+  const a = state.atem, air = document.querySelector("#onAir");
+  const airHtml = a?.online && a.program ? `<span class="air live"><b>LIVE</b>${esc(a.program.name)}</span>${a.preview ? `<span class="air pv"><b>NEXT</b>${esc(a.preview.name)}</span>` : ""}` : "";
+  if (air.dataset.html !== airHtml) { air.innerHTML = airHtml; air.dataset.html = airHtml; }
+  air.hidden = !airHtml;
   // Small live pictures of each camera, top right, with LIVE / NEXT (as in Churchfront). Operate
   // has the big picture, so there it's just the tally. Click one to go to Operate.
   const box = document.querySelector("#camTally");

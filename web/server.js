@@ -312,7 +312,7 @@ const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".
 
 const routes = {
   "GET /api/state": () => ({ cameras: [...live.values()].map(publicCam), log: log.slice(0, 30),
-    atem: config.atem?.host ? { host: config.atem.host, online: !!atem?.online, product: atem?.product || "" } : null,
+    atem: config.atem?.host ? { host: config.atem.host, online: !!atem?.online, product: atem?.product || "", ...(atem?.online ? atem.onAir() : {}) } : null,
     ndiTally: ndiTally ? { state: ndiTally.state, sources: Object.fromEntries(ndiTally.sources) } : null,
     speed: config.ptzSpeed ?? 1,
     access: { network: !!KEY, password: access.hasPassword() },

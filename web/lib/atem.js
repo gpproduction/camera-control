@@ -93,6 +93,8 @@ export class Atem extends EventEmitter {
       if (name === "InCm") { this.ready = true; if (!this.online) { this.online = true; this.emit("state", true); } }
       else if (name === "_pin") this.product = d.toString("utf8", 0, 44).replace(/\0.*$/s, "");
       else if (name === "InPr" && d.length >= 26) this.names.set(d.readUInt16BE(0), d.toString("utf8", 2, 22).replace(/\0.*$/s, ""));
+      // Which input is on program and on preview, on mix effect 1 (read only).
+      else if ((name === "PrgI" || name === "PrvI") && d.length >= 4 && d[0] === 0) this[name === "PrgI" ? "programInput" : "previewInput"] = d.readUInt16BE(2);
       else if (name === "TlSr" && d.length >= 2) {
         const n = d.readUInt16BE(0);
         const t = new Map();
@@ -108,6 +110,11 @@ export class Atem extends EventEmitter {
     if (changed) this.emit("tally", this.tally);
   }
 
+  /** The input on program / preview, with its name as set in the ATEM. */
+  onAir() {
+    const one = (id) => (id == null ? null : { id, name: this.names.get(id) || (id === 0 ? "Black" : `Input ${id}`) });
+    return { program: one(this.programInput), preview: one(this.previewInput) };
+  }
   isLive(input) { return !!this.tally.get(Number(input))?.program; }
   isPreview(input) { return !!this.tally.get(Number(input))?.preview; }
 }

@@ -394,3 +394,11 @@ dialog.pickwho canvas { width: 100%; height: auto; display: block; border-radius
 .split:hover span, .split.dragging span, .split:focus-visible span { background: var(--accent); }
 .split:focus-visible { outline: none; }
 body.resizing { cursor: row-resize; user-select: none; }
+
+/* Top bar: what the ATEM has on Live and Next */
+.onairbox { display: grid; gap: 4px; justify-items: start; }
+.air { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; white-space: nowrap; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.air b { font-size: 9px; letter-spacing: .08em; padding: 2px 5px; border-radius: 3px; min-width: 34px; text-align: center; }
+.air.live b { background: var(--program); color: #fff; }
+.air.pv { color: var(--muted); font-weight: 600; } .air.pv b { background: var(--preview); color: #0c1f0b; }
+@media (max-width: 760px) { .onairbox { display: none; } }

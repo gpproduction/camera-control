@@ -190,6 +190,8 @@ test("ATEM: knows when the camera is on program, lights tally, and the link only
   await wait(300);
   assert.equal((await get("/api/state")).cameras[0].live, false);
   assert.equal(lastTally(), 0x03, "and off");
+  const onAir = (await get("/api/state")).atem;
+  assert.deepEqual([onAir.program?.name, onAir.preview?.name], ["Cam 1", "Camera 2"], "what's on program and preview, by the ATEM's names");
   // Everything we sent the switcher is a hello or an acknowledgement (no commands).
   for (const m of atem.received) assert.ok(((m[0] >> 3) & 0x12) && m.length <= 20, `only hellos and acks: ${m.toString("hex")}`);
 });
