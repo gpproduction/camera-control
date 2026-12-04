@@ -392,10 +392,30 @@ const routes = {
     const s = l.cam.shots.find((x) => x.name === b.name);
     if (!s) return { ok: false, error: `No shot "${b.name}".` };
     if (b.follow && l.tracking !== false) await setTracking(l, false);
-    if (s.position) goToPosition(l, s.position, true); else l.visca.recall(s.preset);
-    note(`${l.cam.name}: recall "${s.name}"${b.follow ? " and follow" : ""}`);
+    // Recalling a PTZOptics preset also puts back the picture settings (white balance,
+    // exposure…) saved with it (PTZOptics docs, Move 4K presets), undoing Match Color and any
+    // change since. So shots go to their saved position instead. A shot with no saved position
+    // recalls its preset once, puts the picture settings back as they were, and keeps the
+    // position for next time.
+    const pos = s.position ?? s.at;
+    let arrived;
+    if (pos) { goToPosition(l, pos, true); arrived = b.follow ? settle(l.visca) : null; }
+    else {
+      const keep = await l.visca.color();
+      l.visca.recall(s.preset);
+      arrived = settle(l.visca).then(async (ok) => {
+        const back = Object.fromEntries(Object.entries(keep).filter(([, v]) => v != null));
+        l.visca.setColor(back);
+        await new Promise((r) => setTimeout(r, 400));
+        l.visca.setColor(back); // again, in case the preset's settings landed late
+        const here = await l.visca.position();
+        if (here) { s.at = here; saveConfig(); }
+        return ok;
+      });
+    }
+    note(`${l.cam.name}: go to "${s.name}"${b.follow ? " and follow" : ""}${pos ? "" : " (preset; picture settings put back)"}`);
     if (!b.follow) return { ok: true };
-    const settled = await settle(l.visca);
+    const settled = await arrived;
     // Two people: the camera's AutoFraming keeps everyone it sees in frame. One person: tracking.
     if (s.kind === "two") {
       const t = await setTrackSettings(l, { trackMode: "autoframe" });

@@ -8,7 +8,7 @@ import crypto from "node:crypto";
 const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
 
 export async function fakeCamera({ user = "admin", pass = "secret" } = {}) {
-  const cam = { color: { wb: 0x03, k: 0x31, 0x12: 8, 0x13: 13, 0x49: 4, 0x4f: 7, 0xa1: 8 }, commands: [], http: [], pan: 0, tilt: 0, zoom: 0, sockets: new Set(),
+  const cam = { presets: new Map(), color: { wb: 0x03, k: 0x31, 0x12: 8, 0x13: 13, 0x49: 4, 0x4f: 7, 0xa1: 8 }, commands: [], http: [], pan: 0, tilt: 0, zoom: 0, sockets: new Set(),
     track: { trackMode: "off", boundingBoxes: "select-target", trackingZoomLevel: "mediumshot", verticalComposition: "top", tiltLock: "off", lossPosition: "home", lossTime: 6 } };
   const nib = (v) => { v &= 0xffff; return [12, 8, 4, 0].map((s) => (v >> s) & 0x0f); };
 
@@ -35,7 +35,15 @@ export async function fakeCamera({ user = "admin", pass = "secret" } = {}) {
         else if (m[1] === 0x01 && m[2] === 0x04 && m[3] === 0xa1) col[0xa1] = (m[6] << 4) | m[7];
         else if (m[1] === 0x09 && m[2] === 0x06 && m[3] === 0x12) s.write(Buffer.from([0x90, 0x50, ...nib(cam.pan), ...nib(cam.tilt), 0xff]));
         else if (m[1] === 0x09 && m[2] === 0x04 && m[3] === 0x47) s.write(Buffer.from([0x90, 0x50, ...nib(cam.zoom), 0xff]));
-        else if (m[1] === 0x01) { s.write(Buffer.from([0x90, 0x41, 0xff])); s.write(Buffer.from([0x90, 0x51, 0xff])); }
+        else if (m[1] === 0x01) {
+          const word = (at) => { const v = ((m[at] & 15) << 12) | ((m[at + 1] & 15) << 8) | ((m[at + 2] & 15) << 4) | (m[at + 3] & 15); return v >= 0x8000 ? v - 0x10000 : v; };
+          if (m[2] === 0x06 && m[3] === 0x02 && m.length >= 15) { cam.pan = word(6); cam.tilt = word(10); }
+          else if (m[2] === 0x04 && m[3] === 0x47 && m.length >= 9) cam.zoom = word(4);
+          // Presets keep the position and, like a PTZOptics camera, the picture settings.
+          else if (m[2] === 0x04 && m[3] === 0x3f && m[4] === 0x01) cam.presets.set(m[5], { pan: cam.pan, tilt: cam.tilt, zoom: cam.zoom, color: { ...cam.color } });
+          else if (m[2] === 0x04 && m[3] === 0x3f && m[4] === 0x02 && cam.presets.has(m[5])) { const p = cam.presets.get(m[5]); cam.pan = p.pan; cam.tilt = p.tilt; cam.zoom = p.zoom; Object.assign(cam.color, p.color); }
+          s.write(Buffer.from([0x90, 0x41, 0xff])); s.write(Buffer.from([0x90, 0x51, 0xff]));
+        }
       }
     });
   });

@@ -137,14 +137,19 @@ test("if the settings call isn't there, the fallback command closes the menu aga
   } finally { cam.restApi = true; }
 });
 
-test("save a shot, then follow: tracking off, recall, settle, tracking on", async () => {
+test("save a shot, then follow: tracking off, go there, settle, tracking on", async () => {
+  cam.pan = 300; cam.tilt = -40; cam.zoom = 5000;
   const saved = await post("/api/cam/cam1/shot/save", { name: "Pastor" });
   assert.equal(saved.shot.preset, 10);
   assert.ok(sent([0x81, 0x01, 0x04, 0x3f, 0x01, 10]).length, "stored preset 10 on the camera");
+  cam.pan = 0; cam.tilt = 0; cam.zoom = 0;
+  const before = cam.commands.length;
   const r = await post("/api/cam/cam1/shot/recall", { name: "Pastor", follow: true });
   assert.equal(r.ok, true);
   assert.equal(r.settled, true);
-  assert.ok(sent([0x81, 0x01, 0x04, 0x3f, 0x02, 10]).length, "recalled preset 10");
+  const after = cam.commands.slice(before);
+  assert.ok(!after.some((m) => m[1] === 0x01 && m[2] === 0x04 && m[3] === 0x3f), "no preset recall: it would put back old picture settings");
+  assert.deepEqual([cam.pan, cam.tilt, cam.zoom], [300, -40, 5000], "went to the saved position");
   assert.equal(cam.tracking, true);
   const saved2 = JSON.parse(fs.readFileSync(configFile, "utf8"));
   assert.equal(saved2.cameras[0].shots[0].name, "Pastor");

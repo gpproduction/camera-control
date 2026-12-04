@@ -34,7 +34,12 @@ test("server: OBS stills, PTZ picture settings, looks, and the Live rule", async
   const { fakeAtem } = await import("./fake-atem.js"); const atem = await fakeAtem();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc-match-"));
   fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ atem: { host: "127.0.0.1", port: atem.port },
-    cameras: [{ id: "cam1", name: "Cam 1", host: "127.0.0.1", atemInput: 3, viscaPort: cam.viscaPort, httpPort: cam.httpPort, login: { user: "admin", pass: "secret" }, shots: [] }] }));
+    cameras: [{ id: "cam1", name: "Cam 1", host: "127.0.0.1", atemInput: 3, viscaPort: cam.viscaPort, httpPort: cam.httpPort, login: { user: "admin", pass: "secret" }, shots: [{ name: "Old", preset: 12 }] }] }));
+  // An old shot with only a preset (saved before positions were kept), with the camera's
+  // picture as it was then.
+  cam.pan = 500; cam.tilt = 20; cam.zoom = 3000; cam.color.k = 0x10;
+  cam.presets.set(12, { pan: 500, tilt: 20, zoom: 3000, color: { ...cam.color } });
+  cam.pan = 0; cam.tilt = 0; cam.zoom = 0; cam.color.k = 0x31;
   const PORT = 19000 + Math.floor(Math.random() * 800), base = `http://127.0.0.1:${PORT}`;
   const srv = spawn(process.execPath, [path.join(here, "..", "server.js")], { env: { ...process.env, PORT: String(PORT), CAMERA_CONTROL_CONFIG: path.join(dir, "config.json"), CAMERA_CONTROL_NO_KEYCHAIN: "1", CAMERA_CONTROL_NO_VIDEO: "1", CAMERA_CONTROL_NO_DOWNLOAD: "1", CAMERA_CONTROL_NO_NDI: "1" }, stdio: "ignore" });
   const get = async (p) => (await fetch(base + p)).json();
@@ -61,6 +66,20 @@ test("server: OBS stills, PTZ picture settings, looks, and the Live rule", async
     await wait(200);
     assert.equal((await get("/api/cam/cam1/color")).color.kelvin, 8000);
     assert.equal((await get("/api/state")).cameras[0].looks[0].name, "Sunday");
+
+    // Go to the old preset-only shot: it gets there, the picture settings stay as they are now.
+    const now = (await get("/api/cam/cam1/color")).color;
+    assert.equal((await post("/api/cam/cam1/shot/recall", { name: "Old" })).ok, true);
+    for (let i = 0; i < 60 && !(await get("/api/state")).cameras[0].shots.find((s) => s.name === "Old").position; i++) await wait(100);
+    assert.deepEqual([cam.pan, cam.tilt, cam.zoom], [500, 20, 3000]);
+    assert.deepEqual((await get("/api/cam/cam1/color")).color, now, "picture settings put back after the preset");
+    assert.ok((await get("/api/state")).cameras[0].shots.find((s) => s.name === "Old").position, "and the position is kept for next time");
+    const recalls = () => cam.commands.filter((m) => m[1] === 1 && m[2] === 4 && m[3] === 0x3f && m[4] === 2).length;
+    const n = recalls();
+    cam.pan = 0; cam.color.k = 0x05;
+    await post("/api/cam/cam1/shot/recall", { name: "Old" }); await wait(300);
+    assert.equal(recalls(), n, "the second time it goes by position, without the preset");
+    assert.equal(cam.pan, 500); assert.equal(cam.color.k, 0x05);
 
     atem.program = 3; atem.sendTally(); await wait(300);
     assert.equal((await post("/api/cam/cam1/color", { kelvin: 5000 })).live, true, "a Live camera's picture isn't changed without asking");

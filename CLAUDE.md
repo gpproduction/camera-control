@@ -75,6 +75,11 @@ One camera today; more may be added, so keep camera config a list.
     from OBS (read-only obs-websocket, `web/lib/obs.js`); OBS's WebSocket is on (port 4455) on
     the production Mac. **Close (`closeup`) ignores verticalComposition "top"** (verified Dec 4:
     POST answers "top", GET shows "center"); Medium and Full keep it.
+  - **Presets carry picture settings:** saving a preset stores the image settings too, and
+    recalling it puts them back (PTZOptics docs; user saw Go reset colour/exposure, Dec 4). No
+    setting turns that off. So shots go by their saved position (absolute pan/tilt/zoom); a shot
+    with only a preset is recalled once, its colour settings are put back, and its position kept.
+    Tracking's `lossPosition` (target lost → go to a preset) may do the same.
   - Vertical composition **Top** gives the least headroom; it still leaves a lot.
     **Tilt Lock On** (pan only, height set by hand) framed best in testing.
   - Its motion is much smoother than Churchfront's tracker on this camera.
