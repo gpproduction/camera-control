@@ -55,7 +55,7 @@ export class NdiTally {
   line(l) {
     const [word, host, ...rest] = l.split(" ");
     if (word === "ready") { this.state = "ready"; this.note(`NDI tally: ready (${[host, ...rest].join(" ")})`); }
-    else if (word === "ok") { this.sources.set(host, rest.join(" ")); this.note(`NDI tally: connected to ${rest.join(" ")}`); this.resendOne(host); }
+    else if (word === "ok") { this.sources.set(host, rest.join(" ")); this.note(`NDI tally: connected to ${rest.join(" ")}`); this.resendOne(host); this.onSource?.(host); }
     else if (word === "error") { this.state = [host, ...rest].join(" "); this.note(`NDI tally: ${this.state}`); }
   }
 

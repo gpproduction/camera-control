@@ -57,18 +57,21 @@ function startAtem() {
 }
 const onLive = (l) => !!(atem?.online && l.cam.atemInput && atem.isLive(l.cam.atemInput));
 const onPreview = (l) => !!(atem?.online && l.cam.atemInput && atem.isPreview(l.cam.atemInput));
-// Tally over NDI: red while the camera's ATEM input is on program, green on preview.
-// (The camera's VISCA tally command only blinks its Standby light, so it isn't used.)
+// Tally: over NDI when it can (red on program, green on preview). Until NDI has found the
+// camera, the camera's VISCA tally command instead (lights its Standby light green on program).
 const ndiTally = process.env.CAMERA_CONTROL_NO_NDI ? null : new NdiTally(path.join(here, "native"), (m) => note(m));
 ndiTally?.start();
+if (ndiTally) ndiTally.onSource = () => updateTally(); // switch from the VISCA fallback
 const tallyTests = new Map(); // camera id -> { program, preview } while testing
 function updateTally() {
-  if (!ndiTally) return;
   for (const l of live.values()) {
     if (!l.cam.atemInput && !tallyTests.has(l.cam.id)) continue;
-    if (l.cam.tally === false && !tallyTests.has(l.cam.id)) { ndiTally.set(l.cam.host, false, false); continue; }
-    const t = tallyTests.get(l.cam.id) ?? { program: onLive(l), preview: onPreview(l) };
-    ndiTally.set(l.cam.host, t.program, t.preview);
+    const off = l.cam.tally === false && !tallyTests.has(l.cam.id);
+    const t = off ? { program: false, preview: false } : tallyTests.get(l.cam.id) ?? { program: onLive(l), preview: onPreview(l) };
+    const viaNdi = !!(ndiTally && ndiTally.sources.has(l.cam.host));
+    ndiTally?.set(l.cam.host, t.program, t.preview);
+    const visca = !viaNdi && t.program;
+    if (visca !== !!l.viscaTally) { if (l.visca.tally(visca)) l.viscaTally = visca; }
   }
 }
 
@@ -482,7 +485,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 // Never leave a camera moving when the server stops.
-for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { atem?.close(); ndiTally?.close(); for (const l of live.values()) { l.visca.stop(); l.visca.zoom(0); l.video?.close(); } setTimeout(() => process.exit(0), 200); });
+for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { atem?.close(); ndiTally?.close(); for (const l of live.values()) { l.visca.stop(); l.visca.zoom(0); if (l.viscaTally) l.visca.tally(false); l.video?.close(); } setTimeout(() => process.exit(0), 200); });
 
 server.listen(PORT, HOST, () => {
   note(`Camera Control running: open http://localhost:${PORT}`);

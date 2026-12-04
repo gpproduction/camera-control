@@ -57,7 +57,7 @@ Camera Control. It reads the camera's RTSP stream (`rtsp://<camera>:554/1`, no l
 ## Using it
 
 - **Track / Stop tracking** turns the camera's own auto tracking on or off.
-  **Close / Waist / Full** sets how tight it frames. (Other framing settings are in the
+  **Close / Medium / Full** sets how tight it frames. (Other framing settings are in the
   camera's web page under Dashboard → Control → Automation.)
 - **Shots:** aim the camera, type a name, **Save where it is**. Shots are stored in the
   camera's own presets (slot 10 and up), so recalls are exact.
@@ -73,9 +73,9 @@ Camera Control. It reads the camera's RTSP stream (`rtsp://<camera>:554/1`, no l
 - **Tally and Live:** in **Setup**, enter the ATEM's address and each camera's ATEM input.
   The camera's tally light then shows red when that input is on program and green on
   preview (sent over NDI: needs NDI Tools on the production Mac; the helper in `native/` is
-  built the first time with Apple's compiler). **Status → Test tally** tries it.
-  The picture shows 
-  LIVE/PREVIEW, and the app asks before moving a camera that's on Live. It only listens to
+  built the first time with Apple's compiler). Without NDI Tools, the camera's Standby light
+  goes green while it's on program instead. **Status → Test tally** tries it.
+  The picture shows LIVE/PREVIEW, and the app asks before moving a camera that's on Live. It only listens to
   the ATEM; switching stays in your ATEM app.
 - Moving the joystick turns tracking off. If the page loses contact while the joystick is
   held, the camera stops on its own within 0.6 s. Stopping the server stops the camera.

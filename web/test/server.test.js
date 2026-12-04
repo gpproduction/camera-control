@@ -139,15 +139,18 @@ test("reconnects on its own after the camera drops the connection (e.g. a reboot
   assert.equal((await get("/api/state")).cameras[0].online, true);
 });
 
-test("ATEM: knows when the camera is on program, and the link only listens", async () => {
+test("ATEM: knows when the camera is on program, lights tally, and the link only listens", async () => {
   for (let i = 0; i < 50 && !(await get("/api/state")).atem?.online; i++) await wait(100);
   assert.equal((await get("/api/state")).atem.online, true);
   atem.program = 3; atem.sendTally();
   await wait(300);
+  const lastTally = () => cam.commands.filter((m) => m[0] === 0x81 && m[1] === 0x0a && m[2] === 0x02).at(-1)?.[4];
   assert.equal((await get("/api/state")).cameras[0].live, true);
+  assert.equal(lastTally(), 0x02, "without NDI: the camera's own tally command, on");
   atem.program = 1; atem.sendTally();
   await wait(300);
   assert.equal((await get("/api/state")).cameras[0].live, false);
+  assert.equal(lastTally(), 0x03, "and off");
   // Everything we sent the switcher is a hello or an acknowledgement (no commands).
   for (const m of atem.received) assert.ok(((m[0] >> 3) & 0x12) && m.length <= 20, `only hellos and acks: ${m.toString("hex")}`);
 });
