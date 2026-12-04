@@ -15,6 +15,7 @@
     Biggest and best: PTZ on Program and the Canon on Preview. Or <b>drag</b> a box on a gray card in each (white paper blows out, so it can't be measured).</p>
 
   <div class="matchgrid">
+    <div class="leftcol">
     <section class="step picstep">
       <div class="row">
         <select id="source" aria-label="OBS source"></select>
@@ -37,6 +38,16 @@
       <p id="boxWarn" class="warn" hidden></p>
       <div class="canvaswrap"><canvas id="pic" width="1280" height="720"></canvas><p id="picHint" class="muted">Press Grab picture.</p></div>
     </section>
+    <section class="step lookstep">
+        <h2>Looks</h2>
+        <form id="lookForm" class="row">
+          <input id="lookName" placeholder="Name, e.g. Sunday morning" maxlength="40" autocomplete="off">
+          <button>Save look</button>
+        </form>
+        <ul id="looks" class="looks"></ul>
+        <p class="muted small">A look saves the PTZ's picture settings, to put back with one press when the lights change.</p>
+      </section>
+    </div>
 
     <div class="side">
       <section class="step">
@@ -78,15 +89,6 @@
         <p class="muted small">Kelvin and Red/Blue only apply in Kelvin (VAR) mode. Brightness works with the camera's auto exposure.</p>
       </section>
 
-      <section class="step">
-        <h2>Looks</h2>
-        <form id="lookForm" class="row">
-          <input id="lookName" placeholder="Name, e.g. Sunday morning" maxlength="40" autocomplete="off">
-          <button>Save look</button>
-        </form>
-        <ul id="looks" class="looks"></ul>
-        <p class="muted small">A look saves the PTZ's picture settings, to put back with one press when the lights change.</p>
-      </section>
 
     </div>
   </div>

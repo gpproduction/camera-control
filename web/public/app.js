@@ -1,11 +1,12 @@
 import { api, camCaller, esc, getKey, $ } from "./client.js";
-import { findAndFollow } from "./finder.js";
+import { findAndFollow, followKeeping, closeUp } from "./finder.js";
+import { SHOT_SIZES } from "./shotmath.js";
 import { topBar, showStatus } from "./shell.js";
 
 topBar("operate");
 
 let state = { cameras: [], log: [] };
-let camId = localStorage.getItem("cam") || null;
+let camId = new URLSearchParams(location.search).get("cam") || (() => { try { return localStorage.getItem("cam"); } catch { return null; } })();
 const cam = () => state.cameras.find((c) => c.id === camId) || state.cameras[0];
 const camApi = camCaller(cam);
 
@@ -33,37 +34,51 @@ function render() {
   // Flashing light while the camera's own tracking is on.
   const on = c.tracking === true;
   $("#trackBadge").hidden = !on;
+  // One button: Track to start, Stop tracking to stop.
   $("#trackOn").classList.toggle("active", on);
-  $("#trackOn span").textContent = on ? "Tracking" : "Track";
-  $("#moveTrack").textContent = on ? "Stop tracking" : "Track";
-  $("#moveTrack").classList.toggle("active", on);
+  if (!closing) {
+    $("#trackOn span").textContent = on ? "Stop tracking" : "Track";
+    $("#trackOn small").textContent = on ? (c.following ? `Following ${c.following.split(" ")[0]}` : "Camera's own tracking is on") : c.closeMode ? "Close: shoulders up" : "Camera's own tracking";
+  }
   $(".frame").classList.toggle("live", !!c.live);
   if (document.activeElement !== $("#liveGuard")) $("#liveGuard").checked = c.liveGuard !== false;
   $("#onair").textContent = c.live ? "LIVE" : c.preview ? "NEXT" : "";
   $("#onair").className = "onair " + (c.live ? "live" : c.preview ? "pv" : "");
-  $("#trackState").textContent = c.tracking === true ? "Tracking is on (camera's own tracking)." : c.tracking === false ? "Tracking is off." : "Uses the camera's own auto tracking.";
-  // People from Stage Scan + Planning Center: tap a face to send the camera there.
-  const people = c.shots.filter((s) => s.person);
-  const faces = people.map((s) => `
-    <div class="face ${s.name === lastGo ? "on" : ""}">
-      <button class="facebtn" data-go="${esc(s.name)}" title="Go to ${esc(s.name)}${s.person.position ? ` (${esc(s.person.position)})` : ""}">
-        ${s.person.photo ? `<img src="${esc(s.person.photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="none">${esc(s.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase())}</span>`}
-        <span>${esc(s.name.split(" ")[0])}</span>
+  if (!closing && Date.now() > trackSaidUntil) $("#trackState").textContent = "";
+  // People (Stage Scan, with their Planning Center photo or a silhouette) as tiles: tap to go
+  // there, Follow under it. Two-person shots the same, with both. Places as picture tiles:
+  // tap to go there. A blinking green light marks who's being followed.
+  const isPerson = (s) => !!(s.person || s.look || (s.scanned && s.kind !== "two"));
+  const people = c.shots.filter((s) => isPerson(s) || s.kind === "two");
+  const places = c.shots.filter((s) => !isPerson(s) && s.kind !== "two");
+  const following = c.tracking ? c.following : null;
+  const avatar = (s) => s?.person?.photo ? `<img src="${esc(s.person.photo)}" alt="" referrerpolicy="no-referrer">` : SILHOUETTE;
+  const faces = people.map((s) => {
+    const pair = s.kind === "two" ? (s.members ?? []).map((m) => c.shots.find((x) => x.name === m)) : null;
+    return `
+    <div class="face ${s.name === lastGo ? "on" : ""} ${s.name === following ? "tracked" : ""}">
+      <button class="facebtn" data-go="${esc(s.name)}" title="Go to ${esc(s.name)}${s.person?.position ? ` (${esc(s.person.position)})` : ""}">
+        <span class="av ${pair ? "pair" : ""}">${pair ? pair.map(avatar).join("") : avatar(s)}</span>
+        ${s.name === following ? '<i class="lamp tracklamp" title="Being followed"></i>' : ""}
+        <span class="nm">${esc(pair ? s.name : s.name.split(" ")[0])}</span>
       </button>
-      <button class="link" data-follow="${esc(s.name)}">Follow</button>
-    </div>`).join("");
+      <button class="link" data-follow="${esc(s.name)}">${s.name === following ? "Following" : "Follow"}</button>
+      <button class="del" data-del="${esc(s.name)}" aria-label="Delete ${esc(s.name)}" title="Delete">×</button>
+    </div>`; }).join("");
   if ($("#faces").dataset.html !== faces) { $("#faces").innerHTML = faces; $("#faces").dataset.html = faces; }
   $("#faces").hidden = !people.length;
-  const shotsHtml = c.shots.length ? c.shots.map((s) => `
-    <li><span title="${s.preset != null ? `Camera preset ${s.preset}` : "Saved position"}">${s.person?.photo ? `<img class="mini" src="${esc(s.person.photo)}" alt="" referrerpolicy="no-referrer">` : ""}${esc(s.name)}</span>
-      ${s.kind === "two" ? `<span class="tag">2 people</span>` : s.scanned ? `<span class="tag">scan</span>` : ""}
-      <button data-go="${esc(s.name)}">Go</button>
-      <button class="go" data-follow="${esc(s.name)}">Follow</button>
-      <button class="ghost" data-del="${esc(s.name)}" aria-label="Delete ${esc(s.name)}">✕</button></li>`).join("")
-    : `<li class="empty">No shots yet. Aim the camera, name the shot, and save it.</li>`;
+  const k = getKey();
+  const placesHtml = places.map((s) => `
+    <div class="place ${s.name === lastGo ? "on" : ""}">
+      <button class="placebtn" data-go="${esc(s.name)}" title="Go to ${esc(s.name)}">
+        ${s.thumb ? `<img src="/api/cam/${esc(c.id)}/thumb?name=${encodeURIComponent(s.name)}&t=${s.thumb}${k ? `&key=${encodeURIComponent(k)}` : ""}" alt="">` : ""}
+        <span>${esc(s.name)}</span>
+      </button>
+      <button class="del" data-del="${esc(s.name)}" aria-label="Delete ${esc(s.name)}" title="Delete">×</button>
+    </div>`).join("") || (people.length ? "" : `<p class="muted nomargin">No shots yet. Aim the camera, name the shot, and save it, or run a Stage Scan.</p>`);
   // Only redraw when something changed, so a tap isn't lost to a redraw and a button that says
   // "Looking…" keeps saying it.
-  if ($("#shots").dataset.html !== shotsHtml) { $("#shots").innerHTML = shotsHtml; $("#shots").dataset.html = shotsHtml; }
+  if ($("#places").dataset.html !== placesHtml) { $("#places").innerHTML = placesHtml; $("#places").dataset.html = placesHtml; }
   showVideo(c);
   document.dispatchEvent(new CustomEvent("cc:state", { detail: { state, cam: c } }));
 }
@@ -131,17 +146,34 @@ document.addEventListener("visibilitychange", nextPicture);
 
 // ---------- tracking ----------
 
+const SILHOUETTE = `<svg class="sil" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="24" r="12" fill="currentColor"/><path d="M10 60c2-13 11-20 22-20s20 7 22 20z" fill="currentColor"/></svg>`;
+let closing = false, trackSaidUntil = 0;
 async function tracking(on) {
   const r = await camApi("tracking", { on });
   if (!r.ok) alert(`The camera didn't accept the tracking command.\n\n${JSON.stringify(r.tried, null, 1)}`);
   refresh();
 }
-$("#trackOn").onclick = () => tracking(true);
+$("#trackOn").onclick = () => (cam()?.tracking ? tracking(false) : cam()?.closeMode ? runClose() : tracking(true));
+
+/** Close: our own shoulders-up framing, then follow (the camera's Close leaves too much headroom). */
+async function runClose() {
+  const c = cam(); if (!c || closing) return;
+  const ok = liveOk("Frame and move it"); if (!ok.ok) return;
+  closing = true;
+  const say = (t) => { $("#trackState").textContent = t; trackSaidUntil = Date.now() + 12000; };
+  $("#trackOn span").textContent = "Framing…"; $("#trackOn").disabled = true;
+  try {
+    const r = await closeUp({ cam: c, name: c.following, allowLive: ok.allowLive, status: say });
+    say(r.ok ? `Close shot${r.tiltLock ? ", with Tilt Lock to keep the headroom" : ""}. Following.` : "Framed, but the camera didn't start tracking.");
+  } catch (e) { say(e.message); }
+  finally { closing = false; $("#trackOn").disabled = false; refresh(); loadTrackSize(); }
+}
 
 // Tracking shot size: the camera's own setting (Close / Waist / Full).
 async function loadTrackSize() {
   const r = await camApi("track-settings").catch(() => null);
-  for (const b of document.querySelectorAll("#trackSize button")) b.classList.toggle("on", r?.ok && b.dataset.size === r.settings.trackingZoomLevel);
+  const closeMode = cam()?.closeMode;
+  for (const b of document.querySelectorAll("#trackSize button")) b.classList.toggle("on", closeMode ? b.dataset.size === "closeup" : r?.ok && b.dataset.size === r.settings.trackingZoomLevel);
   if (r?.ok) $("#tiltLock").checked = r.settings.tiltLock === "on";
 }
 $("#liveGuard").onchange = async (e) => {
@@ -157,12 +189,16 @@ $("#tiltLock").onchange = async (e) => {
   loadTrackSize();
 };
 for (const b of document.querySelectorAll("#trackSize button")) b.onclick = async () => {
+  // Close is ours (shoulders up, proper headroom); the others are the camera's own sizes.
+  const close = b.dataset.size === "closeup";
+  await camApi("close-mode", { on: close });
+  if (cam()) cam().closeMode = close;
+  if (close) { loadTrackSize(); if (cam()?.tracking) runClose(); return; }
   const r = await camApi("track-settings", { trackingZoomLevel: b.dataset.size });
   if (!r.ok) return alert(`The camera didn't take the new shot size.\n\n${r.error}`);
   loadTrackSize();
 };
 document.addEventListener("cc:state", (() => { let done = null; return (e) => { if (e.detail.cam && done !== e.detail.cam.id) { done = e.detail.cam.id; loadTrackSize(); } }; })());
-$("#trackOff").onclick = () => tracking(false);
 
 // ---------- joystick, zoom rocker, speed (after Churchfront Video's) ----------
 // Drag anywhere in the circle: the knob jumps to your finger, and the camera moves faster the
@@ -285,7 +321,6 @@ document.addEventListener("cc:state", () => { if (document.activeElement !== dia
 
 $("#focus").onclick = () => camApi("focus", {});
 $("#home").onclick = async () => { if (cam()?.tracking) await tracking(false); camApi("home", {}); };
-$("#moveTrack").onclick = () => tracking(!cam()?.tracking);
 
 
 // ---------- shots ----------
@@ -304,8 +339,8 @@ async function shotClick(e) {
       if (cam()?.tracking) await tracking(false);
       const r = await findAndFollow({ cam: cam(), shot, status: say, pick: (img, scored) => pickWho(img, scored, shot), allowLive: ok.allowLive });
       if (["here", "search", "picked"].includes(r.how)) {
-        const f = await api(`/api/cam/${cam().id}/follow-here`, { name: shot.name, moved: r.how !== "here", allowLive: ok.allowLive });
-        say(f.ok ? `Following ${shot.name}${r.how === "here" ? "" : " (found somewhere else on stage)"}.` : `Found ${shot.name}, but the camera didn't start tracking.`);
+        const f = await followKeeping({ cam: cam(), name: shot.name, sz: SHOT_SIZES[shot.size] ?? SHOT_SIZES.waist, moved: r.how !== "here", allowLive: ok.allowLive, status: say });
+        say(f.ok ? `Following ${shot.name}${r.how === "here" ? "" : " (found somewhere else on stage)"}${f.tiltLock ? ", with Tilt Lock to keep the headroom" : ""}.` : `Found ${shot.name}, but the camera didn't start tracking.`);
         if (f.ok) lastGo = shot.name;
         loadTrackSize();
       }
@@ -323,7 +358,7 @@ async function shotClick(e) {
   if (b.dataset.del && confirm(`Delete the shot "${b.dataset.del}"?`)) await camApi("shot/delete", { name: b.dataset.del });
   refresh();
 }
-$("#shots").onclick = shotClick;
+$("#places").onclick = shotClick;
 
 /** Asks the operator to tap the person (Follow wasn't sure who it is). */
 function pickWho(img, scored, shot) {

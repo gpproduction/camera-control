@@ -4,6 +4,7 @@
 
 import http from "node:http";
 import fs from "node:fs";
+import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Visca } from "./lib/visca.js";
@@ -155,10 +156,13 @@ async function setTrackSettings(l, b, { remember = true } = {}) {
   return { ok: true, settings: next };
 }
 
-/** Follow whoever is framed now, keeping the framing (see shot/recall with follow). */
-async function followHere(l) {
-  await setTrackSettings(l, { trackingZoomLevel: "dynamic", tiltLock: "on", verticalComposition: "top" }, { remember: false }).catch(() => {});
-  return setTracking(l, true);
+/** Follow whoever is framed now, keeping the zoom (Keep zoom) with Top framing. Tilt Lock only
+ *  when asked: the page turns it on if, after a moment, the camera let the headroom grow. */
+async function followHere(l, { tiltLock = false, name = null } = {}) {
+  await setTrackSettings(l, { trackingZoomLevel: "dynamic", tiltLock: tiltLock ? "on" : "off", verticalComposition: "top" }, { remember: false }).catch(() => {});
+  const t = await setTracking(l, true);
+  if (t.ok) l.following = name;
+  return t;
 }
 
 // The camera's own auto tracking, on and off.
@@ -174,6 +178,7 @@ async function setTracking(l, on) {
   tried.push({ path: "/api/v1/control/track", ok: viaApi.ok, error: viaApi.error });
   if (viaApi.ok) {
     l.tracking = on;
+    if (!on) l.following = null;
     l.lastTrackReply = tried;
     // Turning tracking off takes the camera a moment, and it ignores move commands until it's
     // done (Dec 4: a Go right after tracking off didn't move at all). Wait for it to say off.
@@ -247,6 +252,20 @@ function goToPosition(l, p, fast = false) {
 /** The newest live video frame, or a still from the camera. Waits for a fresh frame (taken
  *  after this call started) when live video is on, so a camera that just moved is seen
  *  where it is now. */
+// Thumbnails of place shots (what the camera sees there), for the Shots panel. Kept beside
+// config.json in thumbs/ (not in git).
+const THUMBS = path.join(path.dirname(CONFIG), "thumbs");
+const thumbFile = (l, name) => path.join(THUMBS, `${l.cam.id}-${crypto.createHash("sha256").update(name).digest("hex").slice(0, 16)}.jpg`);
+async function captureThumb(l, shot, newerThan = Date.now()) {
+  try {
+    const pic = await freshPicture(l, newerThan);
+    fs.mkdirSync(THUMBS, { recursive: true });
+    fs.writeFileSync(thumbFile(l, shot.name), pic.body);
+    shot.thumbAt = Date.now();
+    saveConfig();
+  } catch (e) { note(`${l.cam.name}: couldn't take a picture for "${shot.name}" (${e.message})`); }
+}
+
 async function freshPicture(l, newerThan = Date.now()) {
   if (l.video) {
     const keep = { res: { write: () => true, once: () => {}, end: () => {} }, busy: true };
@@ -280,10 +299,12 @@ async function readBody(req) {
 }
 const publicCam = (l) => ({
   id: l.cam.id, name: l.cam.name, host: l.cam.host, online: l.visca.online,
-  tracking: l.tracking, shots: l.cam.shots.map((s) => ({ name: s.name, preset: s.preset, position: s.position ?? s.at ?? null, scanned: !!s.scanned, kind: s.kind ?? "one", members: s.members ?? null, person: s.person ?? null, look: s.look ?? null, size: s.size ?? null })),
+  tracking: l.tracking, shots: l.cam.shots.map((s) => ({ name: s.name, preset: s.preset, position: s.position ?? s.at ?? null, scanned: !!s.scanned, kind: s.kind ?? "one", members: s.members ?? null, person: s.person ?? null, look: s.look ?? null, size: s.size ?? null, thumb: s.thumbAt ?? null })),
   hasLogin: !!l.login?.user, video: !!l.video, calibration: l.cam.calibration ?? null,
   atemInput: l.cam.atemInput ?? null, live: onLive(l), preview: onPreview(l), tally: l.cam.tally !== false,
   liveGuard: l.cam.liveGuard !== false,
+  following: l.tracking ? l.following ?? null : null,
+  closeMode: !!l.cam.trackPrefs?.close,
   looks: (l.cam.looks ?? []).map((x) => ({ name: x.name, color: x.color, at: x.at })),
 });
 
@@ -388,7 +409,7 @@ const routes = {
     return { ok: true };
   },
   // Shots made by Stage Scan are stored as positions, so no camera move is needed to save them.
-  "POST /api/cam/:id/shot/put": (l, b) => {
+  "POST /api/cam/:id/shot/put": async (l, b) => {
     const name = String(b.name || "").trim().slice(0, 40);
     const p = b.position;
     if (!name || !p) return { ok: false, error: "A shot needs a name and a position." };
@@ -408,6 +429,7 @@ const routes = {
     }
     l.cam.shots = l.cam.shots.filter((x) => x !== mine).concat(shot);
     saveConfig();
+    if (b.here) await captureThumb(l, shot); // the camera is there now (the Stage view)
     note(`${l.cam.name}: ${b.scanned ? "Stage Scan " : ""}shot "${name}" saved`);
     return { ok: true, shot };
   },
@@ -427,21 +449,30 @@ const routes = {
     const here = await l.visca.position();
     if (here) s.at = here; // where the preset points, for building two-person shots
     saveConfig();
+    await captureThumb(l, s);
     note(`${l.cam.name}: saved shot "${s.name}" as preset ${s.preset}`);
     return { ok: true, shot: s };
   },
   "POST /api/cam/:id/shot/delete": (l, b) => {
     l.cam.shots = l.cam.shots.filter((x) => x.name !== b.name);
+    try { fs.unlinkSync(thumbFile(l, String(b.name))); } catch {}
     saveConfig();
     return { ok: true };
   },
   // Recall a shot. With follow: true, turn the camera's tracking off first (so it doesn't
   // fight the move), go to the shot, wait for the camera to stop, then turn tracking on:
   // the camera picks up whoever the shot framed.
+  // Close (our shoulders-up framing) or the camera's own sizes, for the Track button. Shared.
+  "POST /api/cam/:id/close-mode": (l, b) => {
+    (l.cam.trackPrefs ??= { verticalComposition: "top" }).close = !!b.on;
+    saveConfig();
+    return { ok: true, close: !!b.on };
+  },
   // Start following whoever the camera is framed on now (after Follow found someone who moved).
   "POST /api/cam/:id/follow-here": async (l, b) => {
-    const t = await followHere(l);
-    note(`${l.cam.name}: following ${b.name ? `"${String(b.name).slice(0, 40)}"` : "who's in the shot"}${b.moved ? " (found somewhere else on stage)" : ""}`);
+    const name = b.name ? String(b.name).slice(0, 40) : null;
+    const t = await followHere(l, { tiltLock: !!b.tiltLock, name });
+    note(`${l.cam.name}: following ${name ? `"${name}"` : "who's in the shot"}${b.moved ? " (found somewhere else on stage)" : ""}${b.tiltLock ? " with Tilt Lock (to keep the headroom)" : ""}`);
     return { ok: t.ok, tried: t.tried };
   },
   "POST /api/cam/:id/shot/recall": async (l, b) => {
@@ -456,7 +487,12 @@ const routes = {
     const pos = s.position ?? s.at;
     let arrived;
     if (pos) {
-      arrived = moveTo(l, pos, true).then((m) => { if (!m.arrived) note(`${l.cam.name}: didn't reach "${s.name}"`); return m.settled; });
+      arrived = moveTo(l, pos, true).then(async (m) => {
+        if (!m.arrived) note(`${l.cam.name}: didn't reach "${s.name}"`);
+        // A place shot without a picture yet: take one now that the camera is there.
+        else if (!s.thumbAt && !s.person && s.kind !== "two") { await new Promise((r) => setTimeout(r, 800)); await captureThumb(l, s); }
+        return m.settled;
+      });
     }
     else {
       const keep = await l.visca.color();
@@ -477,6 +513,7 @@ const routes = {
     // Two people: the camera's AutoFraming keeps everyone it sees in frame. One person: tracking.
     if (s.kind === "two") {
       const t = await setTrackSettings(l, { trackMode: "autoframe" });
+      if (t.ok) l.following = s.name;
       return { ok: t.ok, settled, error: t.error };
     }
     // One person: keep the shot as framed. The camera's tracking otherwise reframes to its own
@@ -484,7 +521,7 @@ const routes = {
     // ("tracking while allowing manual zoom control"), Tilt Lock keeps the height (headroom);
     // tracking only pans. Checked on the real camera Dec 4: zoom and tilt held after tracking on.
     // Not remembered as the operator's own Track settings.
-    const t = await followHere(l);
+    const t = await followHere(l, { name: s.name });
     return { ok: t.ok, settled, tried: t.tried };
   },
 
@@ -693,6 +730,12 @@ const server = http.createServer(async (req, res) => {
       if (parts[1] === "cam" && parts[3] === "snapshot" && req.method === "GET") {
         const l = camOr404(parts[2], res); if (l) await snapshot(l, res); return;
       }
+      if (parts[1] === "cam" && parts[3] === "thumb" && req.method === "GET") {
+        const l = live.get(parts[2]);
+        if (!l) return send(res, 404, { error: "No such camera." });
+        try { return send(res, 200, fs.readFileSync(thumbFile(l, url.searchParams.get("name") ?? "")), "image/jpeg"); }
+        catch { return send(res, 404, { error: "No picture for that shot yet." }); }
+      }
       if (parts[1] === "obs" && parts[2] === "still" && req.method === "GET") {
         const source = url.searchParams.get("source") || config.obs?.source;
         if (!source) return send(res, 400, { error: "Pick the OBS source first." });
@@ -750,7 +793,7 @@ async function pollTracking() {
     l.pollingTrack = true;
     try {
       const r = await cameraRequest(l.cam.host, "/api/v1/control/track", l.login, { port: l.cam.httpPort ?? 80, timeout: 2500 });
-      if (r.status === 200) { const t = JSON.parse(r.body.toString("utf8")).trackMode; if (typeof t === "string") l.tracking = t !== "off"; }
+      if (r.status === 200) { const t = JSON.parse(r.body.toString("utf8")).trackMode; if (typeof t === "string") { l.tracking = t !== "off"; if (!l.tracking) l.following = null; } }
     } catch {} finally { l.pollingTrack = false; }
   }
 }

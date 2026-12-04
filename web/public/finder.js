@@ -185,7 +185,7 @@ export async function findAndFollow({ cam, shot, status = () => {}, pick, allowL
   const here = ps.filter((q) => Math.hypot(q.eye.x - 0.5, (q.eye.y - sz.eyeLine) * aspect) < 0.25)
     .map((q) => ({ q, score: alike(looks(img, q), shot.look) })).sort((a, b) => b.score - a.score)[0];
   if (here && here.score >= SURE) {
-    status(`${shot.name} is in their spot. Following.`);
+    status(`${shot.name} is in their spot.`);
     return { how: "here", score: here.score };
   }
   // 2. Somewhere else: look over the stage.
@@ -210,4 +210,57 @@ export async function findAndFollow({ cam, shot, status = () => {}, pick, allowL
   const f = await frameOn({ camId, cal, eye: chosen.eye, scale: chosen.scale, view: M.viewOf(cal, at), sz, aspect, allowLive });
   if (!f.ok) { status(`Lost ${shot.name} while zooming in. Try again, or tap their photo to go to their spot.`); return { how: "lost" }; }
   return { how, score: scored.find((x) => x.q === chosen)?.score ?? null };
+}
+
+// ---------- follow, keeping the headroom ----------
+
+/** The person nearest the middle of the picture (or nearest `near`), or null. */
+export async function personNearMiddle(camId, { crops = NEAR_CROPS, near = { x: 0.5, y: 0.4 } } = {}) {
+  const img = await grab(camId, { full: true });
+  const aspect = img.height / img.width;
+  const ps = await findPeople(img, crops);
+  const q = ps.map((p) => ({ p, d: Math.hypot(p.eye.x - near.x, (p.eye.y - near.y) * aspect) })).sort((a, b) => a.d - b.d)[0]?.p ?? null;
+  return { img, q, aspect };
+}
+
+/** Starts the camera's tracking on whoever is framed, keeping the zoom (Keep zoom) without
+ *  Tilt Lock. After a moment it looks: if the camera let the headroom grow (eyes well below
+ *  where the shot put them) or cut the head, it frames the person again and locks tilt, so
+ *  only tilt-locks when the headroom needs it. */
+export async function followKeeping({ cam, name = null, sz, allowLive = false, moved = false, status = () => {} }) {
+  const camId = cam.id;
+  const f = await api(`/api/cam/${camId}/follow-here`, { name, moved, allowLive });
+  if (!f.ok) return { ok: false };
+  await sleep(2500); // let the camera's tracking take over
+  let look;
+  try { look = await personNearMiddle(camId, { near: { x: 0.5, y: sz.eyeLine } }); } catch { return { ok: true, tiltLock: false }; }
+  const { q, aspect } = look;
+  if (!q) return { ok: true, tiltLock: false };
+  const low = q.eye.y - sz.eyeLine; // + : too much headroom
+  if (low < 0.08 && low > -0.1) return { ok: true, tiltLock: false };
+  status(`${name ?? "The person"} has ${low > 0 ? "too much headroom" : "their head cut off"}: framing again with Tilt Lock…`);
+  await api(`/api/cam/${camId}/tracking`, { on: false, allowLive });
+  const at = (await camAt(camId));
+  if (!at || !cam.calibration) return { ok: true, tiltLock: false };
+  await frameOn({ camId, cal: cam.calibration, eye: q.eye, scale: q.scale, view: M.viewOf(cam.calibration, at), sz, aspect, allowLive });
+  const g = await api(`/api/cam/${camId}/follow-here`, { name, moved, tiltLock: true, allowLive });
+  return { ok: g.ok, tiltLock: true };
+}
+
+/** Close: frames the person nearest the middle shoulders-up (the camera's own Close ignores
+ *  Top framing and leaves a lot of headroom), then follows them keeping that framing. */
+export async function closeUp({ cam, name = null, allowLive = false, status = () => {} }) {
+  if (!cam.calibration) throw new Error("Calibrate the camera first (Stage Scan → Calibrate camera).");
+  const camId = cam.id, sz = M.SHOT_SIZES.shoulders;
+  await detector(status);
+  status("Finding the person in the middle…");
+  await api(`/api/cam/${camId}/tracking`, { on: false, allowLive });
+  const at = await camAt(camId);
+  const { q, aspect } = await personNearMiddle(camId, { crops: CROPS, near: { x: 0.5, y: 0.4 } });
+  if (!q) throw new Error("No one found in the picture. Aim at the person first.");
+  status("Framing shoulders up…");
+  const f = await frameOn({ camId, cal: cam.calibration, eye: q.eye, scale: q.scale, view: M.viewOf(cam.calibration, at), sz, aspect, allowLive });
+  if (!f.ok) throw new Error("Lost them while zooming in.");
+  status("Following…");
+  return followKeeping({ cam, name, sz, allowLive, status });
 }

@@ -2,7 +2,9 @@
 // Stage Scan, Match Color, Setup), whether the server, ATEM and cameras are up, and each
 // camera's tally (LIVE / NEXT from the ATEM). Each page calls topBar("operate" | …).
 
-import { api, esc } from "./client.js";
+import { api, esc, getKey } from "./client.js";
+
+let page = null;
 
 const PAGES = [
   { id: "operate", title: "Operate", href: "index.html", icon: "M3 6h18M3 12h18M3 18h18", help: "Move, frame and follow" },
@@ -12,6 +14,7 @@ const PAGES = [
 ];
 
 export function topBar(current) {
+  page = current;
   const camParam = new URLSearchParams(location.search).get("cam");
   const q = camParam ? `?cam=${encodeURIComponent(camParam)}` : "";
   const bar = document.createElement("header");
@@ -40,9 +43,30 @@ export function showStatus(state) {
   const atemDown = state.atem && !state.atem.online;
   pill.textContent = down.length ? `${down.join(", ")} not answering` : atemDown ? "ATEM not answering" : "Online";
   pill.className = "linkpill " + (down.length || atemDown ? "warn" : "ok");
-  document.querySelector("#camTally").innerHTML = state.cameras.map((c) => `
+  // Small live pictures of each camera, top right, with LIVE / NEXT (as in Churchfront). Operate
+  // has the big picture, so there it's just the tally. Click one to go to Operate.
+  const box = document.querySelector("#camTally");
+  const html = state.cameras.map((c) => page === "operate" ? `
     <span class="ct ${c.live ? "live" : c.preview ? "pv" : ""}" title="${esc(c.name)}${c.live ? " is on Live" : c.preview ? " is on Next (preview)" : ""}">
-      ${c.live ? "<b>LIVE</b>" : c.preview ? "<b>NEXT</b>" : ""}${c.tracking ? '<i class="lamp"></i>' : ""}${esc(c.name)}</span>`).join("");
+      ${c.live ? "<b>LIVE</b>" : c.preview ? "<b>NEXT</b>" : ""}${c.tracking ? '<i class="lamp"></i>' : ""}${esc(c.name)}</span>` : `
+    <a class="mon ${c.live ? "live" : c.preview ? "pv" : ""}" href="index.html?cam=${encodeURIComponent(c.id)}" title="${esc(c.name)}: go to Operate">
+      <img data-cam="${esc(c.id)}" alt="">
+      ${c.live ? '<b class="tag">LIVE</b>' : c.preview ? '<b class="tag">NEXT</b>' : ""}${c.tracking ? '<i class="lamp"></i>' : ""}
+      <span>${esc(c.name)}</span></a>`).join("");
+  if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; refreshMonitors(); }
+}
+
+// Refresh the small pictures about once a second while the page is showing.
+let monTimer = null;
+function refreshMonitors() {
+  const k = getKey();
+  for (const img of document.querySelectorAll(".mon img")) {
+    const next = new Image();
+    next.onload = () => { img.src = next.src; };
+    next.src = `/api/cam/${encodeURIComponent(img.dataset.cam)}/frame?after=1${k ? `&key=${encodeURIComponent(k)}` : ""}&t=${Date.now()}`;
+  }
+  clearTimeout(monTimer);
+  monTimer = setTimeout(() => { if (!document.hidden) refreshMonitors(); else monTimer = setTimeout(refreshMonitors, 3000); }, 1200);
 }
 
 /** For pages that don't poll the state themselves. */

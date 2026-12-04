@@ -25,7 +25,7 @@
     <div class="deckpanel shotsdeck">
       <div class="deckhead"><span class="label">Shots</span><span id="followState" class="muted nomargin small" hidden></span></div>
       <div id="faces" class="faces" hidden></div>
-      <ul id="shots"></ul>
+      <div id="places" class="places"></div>
       <form id="saveShot" class="row">
         <input id="shotName" placeholder="Name this shot, e.g. Pastor" maxlength="40" autocomplete="off">
         <button type="submit" class="pillbtn">Save where it is</button>
@@ -45,7 +45,6 @@
         </div>
         <div class="side">
           <button id="focus" class="pillbtn">Focus</button>
-          <button id="moveTrack" class="pillbtn">Track</button>
           <button id="home" class="pillbtn">Home</button>
         </div>
       </div>
@@ -60,12 +59,9 @@
     </div>
 
     <div class="deckpanel trackdeck">
-      <div class="bigpair">
-        <button id="trackOn" class="bigbtn go"><i class="lamp"></i><span>Track</span><small>Camera's own tracking</small></button>
-        <button id="trackOff" class="bigbtn">Stop<small>Tracking off</small></button>
-      </div>
+      <button id="trackOn" class="bigbtn go trackbtn"><span>Track</span><small>Camera's own tracking</small></button>
       <div class="seg" id="trackSize" role="group" aria-label="Tracking shot size">
-        <button data-size="closeup">Close</button>
+        <button data-size="closeup" title="Shoulders up, framed by Camera Control so the headroom is right (the camera's own Close leaves too much)">Close</button>
         <button data-size="mediumshot">Medium</button>
         <button data-size="longshot">Full</button>
         <button data-size="dynamic" title="Tracking keeps the zoom the camera is at (Follow uses this, with Tilt Lock, so a shot keeps its framing)">Keep zoom</button>

@@ -81,7 +81,12 @@ One camera today; more may be added, so keep camera config a list.
     with only a preset is recalled once, its colour settings are put back, and its position kept.
     Tracking's `lossPosition` (target lost → go to a preset) may do the same.
   - **Follow keeps the shot's framing** with trackingZoomLevel **dynamic** (PTZOptics: "tracking
-    while allowing manual zoom control") + **tiltLock on** + composition top. Verified Dec 4 on
+    while allowing manual zoom control") + composition top. **Tilt Lock only when needed**
+    (`followKeeping` in finder.js, Dec 4 per user): follow without it, look after 2.5 s, and if the
+    eyes are >8 % below the shot's eye line (headroom grew) or the head is cut, re-frame and lock
+    tilt. **Close is ours** (`closeUp`): frame shoulders-up on the person nearest the middle, then
+    follow the same way (the camera's own closeup ignores Top). From the booth, Close at the
+    podium hits the 20x zoom limit (chest-up). Earlier (Dec 4) with tiltLock on Verified Dec 4 on
     the real camera: after tracking on, zoom 14950 and tilt held, waist-up shot kept. Without it,
     tracking reframed to its own size (Medium, and composition had been set to Bottom).
   - Vertical composition **Top** gives the least headroom; it still leaves a lot.

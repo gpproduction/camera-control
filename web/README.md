@@ -79,6 +79,14 @@ Camera Control. It reads the camera's RTSP stream (`rtsp://<camera>:554/1`, no l
   appear as photos: tap a person the camera found, then their photo, and it moves on to the
   next. **Save shots and names** gives each shot the person's name and photo. On the main page
   their photos sit at the top of Shots: **tap a photo to send the camera there**, or Follow.
+- **Shots panel:** people (from Stage Scan) are tiles with their Planning Center photo or a
+  silhouette: tap to go there, **Follow** under it; a blinking green light marks who's being
+  followed. Places are picture tiles (the camera's view there, taken when saved or first
+  visited): tap to go. Hover a tile for its × to delete it.
+- **Track** is one button: Track / Stop tracking. **Close** is framed by Camera Control
+  (shoulders up, proper headroom), since the camera's own Close leaves a lot of headroom;
+  Medium and Full are the camera's own; Keep zoom tracks at the current zoom. Follow and Close
+  lock tilt only if the camera let the headroom grow.
 - **Follow someone who moved:** shots from Stage Scan remember what each person looks like (the
   colours of their top and hair, from the scan's close-up). **Follow** first looks at their
   spot; if they aren't there, it looks over the stage view, finds the person who looks most

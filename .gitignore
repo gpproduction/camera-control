@@ -14,3 +14,4 @@ web/vendor/
 web/native/build/
 web/.access-password
 web/.access-sessions
+web/thumbs/
