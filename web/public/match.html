@@ -13,25 +13,30 @@
 </header>
 
 <main class="matchpage">
-  <p class="purpose">Makes the PTZ look like your Canon cameras. Put a gray card (or plain white paper) where both cameras see it, under the service lights.
-    Grab a picture from OBS, draw a box on the card in the <b class="ref">Canon</b>'s picture and in the <b class="ptz">PTZ</b>'s picture, then press <b>Match</b>.
-    The ATEM's multiview in OBS shows both at once; with the program feed, grab the Canon, tick <i>Hold the Canon numbers</i>, then put the PTZ on program.</p>
+  <p class="purpose">Makes the PTZ look like your Canon cameras. Aim both at the stage under the service lights and grab a picture of the ATEM multiview from OBS.
+    <b>Click</b> the <b class="ref">Canon</b>'s tile, then the <b class="ptz">PTZ</b>'s tile, and press <b>Match</b>. It compares the whole pictures, leaving out blown-out and black parts.
+    Biggest and best: PTZ on Program and the Canon on Preview. Or <b>drag</b> a box on a gray card in each (white paper blows out, so it can't be measured).</p>
 
   <div class="matchgrid">
     <section class="step picstep">
       <div class="row">
         <select id="source" aria-label="OBS source"></select>
+        <select id="layout" aria-label="What the picture is">
+          <option value="multiview">ATEM multiview</option>
+          <option value="single">One camera (program feed)</option>
+        </select>
         <button id="grab">Grab picture</button>
         <label class="check nomargin"><input type="checkbox" id="keep"> Keep grabbing</label>
         <span id="grabState" class="muted nomargin"></span>
       </div>
       <div class="row" style="margin-top:8px">
-        <span class="muted nomargin">Draw a box on the card:</span>
+        <span class="muted nomargin">Click a tile, or drag a box, for:</span>
         <div class="seg" id="drawWhich" role="group" aria-label="Which box to draw">
           <button data-which="ref" class="on">Canon</button>
           <button data-which="ptz">PTZ</button>
         </div>
       </div>
+      <p id="boxWarn" class="warn" hidden></p>
       <div class="canvaswrap"><canvas id="pic" width="1280" height="720"></canvas><p id="picHint" class="muted">Press Grab picture.</p></div>
     </section>
 
@@ -46,15 +51,17 @@
           <tr><td>Warmth</td><td id="cWarm">–</td></tr>
           <tr><td>Tint</td><td id="cTint">–</td></tr>
           <tr><td>Brightness</td><td id="cLum">–</td></tr>
+          <tr><td>Saturation</td><td id="cSat">–</td></tr>
           <tr><td>Difference</td><td id="cScore">–</td></tr>
         </table>
         <label class="check"><input type="checkbox" id="hold"> Hold the Canon numbers (for grabbing one camera at a time)</label>
         <div class="row">
           <button id="match" class="go">Match</button>
           <button id="stopMatch" class="ghost" hidden>Stop</button>
+          <button id="undo" class="ghost" hidden>Undo</button>
           <span id="matchState" class="muted nomargin"></span>
         </div>
-        <p class="muted small">Match switches the PTZ to Kelvin white balance and adjusts its Kelvin, red/blue fine tuning and brightness, checking a new picture after each change (about a minute).</p>
+        <p class="muted small">Match switches the PTZ to Kelvin white balance and adjusts its Kelvin, red/blue fine tuning, saturation and brightness, checking new pictures after each change (about two minutes). If it can't get closer, it puts the PTZ back.</p>
       </section>
 
       <section class="step">

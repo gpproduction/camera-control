@@ -16,40 +16,52 @@ const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 
 const LIN = Float32Array.from({ length: 256 }, (_, i) => lin(i));
 const enc = (v) => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));
 
-/** Average colour of a box (linear RGB), ignoring its edges and the darkest/brightest 10 %
- *  of pixels (labels, glare, the multiview's borders). */
-function measure(img, box) {
-  if (!box) return null;
-  const W = img.width, H = img.height;
-  const x0 = Math.round((box.x + box.w * 0.1) * W), x1 = Math.round((box.x + box.w * 0.9) * W);
-  const y0 = Math.round((box.y + box.h * 0.1) * H), y1 = Math.round((box.y + box.h * 0.9) * H);
-  const px = [];
-  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-    const i = (y * W + x) * 4, r = LIN[img.data[i]], g = LIN[img.data[i + 1]], b = LIN[img.data[i + 2]];
-    px.push([0.2126 * r + 0.7152 * g + 0.0722 * b, r, g, b]);
-  }
-  if (px.length < 9) return null;
-  px.sort((a, b) => a[0] - b[0]);
-  const keep = px.slice(Math.floor(px.length * 0.1), Math.ceil(px.length * 0.9));
-  const m = [0, 0, 0];
-  for (const p of keep) { m[0] += p[1]; m[1] += p[2]; m[2] += p[3]; }
-  return m.map((v) => Math.max(1e-4, v / keep.length));
-}
-
 function lab([r, g, b]) {
   const X = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, Y = 0.2126 * r + 0.7152 * g + 0.0722 * b, Z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
   const f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
   return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))];
 }
+const median = (a) => { if (!a.length) return NaN; const s = Float64Array.from(a).sort(); return s[s.length >> 1]; };
 
-/** How the PTZ differs from the Canon: warmth (+ = PTZ warmer), tint (+ = PTZ greener),
- *  lum (L* difference, + = PTZ brighter) and the overall colour difference (ΔE). */
+/** Colour statistics of a box: a gray card or a whole camera picture. Blown-out pixels (any
+ *  channel near 255: they carry no colour) and near-black ones (noise) are left out, as are
+ *  the box's outer 4 % (tile borders, tally frames). */
+function measure(img, box) {
+  if (!box) return null;
+  const W = img.width, H = img.height;
+  const x0 = Math.round((box.x + box.w * 0.04) * W), x1 = Math.round((box.x + box.w * 0.96) * W);
+  const y0 = Math.round((box.y + box.h * 0.04) * H), y1 = Math.round((box.y + box.h * 0.96) * H);
+  const step = Math.max(1, Math.round(Math.sqrt(((x1 - x0) * (y1 - y0)) / 120000))); // ≤ ~120k samples
+  const rg = [], bg = [], Ls = [], nrg = [], nbg = [];
+  let n = 0, clipped = 0, sa = 0, sb = 0, sc = 0, sr = 0, sg = 0, sbl = 0;
+  for (let y = y0; y < y1; y += step) for (let x = x0; x < x1; x += step) {
+    const i = (y * W + x) * 4, R = img.data[i], G = img.data[i + 1], B = img.data[i + 2];
+    n++;
+    if (R >= 246 || G >= 246 || B >= 246) { clipped++; continue; }
+    const r = LIN[R], g = LIN[G], b = LIN[B];
+    if (0.2126 * r + 0.7152 * g + 0.0722 * b < 0.004 || r < 1e-4 || g < 1e-4 || b < 1e-4) continue;
+    const [L, A, Bb] = lab([r, g, b]);
+    const lrg = Math.log(r / g), lbg = Math.log(b / g), C = Math.hypot(A, Bb);
+    rg.push(lrg); bg.push(lbg); Ls.push(L);
+    // Near-neutral things (carpet, candles, a card) show white balance; strongly coloured ones
+    // (a red curtain) mostly show saturation, so they're kept apart.
+    if (C < 20) { nrg.push(lrg); nbg.push(lbg); }
+    sa += A; sb += Bb; sc += C; sr += r; sg += g; sbl += b;
+  }
+  const k = rg.length;
+  if (k < 30) return { usable: false, clipped: n ? clipped / n : 1 };
+  const neutral = nrg.length >= Math.max(30, k * 0.03);
+  return { usable: true, clipped: clipped / n, neutral, rg: median(neutral ? nrg : rg), bg: median(neutral ? nbg : bg), L: median(Ls), a: sa / k, b: sb / k, C: sc / k, rgb: [sr / k, sg / k, sbl / k] };
+}
+
+/** How the PTZ differs from the Canon: warm (+ = PTZ warmer), tint (+ = PTZ greener), rg / bg
+ *  (red and blue against green), lum (+ = brighter, in L*), sat (+ = more saturated) and the
+ *  overall difference (ΔE between the average colours). */
 function compare(ref, ptz) {
-  const warm = (c) => Math.log(c[0] / c[2]), tint = (c) => Math.log(c[1] / Math.sqrt(c[0] * c[2]));
-  const a = lab(ref), b = lab(ptz);
-  const rg = (c) => Math.log(c[0] / c[1]), bg = (c) => Math.log(c[2] / c[1]);
-  return { warm: warm(ptz) - warm(ref), tint: tint(ptz) - tint(ref), rg: rg(ptz) - rg(ref), bg: bg(ptz) - bg(ref),
-           lum: b[0] - a[0], dE: Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) };
+  const warm = (m) => m.rg - m.bg, tint = (m) => -(m.rg + m.bg) / 2;
+  return { warm: warm(ptz) - warm(ref), tint: tint(ptz) - tint(ref), rg: ptz.rg - ref.rg, bg: ptz.bg - ref.bg,
+           lum: ptz.L - ref.L, sat: Math.log(Math.max(0.5, ptz.C) / Math.max(0.5, ref.C)),
+           dE: Math.hypot(ptz.L - ref.L, ptz.a - ref.a, ptz.b - ref.b) };
 }
 
 // ---------- the picture ----------
@@ -81,9 +93,15 @@ function update() {
   drawBoxes();
   const ptz = measure(image, boxes.ptz);
   let ref = measure(image, boxes.ref);
-  if ($("#hold").checked) { if (!held && ref) held = ref; ref = held; } else held = null;
-  swatch("#swRef", ref); swatch("#swPtz", ptz);
-  last = ref && ptz ? compare(ref, ptz) : null;
+  if ($("#hold").checked) { if (!held && ref?.usable) held = ref; ref = held; } else held = null;
+  swatch("#swRef", ref?.rgb); swatch("#swPtz", ptz?.rgb);
+  const warn = [];
+  for (const [m, name] of [[ref, "Canon"], [ptz, "PTZ"]]) {
+    if (m && !m.usable) warn.push(`The ${name} box is all blown out or black, so it shows no colour. Use a gray card, or click the whole picture.`);
+    else if (m && m.clipped > 0.5) warn.push(`Most of the ${name} box is blown out (pure white). Use a gray card instead of white paper, or click the whole picture.`);
+  }
+  $("#boxWarn").textContent = warn.join(" "); $("#boxWarn").hidden = !warn.length;
+  last = ref?.usable && ptz?.usable ? compare(ref, ptz) : null;
   showCompare(last);
   return last;
 }
@@ -103,11 +121,12 @@ function swatch(sel, c) { $(sel).style.background = c ? `rgb(${c.map(enc).join("
 
 function showCompare(d) {
   const set = (id, t) => { $(id).textContent = t; };
-  if (!d) { for (const id of ["#cWarm", "#cTint", "#cLum", "#cScore"]) set(id, "–"); return; }
+  if (!d) { for (const id of ["#cWarm", "#cTint", "#cLum", "#cSat", "#cScore"]) set(id, "–"); return; }
   const pct = (v) => `${Math.round(Math.abs(Math.expm1(v)) * 100)}%`;
   set("#cWarm", Math.abs(d.warm) < 0.015 ? "same" : `PTZ ${d.warm > 0 ? "warmer" : "cooler"} by ${pct(d.warm)}`);
   set("#cTint", Math.abs(d.tint) < 0.01 ? "same" : `PTZ ${d.tint > 0 ? "greener" : "more magenta"} by ${pct(d.tint)}`);
   set("#cLum", Math.abs(d.lum) < 1 ? "same" : `PTZ ${d.lum > 0 ? "brighter" : "darker"} by ${Math.abs(d.lum).toFixed(0)}`);
+  set("#cSat", Math.abs(d.sat) < 0.03 ? "same" : `PTZ ${d.sat > 0 ? "stronger" : "weaker"} by ${pct(d.sat)}`);
   set("#cScore", `${d.dE.toFixed(1)} · ${d.dE <= 2 ? "matches" : d.dE <= 5 ? "close" : d.dE <= 10 ? "noticeable" : "far off"}`);
   $("#cScore").className = d.dE <= 2 ? "good" : d.dE <= 5 ? "" : "warn";
 }
@@ -123,12 +142,23 @@ canvas.addEventListener("pointermove", (e) => {
   if (which === "ref") held = null;
   update();
 });
-canvas.addEventListener("pointerup", () => {
-  if (!drag) return; drag = null;
+/** The camera picture under a click: one tile of the ATEM multiview (2 large on top, 8 small
+ *  below), or the whole picture for a single feed. */
+function tileAt(p) {
+  if ($("#layout").value === "single") return { x: 0, y: 0, w: 1, h: 1 };
+  if (p.y < 0.5) return { x: p.x < 0.5 ? 0 : 0.5, y: 0, w: 0.5, h: 0.5 };
+  return { x: Math.min(3, Math.floor(p.x * 4)) / 4, y: p.y < 0.75 ? 0.5 : 0.75, w: 0.25, h: 0.25 };
+}
+canvas.addEventListener("pointerup", (e) => {
+  if (!drag) return;
+  const p = at(e);
+  if (Math.hypot(p.x - drag.x, p.y - drag.y) < 0.01) { boxes[which] = tileAt(p); if (which === "ref") held = null; }
+  drag = null;
+  const chose = which;
   for (const k of ["ref", "ptz"]) if (boxes[k] && (boxes[k].w < 0.004 || boxes[k].h < 0.004)) boxes[k] = null;
   try { localStorage.setItem(boxKey(), JSON.stringify(boxes)); } catch {}
   // Next drag draws the other box, until both are there.
-  if (which === "ref" && !boxes.ptz) pick("ptz");
+  if (chose === "ref") pick("ptz");
   update();
 });
 function pick(w) { which = w; for (const b of document.querySelectorAll("#drawWhich button")) b.classList.toggle("on", b.dataset.which === w); }
@@ -138,6 +168,8 @@ $("#grab").onclick = grab;
 let keepTimer = null;
 $("#keep").onchange = (e) => { clearInterval(keepTimer); if (e.target.checked) keepTimer = setInterval(() => { if (!matching) grab(); }, 1500); };
 $("#hold").onchange = () => { held = null; update(); };
+try { $("#layout").value = localStorage.getItem("match-layout") || "multiview"; } catch {}
+$("#layout").onchange = () => { try { localStorage.setItem("match-layout", $("#layout").value); } catch {} };
 $("#source").onchange = () => {
   try { boxes = JSON.parse(localStorage.getItem(boxKey())) || { ref: null, ptz: null }; } catch {}
   api("/api/obs/setup", { source: $("#source").value });
@@ -184,60 +216,77 @@ $("#wb").onchange = () => setColor({ wb: $("#wb").value }).then(() => setTimeout
 let matching = false;
 const say = (t) => { $("#matchState").textContent = t; };
 
-/** Change settings, wait for the camera and OBS to catch up, grab and compare. */
+/** Change settings, wait for the camera and OBS to catch up, then compare two grabs. */
 async function tryColor(change) {
   if (!matching) throw new Error("stopped");
   if (change) { const r = await setColor(change); if (!r?.ok) throw new Error(r?.error || "the camera didn't take the change"); }
-  await sleep(1800);
+  await sleep(1600);
+  const a = await grab(); await sleep(350); const b = await grab();
   if (!matching) throw new Error("stopped");
-  const d = await grab();
-  if (!d) throw new Error("couldn't measure both boxes");
+  if (!a || !b) throw new Error("couldn't measure both pictures (see the note under the picture)");
+  const d = {}; for (const k of Object.keys(a)) d[k] = (a[k] + b[k]) / 2;
+  last = d; showCompare(d);
   return d;
 }
 
-/** Finds the value of one setting that zeroes one measurement (secant search on whole steps). */
-async function solve(field, errOf, { lo, hi, step, probe, tol, tries = 6 }) {
-  let x0 = color[field], e0 = errOf(last);
+/** Finds the value of one setting that brings one measurement nearest zero: secant steps on
+ *  whole camera steps, keeping the best value seen (pictures are noisy). */
+async function solve(field, errOf, { lo, hi, step, probe, tol, tries = 5 }) {
+  const seen = new Map([[color[field], errOf(last)]]);
+  let x0 = color[field], e0 = seen.get(x0);
   if (Math.abs(e0) < tol) return;
-  let x1 = Math.min(hi, Math.max(lo, x0 + probe * (x0 + probe > hi ? -1 : 1)));
-  let e1 = errOf(await tryColor({ [field]: x1 }));
+  let x1 = Math.min(hi, Math.max(lo, x0 + (x0 + probe > hi ? -probe : probe)));
+  let e1 = errOf(await tryColor({ [field]: x1 })); seen.set(x1, e1);
   for (let i = 0; i < tries && Math.abs(e1) >= tol; i++) {
     const slope = (e1 - e0) / (x1 - x0);
-    if (!isFinite(slope) || Math.abs(slope) < 1e-6) throw new Error(`changing ${field} didn't change the PTZ box. Is the PTZ box on the PTZ's picture?`);
-    let x2 = Math.round((x1 - e1 / slope) / step) * step;
-    x2 = Math.min(hi, Math.max(lo, x2));
-    if (x2 === x1) break;
+    if (!isFinite(slope) || Math.abs(slope) < 1e-6) break; // this setting doesn't move it: leave it
+    let x2 = Math.min(hi, Math.max(lo, Math.round((x1 - e1 / slope) / step) * step));
+    if (seen.has(x2)) break;
     x0 = x1; e0 = e1; x1 = x2;
-    e1 = errOf(await tryColor({ [field]: x1 }));
+    e1 = errOf(await tryColor({ [field]: x1 })); seen.set(x1, e1);
   }
-  // Keep whichever of the last two was closer.
-  if (Math.abs(e0) < Math.abs(e1)) await tryColor({ [field]: x0 });
+  const best = [...seen].sort((p, q) => Math.abs(p[1]) - Math.abs(q[1]))[0][0];
+  if (best !== color[field]) await tryColor({ [field]: best });
 }
 
 async function autoMatch() {
-  if (!boxes.ref || !boxes.ptz) return alert("Draw a box on the gray card in the Canon's picture and one in the PTZ's picture first.");
+  if (!boxes.ref || !boxes.ptz) return alert("Choose the Canon's picture and the PTZ's picture first: click each camera's tile (or drag a box on a gray card).");
   matching = true; $("#match").disabled = true; $("#stopMatch").hidden = false;
+  let before = null;
   try {
     say("Reading the PTZ…"); await readColor();
+    before = { ...color };
     const start = await tryColor(null);
-    if (start.dE <= 2) { say(`Already matches (difference ${start.dE.toFixed(1)}).`); return; }
-    if (color.wb !== "var") { say("Switching the PTZ to Kelvin white balance…"); await tryColor({ wb: "var", kelvin: color.kelvin ?? 5600 }); }
+    if (start.dE <= 2 && Math.abs(start.sat) < 0.05) { say(`Already matches (difference ${start.dE.toFixed(1)}).`); before = null; return; }
+    say("Kelvin white balance, fine tuning reset…");
+    await tryColor({ wb: "var", kelvin: color.wb === "var" ? color.kelvin : 5600, rTune: 0, bTune: 0 });
     say("Matching warmth (Kelvin)…");
-    await solve("kelvin", (d) => d.warm, { lo: 2500, hi: 8000, step: 100, probe: 600, tol: 0.015 });
+    await solve("kelvin", (d) => d.warm, { lo: 2500, hi: 8000, step: 100, probe: 600, tol: 0.012 });
     say("Fine-tuning red…");
-    await solve("rTune", (d) => d.rg, { lo: -10, hi: 10, step: 1, probe: 3, tol: 0.01, tries: 4 });
+    await solve("rTune", (d) => d.rg, { lo: -6, hi: 6, step: 1, probe: 2, tol: 0.01, tries: 3 });
     say("Fine-tuning blue…");
-    await solve("bTune", (d) => d.bg, { lo: -10, hi: 10, step: 1, probe: 3, tol: 0.01, tries: 4 });
+    await solve("bTune", (d) => d.bg, { lo: -6, hi: 6, step: 1, probe: 2, tol: 0.01, tries: 3 });
+    say("Matching colour strength (saturation)…");
+    await solve("saturation", (d) => d.sat, { lo: 0, hi: 14, step: 1, probe: 2, tol: 0.03, tries: 3 });
     say("Matching brightness…");
-    await solve("brightness", (d) => d.lum, { lo: 0, hi: 14, step: 1, probe: 2, tol: 1.5, tries: 4 });
+    await solve("brightness", (d) => d.lum, { lo: 0, hi: 14, step: 1, probe: 2, tol: 1.5, tries: 3 });
     const end = await tryColor(null);
-    say(`Done: difference ${start.dE.toFixed(1)} → ${end.dE.toFixed(1)} (${end.dE <= 2 ? "matches" : end.dE <= 5 ? "close" : "still off: check the boxes and lighting"}). Save it as a look below.`);
+    if (end.dE > start.dE + 0.5) {
+      await setColor(before); await sleep(1500); await grab();
+      say(`Couldn't get closer (${start.dE.toFixed(1)} → ${end.dE.toFixed(1)}), so the PTZ's settings were put back. Check that each box is on the right camera.`);
+    } else {
+      say(`Done: difference ${start.dE.toFixed(1)} → ${end.dE.toFixed(1)} (${end.dE <= 2 ? "matches" : end.dE <= 5 ? "close" : "still off: the shots may show different things; try a gray card"}). Save it as a look below.`);
+    }
+    before = null;
   } catch (e) {
-    say(e.message === "stopped" ? "Stopped." : `Stopped: ${e.message}`);
+    say(e.message === "stopped" ? "Stopped. Press Undo to put the PTZ back." : `Stopped: ${e.message}`);
   } finally {
     matching = false; $("#match").disabled = false; $("#stopMatch").hidden = true;
+    if (before) { undoTo = before; $("#undo").hidden = false; }
   }
 }
+let undoTo = null;
+$("#undo").onclick = async () => { if (!undoTo) return; await setColor(undoTo); undoTo = null; $("#undo").hidden = true; setTimeout(grab, 1500); say("Put back."); };
 $("#match").onclick = autoMatch;
 $("#stopMatch").onclick = () => { matching = false; };
 
