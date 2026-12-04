@@ -51,13 +51,16 @@ function render() {
     </div>`).join("");
   if ($("#faces").dataset.html !== faces) { $("#faces").innerHTML = faces; $("#faces").dataset.html = faces; }
   $("#faces").hidden = !people.length;
-  $("#shots").innerHTML = c.shots.length ? c.shots.map((s) => `
+  const shotsHtml = c.shots.length ? c.shots.map((s) => `
     <li><span title="${s.preset != null ? `Camera preset ${s.preset}` : "Saved position"}">${s.person?.photo ? `<img class="mini" src="${esc(s.person.photo)}" alt="" referrerpolicy="no-referrer">` : ""}${esc(s.name)}</span>
       ${s.kind === "two" ? `<span class="tag">2 people</span>` : s.scanned ? `<span class="tag">scan</span>` : ""}
       <button data-go="${esc(s.name)}">Go</button>
       <button class="go" data-follow="${esc(s.name)}">Follow</button>
       <button class="ghost" data-del="${esc(s.name)}" aria-label="Delete ${esc(s.name)}">✕</button></li>`).join("")
     : `<li class="empty">No shots yet. Aim the camera, name the shot, and save it.</li>`;
+  // Only redraw when something changed, so a tap isn't lost to a redraw and a button that says
+  // "Looking…" keeps saying it.
+  if ($("#shots").dataset.html !== shotsHtml) { $("#shots").innerHTML = shotsHtml; $("#shots").dataset.html = shotsHtml; }
   $("#log").textContent = state.log.join("\n");
   showVideo(c);
   document.dispatchEvent(new CustomEvent("cc:state", { detail: { state, cam: c } }));
