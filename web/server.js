@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Visca } from "./lib/visca.js";
 import { cameraGet, cameraRequest } from "./lib/http.js";
-import { getPassword, setPassword, deletePassword, accessKey, sameKey } from "./lib/secrets.js";
+import { getPassword, setPassword, deletePassword, accessKey, sameKey, Access } from "./lib/secrets.js";
 import { VideoFeed, findFfmpeg } from "./lib/video.js";
 import { Vendor } from "./lib/vendor.js";
 import { Atem } from "./lib/atem.js";
@@ -21,7 +21,10 @@ const PORT = Number(process.env.PORT || 8080);
 // network (HOST=0.0.0.0), every API request must carry the access key.
 const HOST = process.env.HOST || "127.0.0.1";
 const LAN = !["127.0.0.1", "localhost", "::1"].includes(HOST);
-const KEY = LAN ? accessKey(path.join(here, ".access-key")) : null;
+const ACCESS_DIR = process.env.CAMERA_CONTROL_ACCESS_DIR || here; // tests use their own
+const KEY = LAN ? accessKey(path.join(ACCESS_DIR, ".access-key")) : null;
+// Operators can sign in with a password instead of the key (set in Setup, or `npm run password`).
+const access = new Access(ACCESS_DIR);
 const FIRST_SHOT_PRESET = 10; // camera preset slots we use for saved shots start here
 const FFMPEG = process.env.CAMERA_CONTROL_NO_VIDEO ? null : findFfmpeg();
 
@@ -251,6 +254,7 @@ const routes = {
     atem: config.atem?.host ? { host: config.atem.host, online: !!atem?.online, product: atem?.product || "" } : null,
     ndiTally: ndiTally ? { state: ndiTally.state, sources: Object.fromEntries(ndiTally.sources) } : null,
     speed: config.ptzSpeed ?? 1,
+    access: { network: !!KEY, password: access.hasPassword() },
     detection: vendor.ready() ? "ready" : vendor.pending ? "downloading" : vendor.error ? `unavailable: ${vendor.error}` : "missing" }),
   // How fast the joystick, zoom and arrow keys move the cameras (0.25 slow and fine, 1 normal,
   // 2 fast), as in Churchfront's speed dial. Shared by every browser; the page applies it.
@@ -460,12 +464,43 @@ async function snapshot(l, res) {
   } catch (e) { send(res, 504, { error: e.message }); }
 }
 
+// POST /api/login { password } → { ok, token }. Wrong passwords are slowed down (8 per 5 min).
+async function login(req, res) {
+  const b = await readBody(req);
+  if (!KEY) return send(res, 200, { ok: true, token: null }); // this Mac only: nothing to sign in to
+  if (!access.hasPassword()) return send(res, 400, { error: "No password is set yet. Open the link with the access key once, then set a password in Setup." });
+  const addr = req.socket.remoteAddress || "";
+  if (access.limited(addr)) return send(res, 429, { error: "Too many wrong passwords. Wait a few minutes and try again." });
+  const token = access.signIn(b.password, addr);
+  if (!token) { note(`Wrong access password from ${addr}`); return send(res, 401, { error: "Wrong password." }); }
+  note(`Signed in from ${addr}`);
+  send(res, 200, { ok: true, token });
+}
+
+// POST /api/access-password { password } (signed in already). Signs out every other browser;
+// this one gets a fresh sign-in.
+async function changePassword(req, res, given) {
+  const b = await readBody(req);
+  const pw = String(b.password ?? "");
+  if (pw.length < 6) return send(res, 400, { error: "Use at least 6 characters." });
+  if (pw.length > 200) return send(res, 400, { error: "That password is too long." });
+  access.setPassword(pw);
+  note("Access password changed: every other browser must sign in again.");
+  const token = KEY ? access.signIn(pw, req.socket.remoteAddress || "") : null;
+  send(res, 200, { ok: true, token });
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   const parts = url.pathname.split("/").filter(Boolean);
   try {
     if (parts[0] === "api") {
-      if (KEY && !sameKey(req.headers["x-access-key"] || url.searchParams.get("key"), KEY)) return send(res, 401, { error: "Access key needed." });
+      const given = req.headers["x-access-key"] || url.searchParams.get("key");
+      // Signing in with the password is the one call allowed without the key.
+      if (req.method === "POST" && url.pathname === "/api/login") return login(req, res);
+      if (KEY && !sameKey(given, KEY) && !access.valid(given)) return send(res, 401, { error: "Access key needed.", password: access.hasPassword() });
+      if (req.method === "POST" && url.pathname === "/api/access-password") return changePassword(req, res, given);
+      if (req.method === "POST" && url.pathname === "/api/logout") { access.signOut(given); return send(res, 200, { ok: true }); }
       if (parts[1] === "cam" && parts[3] === "snapshot" && req.method === "GET") {
         const l = camOr404(parts[2], res); if (l) await snapshot(l, res); return;
       }
@@ -526,5 +561,6 @@ for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { if (stopping) r
 server.listen(PORT, HOST, () => {
   note(`Camera Control running: open http://localhost:${PORT}`);
   if (LAN) console.log(`Open to other devices on the network. Link for them (keep it private): http://<this Mac's address>:${PORT}/#key=${KEY}`);
+  if (LAN) console.log(access.hasPassword() ? "Operators can also sign in with the access password." : "Tip: set an access password in Setup so operators can sign in without the link.");
   else note("Only this Mac can open it. To allow other devices, start with HOST=0.0.0.0 (see README).");
 });

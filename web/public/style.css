@@ -132,3 +132,11 @@ button.active { outline: 2px solid #7ee2a8; outline-offset: 1px; }
 .scanwin #people .rough { font-size: 11px; color: #e9b44c; }
 [hidden] { display: none !important; }
 .seg button { white-space: nowrap; }
+
+/* Sign-in and access password */
+dialog.signin { max-width: 360px; width: calc(100% - 32px); }
+dialog.signin input { width: 100%; font-size: 17px; margin: 6px 0 4px; }
+.err { color: #ff7a7a; font-size: 13px; margin: 4px 0 0; }
+fieldset.access { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px 12px; margin: 12px 0; }
+fieldset.access legend { padding: 0 6px; font-weight: 600; font-size: 13px; }
+fieldset.access input { flex: 1; min-width: 140px; }

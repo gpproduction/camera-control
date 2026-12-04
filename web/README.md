@@ -32,8 +32,12 @@ HOST=0.0.0.0 npm start
 ```
 
 The first time, it makes an access key and prints a link with it,
-`http://<this Mac's address>:8080/#key=…`. Open that link once on each device; the browser
-remembers the key. Anyone with the key can move the cameras, so share it only with operators.
+`http://<this Mac's address>:8080/#key=…`. Open that link once, then set an **access
+password** in **Setup**. After that, other devices just open `http://<this Mac's address>:8080`
+and sign in with the password; each browser stays signed in. Setting a new password signs
+out every other browser; **Setup → Sign out of this browser** signs out one. If nobody can get
+in, run `npm run password` in Terminal on the production Mac. The key link keeps working.
+Anyone with the key or the password can move the cameras, so share them only with operators.
 To change the key, delete `web/.access-key` and restart.
 
 ### Start it automatically at login (optional)

@@ -9,14 +9,62 @@ const fromLink = new URLSearchParams(location.hash.slice(1)).get("key");
 if (fromLink) { key = fromLink; try { localStorage.setItem("key", key); } catch {} history.replaceState(null, "", location.pathname + location.search); }
 export const getKey = () => key;
 
+export function setKey(k) { key = k; try { k ? localStorage.setItem("key", k) : localStorage.removeItem("key"); } catch {} }
+
 export async function api(path, body) {
   const headers = { "Content-Type": "application/json", ...(key ? { "X-Access-Key": key } : {}) };
   const r = await fetch(path, body === undefined ? { headers } : { method: "POST", headers, body: JSON.stringify(body) });
-  if (r.status === 401) {
-    const k = prompt("Enter the access key for Camera Control (shown on the production Mac when it starts).");
-    if (k) { key = k.trim(); try { localStorage.setItem("key", key); } catch {} return api(path, body); }
+  if (r.status === 401 && path !== "/api/login") {
+    const j = await r.json().catch(() => ({}));
+    if (await signIn(j.password)) return api(path, body);
+    return { ok: false, error: "Not signed in." };
   }
   return r.json();
+}
+
+// Sign-in screen: the access password (or the long access key, which also works). One at a
+// time, however many calls are waiting.
+let signing = null;
+function signIn(hasPassword) {
+  signing ??= new Promise((resolve) => {
+    const d = document.createElement("dialog");
+    d.className = "signin";
+    d.innerHTML = `
+      <form method="dialog">
+        <h2>Camera Control</h2>
+        <p class="muted">${hasPassword ? "Enter the access password." : "No password is set yet. Enter the access key (in Terminal on the production Mac when Camera Control starts), then set a password in Setup."}</p>
+        <input name="pw" type="password" autocomplete="current-password" placeholder="${hasPassword ? "Password" : "Access key"}" required>
+        <p class="err" hidden></p>
+        <div class="row end"><button class="go" value="ok">Sign in</button></div>
+      </form>`;
+    document.body.append(d);
+    const f = d.querySelector("form"), err = d.querySelector(".err"), input = d.querySelector("input");
+    d.addEventListener("cancel", (e) => e.preventDefault()); // can't be dismissed: nothing works without it
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const pw = input.value; err.hidden = true;
+      // The long access key works here too.
+      const tryKey = async (k) => (await fetch("/api/state", { headers: { "X-Access-Key": k } })).ok;
+      let ok = false;
+      if (await tryKey(pw.trim())) { setKey(pw.trim()); ok = true; }
+      else {
+        const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pw }) });
+        const j = await r.json().catch(() => ({}));
+        if (j.ok && j.token) { setKey(j.token); ok = true; }
+        else { err.textContent = j.error || "That didn't work."; err.hidden = false; input.select(); }
+      }
+      // Reload so the live picture and everything else picks up the sign-in.
+      if (ok) { d.close(); location.reload(); resolve(false); }
+    };
+    d.showModal(); input.focus();
+  });
+  return signing;
+}
+
+export async function signOut() {
+  await api("/api/logout", {}).catch(() => {});
+  setKey(null);
+  location.reload();
 }
 
 /** Calls for one camera. Moves on a camera that's on Live (ATEM program) are refused by the

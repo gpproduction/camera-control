@@ -12,3 +12,5 @@ node_modules/
 web/.access-key
 web/vendor/
 web/native/build/
+web/.access-password
+web/.access-sessions

@@ -26,8 +26,13 @@ release notes if you'd like.
 - **The web app (`web/`) stays on this Mac unless opened on purpose.** By default it listens on
   `127.0.0.1:8080` only. Started with `HOST=0.0.0.0` so an iPad or the booth laptop can use it,
   every request must carry an access key, made once and kept in `web/.access-key` (readable only
-  by the signed-in user; git ignores it). Anyone with the key can move the cameras, so share the
-  link only with operators, and keep the Mac on the production network, never forwarded from
+  by the signed-in user; git ignores it). Instead of the key, operators can sign in with an
+  **access password** set in Setup (or `npm run password`). Only a salted scrypt hash of it is kept,
+  in `web/.access-password`; signing in gives that browser a random token, and only the token's
+  SHA-256 is kept (`web/.access-sessions`). Both files are readable only by the signed-in user and
+  ignored by git. After 8 wrong passwords from one address in 5 minutes, sign-in is refused for a
+  while. A new password signs out every other browser. Anyone with the key, the password or a
+  signed-in browser can move the cameras, so share them only with operators, and keep the Mac on the production network, never forwarded from
   the internet. The page and API are plain HTTP on the local network.
 - **ATEM link is listen-only.** The web app connects to the switcher (UDP 9910) only to read
   tally; it sends the protocol's hello and acknowledgements, never a switcher command. A test

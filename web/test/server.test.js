@@ -51,7 +51,7 @@ test("only answers this Mac by default; opened to the network it wants the acces
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc-lan-"));
   fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ cameras: [] }));
   const lan = spawn(process.execPath, [path.join(here, "..", "server.js")],
-    { env: { ...process.env, PORT: String(port), HOST: "0.0.0.0", CAMERA_CONTROL_CONFIG: path.join(dir, "config.json"), CAMERA_CONTROL_NO_VIDEO: "1", CAMERA_CONTROL_NO_DOWNLOAD: "1", CAMERA_CONTROL_NO_NDI: "1" }, stdio: ["ignore", "pipe", "ignore"] });
+    { env: { ...process.env, PORT: String(port), HOST: "0.0.0.0", CAMERA_CONTROL_ACCESS_DIR: dir, CAMERA_CONTROL_CONFIG: path.join(dir, "config.json"), CAMERA_CONTROL_NO_VIDEO: "1", CAMERA_CONTROL_NO_DOWNLOAD: "1", CAMERA_CONTROL_NO_NDI: "1" }, stdio: ["ignore", "pipe", "ignore"] });
   let out = "";
   lan.stdout.on("data", (d) => (out += d));
   try {
@@ -60,6 +60,25 @@ test("only answers this Mac by default; opened to the network it wants the acces
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/state`)).status, 401);
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/state`, { headers: { "X-Access-Key": "wrong" } })).status, 401);
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/state`, { headers: { "X-Access-Key": key } })).status, 200);
+
+    // The access password: set while signed in with the key, then sign in with it.
+    const u = (p) => `http://127.0.0.1:${port}${p}`;
+    const postTo = async (p, b, k) => { const r = await fetch(u(p), { method: "POST", headers: { "Content-Type": "application/json", ...(k ? { "X-Access-Key": k } : {}) }, body: JSON.stringify(b) }); return { status: r.status, ...(await r.json()) }; };
+    assert.equal((await postTo("/api/login", { password: "anything" })).status, 400, "no password set yet");
+    assert.equal((await postTo("/api/access-password", { password: "praise1" })).status, 401, "can't set it without being signed in");
+    assert.equal((await postTo("/api/access-password", { password: "short" }, key)).status, 400);
+    assert.equal((await postTo("/api/access-password", { password: "praise1" }, key)).ok, true);
+    assert.ok(!fs.readFileSync(path.join(dir, ".access-password"), "utf8").includes("praise1"), "only a hash is stored");
+    assert.equal((await postTo("/api/login", { password: "wrong1" })).status, 401);
+    const { token } = await postTo("/api/login", { password: "praise1" });
+    assert.ok(token && token.length > 20);
+    assert.equal((await fetch(u("/api/state"), { headers: { "X-Access-Key": token } })).status, 200, "signed in with the password");
+    assert.equal((await fetch(u(`/api/state?key=${token}`))).status, 200, "for the live picture too");
+    assert.equal((await fetch(u("/api/state"), { headers: { "X-Access-Key": key } })).status, 200, "the key still works");
+    await postTo("/api/logout", {}, token);
+    assert.equal((await fetch(u("/api/state"), { headers: { "X-Access-Key": token } })).status, 401, "signed out");
+    for (let i = 0; i < 8; i++) await postTo("/api/login", { password: "nope" + i });
+    assert.equal((await postTo("/api/login", { password: "praise1" })).status, 429, "slowed down after many wrong passwords");
   } finally { lan.kill(); }
 });
 

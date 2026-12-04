@@ -105,6 +105,17 @@
     <div id="camRows"></div>
     <button type="button" id="addCam" class="ghost">Add camera</button>
     <p class="muted">The camera login is the one for its web page. The password goes in this Mac's Keychain. Leave the password empty to keep the saved one.</p>
+    <fieldset id="accessBox" class="access">
+      <legend>Access password</legend>
+      <p class="muted" id="accessNote"></p>
+      <div class="row">
+        <input id="accessPw" type="password" placeholder="New password (6+ characters)" autocomplete="new-password">
+        <input id="accessPw2" type="password" placeholder="Again" autocomplete="new-password">
+        <button type="button" id="accessSet" class="ghost">Set password</button>
+      </div>
+      <p id="accessMsg" class="muted" hidden></p>
+      <button type="button" id="signOut" class="link">Sign out of this browser</button>
+    </fieldset>
     <div class="row end">
       <button value="cancel" class="ghost">Cancel</button>
       <button id="saveSetup" value="save" class="go">Save</button>

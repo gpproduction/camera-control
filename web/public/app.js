@@ -1,4 +1,4 @@
-import { api, camCaller, esc, getKey, $ } from "./client.js";
+import { api, camCaller, esc, getKey, setKey, signOut, $ } from "./client.js";
 
 let state = { cameras: [], log: [] };
 let camId = localStorage.getItem("cam") || null;
@@ -322,9 +322,29 @@ $("#setupBtn").onclick = async () => {
   const rows = $("#camRows"); rows.innerHTML = "";
   (s.cameras.length ? s.cameras : [{}]).forEach((c) => rows.append(camRow(c)));
   $("#atemHost").value = s.atemHost || "";
+  const acc = state.access || {};
+  $("#accessNote").textContent = !acc.network
+    ? "Only this Mac can open Camera Control right now, so no password is needed. It's used when Camera Control is started with HOST=0.0.0.0."
+    : acc.password ? "Other devices sign in with this password. Setting a new one signs out every other browser."
+    : "Set a password so operators can sign in on an iPad or laptop without the long access link.";
+  $("#signOut").hidden = !acc.network;
+  $("#accessPw").value = $("#accessPw2").value = ""; $("#accessMsg").hidden = true;
   $("#setup").showModal();
 };
 $("#addCam").onclick = () => $("#camRows").append(camRow());
+$("#accessSet").onclick = async () => {
+  const a = $("#accessPw").value, b = $("#accessPw2").value, msg = $("#accessMsg");
+  msg.hidden = false;
+  if (a.length < 6) { msg.textContent = "Use at least 6 characters."; return; }
+  if (a !== b) { msg.textContent = "The two passwords don't match."; return; }
+  const r = await api("/api/access-password", { password: a });
+  if (!r.ok) { msg.textContent = r.error || "Couldn't set it."; return; }
+  if (r.token) setKey(r.token);
+  $("#accessPw").value = $("#accessPw2").value = "";
+  msg.textContent = "Password set. Other browsers will ask for it.";
+  refresh();
+};
+$("#signOut").onclick = () => { if (confirm("Sign out of Camera Control in this browser?")) signOut(); };
 $("#setup").addEventListener("close", async () => {
   if ($("#setup").returnValue !== "save") return;
   const cameras = [...document.querySelectorAll(".camRow")].map((d) => {
