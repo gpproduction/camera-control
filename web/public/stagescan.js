@@ -2,13 +2,25 @@
 // everyone, name them, save a shot per person. Also builds two-person shots.
 // Camera math: shotmath.js. Person detection: Google MediaPipe pose, served by our server.
 
-import * as M from "./shotmath.js";
+// Runs in its own window (scan.html), opened from the main page's Stage Scan button, laid out
+// like Churchfront's: 1 Camera, 2 Scan, 3 Name people and save.
 
-const $ = (s) => document.querySelector(s);
-const cc = () => window.cc;
+import * as M from "./shotmath.js";
+import { api, camCaller, esc, getKey, $ } from "./client.js";
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
-let busy = false, found = [];
+let busy = false, found = [], size = "waist", notes = [];
+
+// This window's own view of the server.
+let state = { cameras: [] };
+const camId = new URLSearchParams(location.search).get("cam");
+const cam = () => state.cameras.find((c) => c.id === camId) || state.cameras[0];
+const camApi = camCaller(cam);
+async function refresh() {
+  try { state = await api("/api/state"); } catch { $("#camName").textContent = "Server offline"; return; }
+  render();
+}
+const cc = () => ({ cam, camApi, api, refresh, key: getKey(), state });
 
 // ---------- pictures ----------
 
@@ -43,15 +55,22 @@ function shift(a, b) {
 const goto = (p) => cc().camApi("goto", { ...p, wait: true });
 const position = async () => (await cc().camApi("position")).position;
 
-async function readyToMove(what) {
-  const c = cc().cam();
-  if (!c?.online) { alert("The camera isn't connected."); return false; }
-  if (!confirm(`${what} moves ${c.name}. Make sure it isn't on Live in the ATEM. Go ahead?`)) return false;
-  if (c.tracking !== false) await cc().camApi("tracking", { on: false });
+/** Why the camera can't be scanned now, or null if it can (as in Churchfront). */
+function blocked(c = cam()) {
+  if (!c) return "no camera is set up";
+  if (!c.online) return "it isn't connected";
+  if (c.live) return "it's on Live";
+  return null;
+}
+async function readyToMove() {
+  const why = blocked();
+  if (why) { alert(`${cam()?.name ?? "The camera"} can't move now: ${why}.`); return false; }
+  if (cam().tracking) await camApi("tracking", { on: false });
   return true;
 }
 
 const progress = (t) => { $("#scanProgress").textContent = t; };
+const working = (on) => { $("#spinner").hidden = !on; $("#scanBtn").disabled = on || !!blocked() || !cam()?.calibration; $("#calBtn").disabled = on || !!blocked(); };
 
 // ---------- calibration ----------
 // Measures this camera: pan a known amount, see how far the picture moves, at several zoom
@@ -61,8 +80,8 @@ const progress = (t) => { $("#scanProgress").textContent = t; };
 const PAN_CPD = 14.4;
 
 async function calibrate() {
-  if (busy || !(await readyToMove("Calibrating"))) return;
-  busy = true;
+  if (busy || !(await readyToMove())) return;
+  busy = true; working(true);
   const start = await position();
   try {
     if (!start) throw new Error("The camera didn't say where it is.");
@@ -115,8 +134,8 @@ async function calibrate() {
     progress(`Calibration stopped: ${e.message}`);
   } finally {
     if (start) await goto(start);
-    busy = false;
-    cc().refresh();
+    busy = false; working(false);
+    refresh();
   }
 }
 
@@ -176,70 +195,95 @@ function thumb(bmp, box) {
 // ---------- scan ----------
 
 async function scan() {
-  const c = cc().cam();
-  if (!c?.calibration) return alert("Calibrate the camera first (once). It measures this camera's lens so Stage Scan knows where to point.");
-  if (busy || !(await readyToMove("Stage Scan"))) return;
-  busy = true;
-  found = []; renderPeople();
+  const c = cam();
+  if (!c?.calibration) return alert("Calibrate the camera first (step 1, once). It measures this camera's lens so Stage Scan knows where to point.");
+  if (busy || !(await readyToMove())) return;
+  busy = true; working(true);
+  found = []; notes = []; $("#saved").innerHTML = ""; renderPeople();
   const start = await position();
   try {
     const det = detector(); // load while the camera moves
-    progress("Going wide…");
+    progress(`${c.name}: going wide`);
     const named = c.shots.find((s) => ["stage", "wide"].includes(s.name.toLowerCase()));
     if (named?.position) await goto(named.position);
-    else if (named) { await cc().camApi("shot/recall", { name: named.name }); await sleep(4000); }
+    else if (named) { await camApi("shot/recall", { name: named.name }); await sleep(4000); }
     else await goto({ pan: start.pan, tilt: start.tilt, zoom: c.calibration.zoomMin });
     await sleep(900); // focus and exposure settle
     const at = await position();
-    progress("Looking for people…");
+    progress(`${c.name}: looking for people`);
     const bmp = await grab(Date.now());
     await det;
     const people = await findPeople(bmp);
-    const size = M.SHOT_SIZES[$("#scanSize").value];
+    const sz = M.SHOT_SIZES[size];
     const view = M.viewOf(c.calibration, at);
     const lim = M.fovLimits(c.calibration);
     const aspect = bmp.height / bmp.width;
-    found = people.map((p, i) => ({
+    found = people.sort((a, b) => a.eye.x - b.eye.x).map((p, i) => ({
       id: i + 1, rough: p.rough, thumb: thumb(bmp, p.box), label: "",
-      position: M.positionOf(c.calibration, M.shot({ eye: p.eye, scale: p.scale, from: view, eyeLine: size.eyeLine, wantScale: size.scale, aspect, limits: lim })),
+      position: M.positionOf(c.calibration, M.shot({ eye: p.eye, scale: p.scale, from: view, eyeLine: sz.eyeLine, wantScale: sz.scale, aspect, limits: lim })),
     }));
-    progress(found.length ? `Found ${found.length} ${found.length === 1 ? "person" : "people"}. Name the ones you want shots for. "Look" shows a shot.` : "No one found. Make sure people are on stage with the lights up, or save a wide shot called \"Stage\" that shows the whole stage.");
-    renderPeople();
+    if (!found.length) notes.push(`${c.name} saw no one in its wide shot. Make sure people are on stage with the lights up, or save a shot called "Stage" that shows the whole stage.`);
+    progress(found.length ? `Found ${found.length} ${found.length === 1 ? "person" : "people"}.` : "");
   } catch (e) {
-    progress(`Stage Scan stopped: ${e.message}`);
+    notes.push(`Stage Scan stopped: ${e.message}`); progress("");
   } finally {
-    if (start) await goto(start);
-    busy = false;
+    // Back to where it was, unless it went Live in the meantime: nothing moves on Live.
+    await refresh();
+    if (start && !cam()?.live) await goto(start);
+    else if (start) notes.push(`${c.name} was left on its wide shot because it's now on Live.`);
+    busy = false; working(false);
+    renderPeople(); renderNotes();
   }
 }
+
+function renderNotes() { $("#notes").innerHTML = notes.map((n) => `<li>${esc(n)}</li>`).join(""); }
 
 function renderPeople() {
   const ul = $("#people");
   ul.innerHTML = "";
   for (const p of found) {
     const li = document.createElement("li");
-    li.append(p.thumb);
+    const pic = document.createElement("div");
+    pic.className = "pic";
+    pic.append(p.thumb);
+    pic.insertAdjacentHTML("beforeend", `<span class="badge">${p.id}</span>`);
+    li.append(pic);
     li.insertAdjacentHTML("beforeend", `
-      ${p.rough ? `<span class="rough">Size is a guess (shoulders not visible)</span>` : ""}
-      <input placeholder="Name, e.g. Pastor" maxlength="40" value="${esc(p.label)}">
-      <button class="ghost">Look</button>`);
-    li.querySelector("input").oninput = (e) => { p.label = e.target.value; };
-    li.querySelector("button").onclick = async () => { if (await readyToMove("Looking at this shot")) goto(p.position); };
+      <input placeholder="Name or role" maxlength="40" value="${esc(p.label)}">
+      <div class="row nowrap"><button class="ghost try">Try the shot</button>
+      ${p.rough ? `<span class="rough" title="Only this person's outline was found, so how tight the shot is was estimated. Try the shot and adjust.">size is a guess</span>` : ""}</div>`);
+    li.querySelector("input").oninput = (e) => { p.label = e.target.value; $("#savePeople").disabled = !found.some((q) => q.label.trim()); };
+    li.querySelector(".try").onclick = async () => { if (await readyToMove()) goto(p.position); };
     ul.append(li);
   }
-  $("#savePeople").hidden = !found.length;
+  $("#saveRow").hidden = !found.length;
+  $("#savePeople").disabled = !found.some((q) => q.label.trim());
+  $("#peopleHint").textContent = found.length
+    ? "Type a name or a role under each person. Leave a person blank to skip them. \"Try the shot\" sends the camera there to check it."
+    : notes.length ? "The last scan found no one. Check the notes above, then scan again."
+    : "After a scan, each person the camera saw appears here with a box for their name.";
 }
 
+// Saves a shot for each named person. Shots from an earlier scan are replaced; a shot you
+// made yourself with the same name is kept (as in Churchfront).
 async function savePeople() {
-  const named = found.filter((p) => p.label.trim());
-  if (!named.length) return alert("Type a name under the people you want shots for.");
+  const c = cam();
   const said = [];
-  for (const p of named) {
-    const r = await cc().camApi("shot/put", { name: p.label.trim(), position: p.position, scanned: true });
-    if (!r.ok) said.push(r.error);
+  const named = new Map();
+  for (const p of found) {
+    const name = p.label.trim(); if (!name) continue;
+    if (named.has(name.toLowerCase())) { said.push(`Two people are labelled ${name}; only the first got a shot.`); continue; }
+    named.set(name.toLowerCase(), p);
   }
-  progress(`Saved ${named.length - said.length} shot${named.length - said.length === 1 ? "" : "s"}. ${said.join(" ")}`);
-  cc().refresh();
+  for (const s of c.shots.filter((s) => s.scanned && s.kind !== "two" && !named.has(s.name.toLowerCase()))) await camApi("shot/delete", { name: s.name });
+  let saved = 0;
+  for (const p of named.values()) {
+    const r = await camApi("shot/put", { name: p.label.trim(), position: p.position, scanned: true });
+    if (r.ok) saved++; else said.push(r.kept ? `${c.name} already has your own shot called ${p.label.trim()}, so it was kept.` : r.error);
+  }
+  said.unshift(`Saved ${saved} shot${saved === 1 ? "" : "s"} for ${named.size} ${named.size === 1 ? "person" : "people"}.`);
+  $("#saved").innerHTML = said.map((t, i) => `<li class="${i ? "warn" : "ok"}">${esc(t)}</li>`).join("");
+  refresh();
 }
 
 // ---------- two people ----------
@@ -256,28 +300,45 @@ function renderTwo(c) {
 async function makeTwo(e) {
   e.preventDefault();
   const c = cc().cam();
-  if (!c?.calibration) return alert("Calibrate the camera first (Stage Scan → Calibrate camera).");
+  if (!c?.calibration) return alert("Calibrate the camera first (step 1).");
   const a = c.shots.find((s) => s.name === $("#twoA").value), b = c.shots.find((s) => s.name === $("#twoB").value);
   if (!a || !b || a === b) return alert("Pick two different people's shots.");
   const name = $("#twoName").value.trim() || `${a.name} + ${b.name}`;
   const position = M.twoShot(c.calibration, a.position, b.position);
-  const r = await cc().camApi("shot/put", { name, position, kind: "two", members: [a.name, b.name] });
+  const r = await camApi("shot/put", { name, position, kind: "two", members: [a.name, b.name] });
   if (!r.ok) return alert(r.error);
   $("#twoName").value = "";
-  cc().refresh();
+  refresh();
 }
 
-// ---------- wiring ----------
+// ---------- window ----------
 
+function render() {
+  const c = cam();
+  $("#camName").textContent = c ? c.name : "No camera";
+  if (!c) return;
+  const why = blocked(c);
+  $("#camDot").className = "dot " + (why ? "off" : "on");
+  $("#camLine").textContent = c.name;
+  $("#camWhy").textContent = why ? `Left out: ${why}.` : c.tracking ? "Will turn tracking off, go wide and come back." : "Will go wide and come back.";
+  $("#camWhy").className = why ? "warn" : "muted";
+  const det = state.detection === "ready" ? "" : state.detection === "downloading" ? " Getting person detection…" : state.detection?.startsWith("unavailable") ? ` Person detection ${state.detection}.` : " The first scan downloads person detection (~19 MB).";
+  $("#calState").textContent = (c.calibration ? `Calibrated ${new Date(c.calibration.at).toLocaleDateString()}.` : "Not calibrated yet.") + det;
+  $("#calBtn").textContent = c.calibration ? "Calibrate again" : "Calibrate camera";
+  if (!busy) { working(false); $("#scanBtn").textContent = found.length || notes.length ? "Scan again" : "Scan the stage"; }
+  renderTwo(c);
+  const cast = c.shots.filter((s) => s.scanned && s.kind !== "two").map((s) => s.name);
+  $("#castCard").hidden = !cast.length;
+  $("#cast b").textContent = cast.join(", ");
+}
+
+for (const b of document.querySelectorAll("#scanSize button")) b.onclick = () => {
+  size = b.dataset.size;
+  for (const x of document.querySelectorAll("#scanSize button")) x.classList.toggle("on", x === b);
+};
 $("#calBtn").onclick = calibrate;
 $("#scanBtn").onclick = scan;
 $("#savePeople").onclick = savePeople;
 $("#twoForm").onsubmit = makeTwo;
-document.addEventListener("cc:state", (e) => {
-  const { cam: c, state } = e.detail;
-  if (!c) return;
-  renderTwo(c);
-  const cal = c.calibration ? `Calibrated ${new Date(c.calibration.at).toLocaleDateString()}.` : "Not calibrated yet: press Calibrate camera once, with the stage lit.";
-  const det = state.detection === "ready" ? "" : state.detection === "downloading" ? " Getting person detection…" : state.detection?.startsWith("unavailable") ? ` Person detection ${state.detection}.` : "";
-  $("#scanState").textContent = `${cal}${det} Puts the camera wide, finds everyone, and saves a shot per person you name.`;
-});
+refresh();
+setInterval(() => { if (!busy) refresh(); }, 2000);

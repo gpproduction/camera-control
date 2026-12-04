@@ -11,7 +11,9 @@
   <h1>Camera Control</h1>
   <select id="camPick" aria-label="Camera"></select>
   <span id="atemPill" class="pill" hidden></span>
+  <span id="trackPill" class="pill trackpill" hidden><i class="lamp"></i>Tracking</span>
   <span id="conn" class="pill">…</span>
+  <button id="scanOpen" class="ghost">Stage Scan</button>
   <button id="setupBtn" class="ghost">Setup</button>
 </header>
 
@@ -22,6 +24,7 @@
       <div id="picNote" class="note"></div>
       <div id="fps" class="fps"></div>
       <div id="onair" class="onair"></div>
+      <div id="trackBadge" class="trackbadge" hidden><i class="lamp"></i>TRACKING</div>
     </div>
   </section>
 
@@ -29,7 +32,7 @@
     <div class="card">
       <h2>Tracking</h2>
       <div class="row">
-        <button id="trackOn" class="big go">Track</button>
+        <button id="trackOn" class="big go"><i class="lamp"></i><span>Track</span></button>
         <button id="trackOff" class="big">Stop tracking</button>
       </div>
       <div class="seg" id="trackSize" role="group" aria-label="Tracking shot size">
@@ -44,15 +47,29 @@
     <div class="card">
       <h2>Move</h2>
       <div class="move">
-        <div id="pad" class="pad" aria-label="Joystick: press and drag"><div id="knob"></div></div>
-        <div class="zoom">
-          <button data-zoom="1">Zoom in</button>
-          <button data-zoom="-1">Zoom out</button>
-          <button id="focus" class="ghost">Focus</button>
+        <div id="pad" class="pad" aria-label="Joystick: press anywhere in the circle and drag">
+          <div class="ring"></div>
+          <span class="chev up">&#8963;</span><span class="chev right">&#8963;</span><span class="chev down">&#8963;</span><span class="chev left">&#8963;</span>
+          <div id="knob"></div>
+        </div>
+        <div id="rocker" class="rocker" aria-label="Zoom: push up to zoom in, down to zoom out">
+          <span class="rk top">+</span><span class="rk bottom">&minus;</span>
+          <div id="rockerCap"></div>
+        </div>
+        <div class="side">
+          <button id="focus">Focus</button>
+          <button id="moveTrack">Track</button>
           <button id="home" class="ghost">Home</button>
         </div>
       </div>
-      <p class="muted">Drag the pad to move. Moving by hand stops tracking.</p>
+      <div class="speed" title="Camera speed for the joystick, zoom and arrow keys. Slow it down for fine framing on a tight shot.">
+        <span aria-hidden="true">🐢</span>
+        <input id="speed" type="range" min="0.25" max="2" step="0.05" value="1" aria-label="Camera speed">
+        <span aria-hidden="true">🐇</span>
+        <span id="speedVal" class="mono">1×</span>
+        <button id="speedReset" class="link" hidden>Reset</button>
+      </div>
+      <p class="muted">Drag anywhere in the circle: farther from the middle is faster. Arrow keys move too, + and − zoom. Moving by hand stops tracking.</p>
       <label class="check"><input type="checkbox" id="liveGuard" checked> Ask before moving the camera while it's Live</label>
     </div>
 
@@ -65,31 +82,7 @@
       </form>
       <p class="muted"><b>Follow</b> goes to the shot, then turns on tracking for whoever it frames.</p>
 
-      <h3>Two people</h3>
-      <form id="twoForm" class="two">
-        <select id="twoA" aria-label="First person"></select>
-        <select id="twoB" aria-label="Second person"></select>
-        <input id="twoName" placeholder="Name, e.g. Pastor + Worship" maxlength="40" autocomplete="off">
-        <button type="submit">Make two-person shot</button>
-      </form>
-      <p id="twoNote" class="muted">Pick two people's shots. The camera frames both; <b>Follow</b> keeps them in frame with the camera's AutoFraming. Needs Stage Scan calibration.</p>
-    </div>
-
-    <div class="card" id="scanCard">
-      <h2>Stage Scan</h2>
-      <p id="scanState" class="muted">…</p>
-      <div class="row">
-        <select id="scanSize" aria-label="Shot size for each person">
-          <option value="shoulders">Close (shoulders up)</option>
-          <option value="waist" selected>Waist up</option>
-          <option value="full">Full length</option>
-        </select>
-        <button id="scanBtn" class="go">Scan stage</button>
-        <button id="calBtn" class="ghost">Calibrate camera</button>
-      </div>
-      <p id="scanProgress" class="muted"></p>
-      <ul id="people"></ul>
-      <button id="savePeople" class="go" hidden>Save shots for named people</button>
+      <p class="muted">Stage Scan (top right) finds everyone on stage and makes a shot for each person, and makes two-person shots.</p>
     </div>
 
     <details class="card">
@@ -120,6 +113,5 @@
 </dialog>
 
 <script src="app.js" type="module"></script>
-<script src="stagescan.js" type="module"></script>
 </body>
 </html>

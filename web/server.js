@@ -250,7 +250,15 @@ const routes = {
   "GET /api/state": () => ({ cameras: [...live.values()].map(publicCam), log: log.slice(0, 30),
     atem: config.atem?.host ? { host: config.atem.host, online: !!atem?.online, product: atem?.product || "" } : null,
     ndiTally: ndiTally ? { state: ndiTally.state, sources: Object.fromEntries(ndiTally.sources) } : null,
+    speed: config.ptzSpeed ?? 1,
     detection: vendor.ready() ? "ready" : vendor.pending ? "downloading" : vendor.error ? `unavailable: ${vendor.error}` : "missing" }),
+  // How fast the joystick, zoom and arrow keys move the cameras (0.25 slow and fine, 1 normal,
+  // 2 fast), as in Churchfront's speed dial. Shared by every browser; the page applies it.
+  "POST /api/speed": (_, b) => {
+    const v = Math.round(Math.max(0.25, Math.min(2, Number(b.speed) || 1)) * 20) / 20;
+    config.ptzSpeed = v; saveConfig();
+    return { ok: true, speed: v };
+  },
   "POST /api/detection/fetch": async () => { await vendor.fetchAll(); return { ok: vendor.ready(), error: vendor.error }; },
 
   // Joystick: the page re-sends while held. If it stops hearing from the page (tab closed,
@@ -494,6 +502,22 @@ const server = http.createServer(async (req, res) => {
     send(res, 500, { error: e.message });
   }
 });
+
+// Read each camera's own tracking on/off every 3 s, so the page's tracking light is true even
+// when tracking was turned on or off elsewhere (the IR remote, the camera's web page, a
+// target-loss timeout).
+async function pollTracking() {
+  for (const l of live.values()) {
+    if (!l.login?.user || l.pollingTrack) continue;
+    l.pollingTrack = true;
+    try {
+      const r = await cameraRequest(l.cam.host, "/api/v1/control/track", l.login, { port: l.cam.httpPort ?? 80, timeout: 2500 });
+      if (r.status === 200) { const t = JSON.parse(r.body.toString("utf8")).trackMode; if (typeof t === "string") l.tracking = t !== "off"; }
+    } catch {} finally { l.pollingTrack = false; }
+  }
+}
+setInterval(pollTracking, 3000).unref();
+setTimeout(pollTracking, 500).unref();
 
 // Never leave a camera moving when the server stops.
 let stopping = false;

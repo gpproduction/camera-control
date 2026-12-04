@@ -63,12 +63,20 @@ Camera Control. It reads the camera's RTSP stream (`rtsp://<camera>:554/1`, no l
   camera's own presets (slot 10 and up), so recalls are exact.
 - **Go** moves to a shot (tracking off). **Follow** turns tracking off, moves to the shot,
   waits for the camera to stop, then turns tracking on.
-- **Two people:** pick two people's shots and name it. The camera frames both; **Follow**
+- **Tracking light:** while the camera's own tracking is on, a green light flashes on the
+  picture, in the top bar and on the Track button. The app reads the camera every 3 s, so it's
+  right even when tracking was turned on with the IR remote or the camera's own page.
+- **Move:** drag anywhere in the circle (farther from the middle is faster; let go to stop),
+  push the zoom rocker up or down, or use the arrow keys and + / −. The speed dial
+  (🐢 to 🐇, 0.25× to 2×) slows everything for fine framing; it's saved for every browser.
+- **Two people** (in the Stage Scan window): pick two people's shots and name it. The camera frames both; **Follow**
   turns on the camera's AutoFraming, which keeps everyone it sees in frame.
-- **Stage Scan:** press **Calibrate camera** once (about a minute, stage lit, camera not on
+- **Stage Scan** opens in its own window (button at the top right), laid out like
+  Churchfront's: 1 Camera, 2 Scan, 3 Name people and save. Press **Calibrate camera** once (about a minute, stage lit, camera not on
   Live). Then before a service, with everyone in place, **Scan stage**: the camera goes wide
   (to a shot named "Stage" or "Wide" if you saved one), finds everyone, and you type names.
-  **Save shots for named people** makes a shot per person. The first scan downloads the
+  **Save shots and names** makes a shot per person (replacing the last scan's shots; shots you
+  made yourself are kept). **Try the shot** sends the camera there to check it. The first scan downloads the
   person-detection model (~19 MB) onto the production Mac.
 - **Tally and Live:** in **Setup**, enter the ATEM's address and each camera's ATEM input.
   The camera's tally light then shows red when that input is on program and green on

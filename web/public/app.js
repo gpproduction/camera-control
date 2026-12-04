@@ -1,33 +1,9 @@
-const $ = (s) => document.querySelector(s);
+import { api, camCaller, esc, getKey, $ } from "./client.js";
+
 let state = { cameras: [], log: [] };
 let camId = localStorage.getItem("cam") || null;
 const cam = () => state.cameras.find((c) => c.id === camId) || state.cameras[0];
-
-// Access key: needed when the server is open to other devices. It arrives once in the link
-// (#key=…), then stays in this browser.
-let key = null;
-try { key = localStorage.getItem("key"); } catch {}
-const fromLink = new URLSearchParams(location.hash.slice(1)).get("key");
-if (fromLink) { key = fromLink; try { localStorage.setItem("key", key); } catch {} history.replaceState(null, "", location.pathname); }
-
-async function api(path, body) {
-  const headers = { "Content-Type": "application/json", ...(key ? { "X-Access-Key": key } : {}) };
-  const r = await fetch(path, body === undefined ? { headers } : { method: "POST", headers, body: JSON.stringify(body) });
-  if (r.status === 401) {
-    const k = prompt("Enter the access key for Camera Control (shown on the production Mac when it starts).");
-    if (k) { key = k.trim(); try { localStorage.setItem("key", key); } catch {} return api(path, body); }
-  }
-  return r.json();
-}
-// Moves on a camera that's on Live (ATEM program) are refused unless the operator agrees.
-async function camApi(p, body) {
-  const r = await api(`/api/cam/${cam().id}/${p}`, body);
-  if (r?.live && body && !body.allowLive) {
-    if (!confirm(`${r.error}\n\nMove it anyway? This will show on the program output.`)) return { ok: false, cancelled: true };
-    return api(`/api/cam/${cam().id}/${p}`, { ...body, allowLive: true });
-  }
-  return r;
-}
+const camApi = camCaller(cam);
 
 // ---------- state ----------
 
@@ -50,6 +26,13 @@ function render() {
   $("#conn").textContent = c.online ? "Connected" : "Not connected";
   $("#conn").className = "pill " + (c.online ? "on" : "off");
   $(".frame").classList.toggle("tracking", c.tracking === true);
+  // Flashing light while the camera's own tracking is on.
+  const on = c.tracking === true;
+  $("#trackBadge").hidden = !on; $("#trackPill").hidden = !on;
+  $("#trackOn").classList.toggle("active", on);
+  $("#trackOn span").textContent = on ? "Tracking" : "Track";
+  $("#moveTrack").textContent = on ? "Stop tracking" : "Track";
+  $("#moveTrack").classList.toggle("active", on);
   $(".frame").classList.toggle("live", !!c.live);
   if (document.activeElement !== $("#liveGuard")) $("#liveGuard").checked = c.liveGuard !== false;
   $("#onair").textContent = c.live ? "LIVE" : c.preview ? "PREVIEW" : "";
@@ -66,7 +49,6 @@ function render() {
   showVideo(c);
   document.dispatchEvent(new CustomEvent("cc:state", { detail: { state, cam: c } }));
 }
-const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
 
 $("#camPick").onchange = (e) => { camId = e.target.value; try { localStorage.setItem("cam", camId); } catch {} render(); };
 
@@ -85,7 +67,7 @@ function showVideo(c) {
   if (!c?.video || videoFailed.has(c.id)) { if (videoFor) { videoFor = null; $("#pic").removeAttribute("src"); nextPicture(); } return; }
   if (videoFor === c.id) return;
   videoFor = c.id;
-  $("#pic").src = `/api/cam/${c.id}/video${key ? `?key=${encodeURIComponent(key)}` : ""}`;
+  $("#pic").src = `/api/cam/${c.id}/video${getKey() ? `?key=${encodeURIComponent(getKey())}` : ""}`;
   $("#fps").textContent = "Live video";
   $("#picNote").textContent = "";
 }
@@ -119,7 +101,7 @@ function nextPicture() {
     if (++picFails > 3) $("#picNote").textContent = "No picture from the camera. Check its login in Setup, or Status → Check camera.";
     setTimeout(done, picFails > 3 ? 1000 : 100);
   };
-  img.src = `/api/cam/${c.id}/snapshot?t=${Date.now()}${key ? `&key=${encodeURIComponent(key)}` : ""}`;
+  img.src = `/api/cam/${c.id}/snapshot?t=${Date.now()}${getKey() ? `&key=${encodeURIComponent(getKey())}` : ""}`;
 }
 for (let i = 0; i < PIC_IN_FLIGHT; i++) setTimeout(nextPicture, i * 50);
 setInterval(nextPicture, 500); // restarts after the tab was hidden or the camera came back
@@ -160,58 +142,132 @@ for (const b of document.querySelectorAll("#trackSize button")) b.onclick = asyn
 document.addEventListener("cc:state", (() => { let done = null; return (e) => { if (e.detail.cam && done !== e.detail.cam.id) { done = e.detail.cam.id; loadTrackSize(); } }; })());
 $("#trackOff").onclick = () => tracking(false);
 
-// ---------- joystick ----------
+// ---------- joystick, zoom rocker, speed (after Churchfront Video's) ----------
+// Drag anywhere in the circle: the knob jumps to your finger, and the camera moves faster the
+// farther from the middle (gentle near the middle). Let go and it springs back and stops.
+// The zoom rocker works the same way up and down. The speed dial scales both, and the arrow
+// keys. The server stops the camera by itself if the page stops sending (0.6 s).
+
+const speed = () => state.speed ?? 1;
+const liveOk = (what) => {
+  const c = cam();
+  if (!c?.live || c.liveGuard === false) return { ok: true, allowLive: false };
+  return confirm(`${c.name} is on Live. ${what} anyway? This will show on the program output.`) ? { ok: true, allowLive: true } : { ok: false };
+};
+
+// One manual control (joystick, rocker or keys) at a time: sends its vector now, again
+// whenever the speed step changes, and every 200 ms while held.
+function holder(path, zero) {
+  let timer = null, vec = zero, last = "", allowLive = false;
+  const send = () => api(`/api/cam/${cam().id}/${path}`, { ...vec, allowLive });
+  return {
+    get active() { return !!timer; },
+    start(v, live) { allowLive = live; vec = v; last = JSON.stringify(v); send(); clearInterval(timer); timer = setInterval(send, 200); },
+    set(v) { vec = v; const k = JSON.stringify(v); if (timer && k !== last) { last = k; send(); } },
+    stop() { if (!timer) return; clearInterval(timer); timer = null; vec = zero; send(); },
+  };
+}
+const driver = holder("drive", { pan: 0, tilt: 0 });
+const zoomer = holder("zoom", { v: 0 });
+
+// Churchfront's curve: dead in the middle, then speed rises with the square of the distance,
+// in 12 steps so a drag doesn't flood the camera.
+const shape = (v, k) => {
+  const a = Math.abs(v) < 0.08 ? 0 : Math.max(-1, Math.min(1, v));
+  return Math.sign(a) * Math.min(1, (Math.round(Math.abs(a) * 12) / 12 * k) ** 2);
+};
 
 const pad = $("#pad"), knob = $("#knob");
-let driving = null, driveVec = { pan: 0, tilt: 0 };
-function setVec(e) {
-  const r = pad.getBoundingClientRect();
-  let x = (e.clientX - r.left - r.width / 2) / (r.width / 2), y = (e.clientY - r.top - r.height / 2) / (r.height / 2);
-  const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
-  knob.style.transform = `translate(${x * 52}px, ${y * 52}px)`;
-  // Gentle near the middle, full speed at the edge.
-  const curve = (v) => Math.sign(v) * Math.max(0, (Math.abs(v) - 0.08) / 0.92) ** 2;
-  driveVec = { pan: curve(x), tilt: curve(-y) };
+function padVec(e) {
+  const r = pad.getBoundingClientRect(), rad = r.width / 2, limit = rad - knob.offsetWidth / 2;
+  let dx = e.clientX - r.left - rad, dy = e.clientY - r.top - rad;
+  const d = Math.hypot(dx, dy); if (d > limit) { dx *= limit / d; dy *= limit / d; }
+  knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  return { pan: shape(dx / limit, speed()), tilt: shape(-dy / limit, speed()) };
 }
-let allowLiveDrive = false;
-pad.addEventListener("pointerdown", async (e) => {
-  pad.setPointerCapture(e.pointerId);
-  setVec(e);
-  allowLiveDrive = false;
-  if (cam()?.live && cam().liveGuard !== false) {
-    if (!confirm(`${cam().name} is on Live. Move it anyway? This will show on the program output.`)) { knob.style.transform = ""; return; }
-    allowLiveDrive = true;
-  }
-  if (cam()?.tracking) tracking(false);
-  const send = () => api(`/api/cam/${cam().id}/drive`, { ...driveVec, allowLive: allowLiveDrive });
-  send();
-  driving = setInterval(send, 200);
-});
-pad.addEventListener("pointermove", (e) => { if (driving) setVec(e); });
-const release = () => { if (!driving) return; clearInterval(driving); driving = null; knob.style.transform = ""; camApi("stop", {}); };
-pad.addEventListener("pointerup", release);
-pad.addEventListener("pointercancel", release);
-window.addEventListener("blur", release);
+const springBack = (el) => { el.classList.add("spring"); el.style.transform = ""; el.classList.remove("held"); setTimeout(() => el.classList.remove("spring"), 220); };
 
-for (const b of document.querySelectorAll("[data-zoom]")) {
-  let t = null;
-  const v = Number(b.dataset.zoom) * 0.6;
-  const start = (e) => {
-    e.preventDefault();
-    const guarded = cam()?.live && cam().liveGuard !== false;
-    const allowLive = guarded ? confirm(`${cam().name} is on Live. Zoom anyway? This will show on the program output.`) : false;
-    if (guarded && !allowLive) return;
-    const send = () => api(`/api/cam/${cam().id}/zoom`, { v, allowLive });
-    send(); t = setInterval(send, 200);
-  };
-  const end = () => { if (t) { clearInterval(t); t = null; camApi("zoom", { v: 0 }); } };
-  b.addEventListener("pointerdown", start);
-  b.addEventListener("pointerup", end);
-  b.addEventListener("pointerleave", end);
-  b.addEventListener("pointercancel", end);
+pad.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  const ok = liveOk("Move it"); if (!ok.ok) return;
+  pad.setPointerCapture(e.pointerId);
+  knob.classList.remove("spring"); knob.classList.add("held");
+  if (cam()?.tracking) tracking(false);
+  driver.start(padVec(e), ok.allowLive);
+});
+pad.addEventListener("pointermove", (e) => { if (driver.active) driver.set(padVec(e)); });
+const padEnd = () => { if (!driver.active) return; driver.stop(); springBack(knob); };
+pad.addEventListener("pointerup", padEnd);
+pad.addEventListener("pointercancel", padEnd);
+
+const rocker = $("#rocker"), cap = $("#rockerCap");
+function rockVec(e) {
+  const r = rocker.getBoundingClientRect(), half = r.height / 2 - cap.offsetHeight / 2 - 6;
+  const y = Math.max(-half, Math.min(half, e.clientY - r.top - r.height / 2));
+  cap.style.transform = `translateY(${y}px)`;
+  const z = -y / half, q = Math.round(z * 7) / 7;
+  return { v: Math.abs(q) < 0.05 ? 0 : Math.max(-1, Math.min(1, q * speed())) };
 }
+rocker.addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  const ok = liveOk("Zoom"); if (!ok.ok) return;
+  rocker.setPointerCapture(e.pointerId);
+  cap.classList.remove("spring"); cap.classList.add("held");
+  zoomer.start(rockVec(e), ok.allowLive);
+});
+rocker.addEventListener("pointermove", (e) => { if (zoomer.active) zoomer.set(rockVec(e)); });
+const rockEnd = () => { if (!zoomer.active) return; zoomer.stop(); springBack(cap); };
+rocker.addEventListener("pointerup", rockEnd);
+rocker.addEventListener("pointercancel", rockEnd);
+
+// Arrow keys move the camera (Churchfront: 0.6 of full speed); + and − zoom.
+const held = new Set();
+const KEYS = { ArrowLeft: [-0.6, 0], ArrowRight: [0.6, 0], ArrowDown: [0, -0.6], ArrowUp: [0, 0.6] };
+let keysAllowLive = null;
+function keyVec() {
+  let x = 0, y = 0;
+  for (const k of held) if (KEYS[k]) { x += KEYS[k][0]; y += KEYS[k][1]; }
+  return { pan: shape(x, speed()), tilt: shape(y, speed()) };
+}
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("input, select, textarea, dialog") || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (KEYS[e.key]) {
+    e.preventDefault();
+    if (held.has(e.key)) return;
+    if (!driver.active) {
+      const ok = liveOk("Move it"); if (!ok.ok) return;
+      keysAllowLive = ok.allowLive;
+      if (cam()?.tracking) tracking(false);
+      held.add(e.key); driver.start(keyVec(), keysAllowLive);
+    } else if (held.size) { held.add(e.key); driver.set(keyVec()); }
+  } else if ((e.key === "+" || e.key === "=" || e.key === "-") && !e.repeat && !zoomer.active) {
+    const ok = liveOk("Zoom"); if (!ok.ok) return;
+    zoomer.start({ v: (e.key === "-" ? -0.6 : 0.6) * Math.min(1, speed()) }, ok.allowLive);
+    zoomer.key = e.key;
+  }
+});
+document.addEventListener("keyup", (e) => {
+  if (held.delete(e.key)) { if (held.size) driver.set(keyVec()); else driver.stop(); }
+  if (zoomer.key && (e.key === zoomer.key || e.key === "+" || e.key === "=" || e.key === "-")) { zoomer.key = null; zoomer.stop(); }
+});
+// A key or finger release that never arrives (switched windows) must not leave it moving.
+window.addEventListener("blur", () => { held.clear(); padEnd(); rockEnd(); driver.stop(); zoomer.stop(); });
+
+// Speed dial: 0.25× to 2×, saved on the server for every browser.
+const dial = $("#speed");
+const showSpeed = (v) => { $("#speedVal").textContent = `${v.toFixed(2).replace(/\.?0+$/, "")}×`; $("#speedReset").hidden = Math.abs(v - 1) < 0.01; };
+dial.oninput = () => showSpeed(Number(dial.value));
+dial.onchange = async () => { const r = await api("/api/speed", { speed: Number(dial.value) }); if (r.ok) state.speed = r.speed; };
+$("#speedReset").onclick = async () => { dial.value = 1; showSpeed(1); const r = await api("/api/speed", { speed: 1 }); if (r.ok) state.speed = r.speed; };
+document.addEventListener("cc:state", () => { if (document.activeElement !== dial) { dial.value = speed(); showSpeed(speed()); } });
+
 $("#focus").onclick = () => camApi("focus", {});
 $("#home").onclick = async () => { if (cam()?.tracking) await tracking(false); camApi("home", {}); };
+$("#moveTrack").onclick = () => tracking(!cam()?.tracking);
+$("#scanOpen").onclick = () => {
+  const w = window.open(`scan.html?cam=${encodeURIComponent(cam()?.id || "")}`, "stagescan", "width=1060,height=820");
+  w?.focus();
+};
 
 // ---------- shots ----------
 
@@ -280,8 +336,6 @@ $("#setup").addEventListener("close", async () => {
   refresh();
 });
 
-// For stagescan.js.
-window.cc = { api, camApi, cam, refresh, tracking, get key() { return key; }, get state() { return state; } };
 
 refresh();
 setInterval(refresh, 1500);
