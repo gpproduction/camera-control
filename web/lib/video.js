@@ -119,3 +119,18 @@ export class VideoFeed {
     res.on("error", leave);
   }
 }
+
+/** One full-size frame from the camera's main stream (1080p on the Move 4K) as a JPEG, for
+ *  Stage Scan: far-away people need every pixel. Takes about a second. */
+export function fullFrame(ffmpeg, url, timeoutMs = 8000) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(ffmpeg, ["-hide_banner", "-loglevel", "error", "-rtsp_transport", "tcp", "-i", url,
+      "-frames:v", "1", "-q:v", "2", "-f", "image2", "-c:v", "mjpeg", "pipe:1"], { stdio: ["ignore", "pipe", "pipe"] });
+    const out = []; let err = "";
+    const timer = setTimeout(() => { p.kill("SIGKILL"); reject(new Error("the camera's stream didn't answer")); }, timeoutMs);
+    p.stdout.on("data", (d) => out.push(d));
+    p.stderr.on("data", (d) => { err += d; });
+    p.on("error", (e) => { clearTimeout(timer); reject(e); });
+    p.on("close", (code) => { clearTimeout(timer); const b = Buffer.concat(out); if (b.length > 1000) resolve(b); else reject(new Error(err.trim().split("\n").pop() || `ffmpeg stopped (${code})`)); });
+  });
+}

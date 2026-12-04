@@ -37,12 +37,18 @@
           <button data-size="full">Full length</button>
         </div>
       </div>
+      <div class="stageview">
+        <div class="row"><i id="stageDot" class="dot"></i><span id="stageLine" class="nomargin"></span></div>
+        <button id="stageSet" class="ghost">Use where the camera points now</button>
+        <p class="muted small">Scans find people best when the stage fills the picture: aim and zoom so everyone who might sing is in it, with a little room above their heads (not the ceiling or the seats), then press the button. Saved as the shot "Stage".</p>
+      </div>
       <div class="row" style="margin-top:12px">
         <button id="scanBtn" class="go">Scan the stage</button>
         <span id="spinner" class="spinner" hidden></span>
         <span id="scanProgress" class="muted nomargin"></span>
       </div>
       <ul id="notes" class="notes"></ul>
+      <div id="scanPicBox" class="scanpic" hidden><canvas id="scanPic"></canvas><p class="muted small">What the scan saw. Tap a box to pick that person below. Someone missing? Aim the stage view tighter, or add more light on them, and scan again.</p></div>
     </section>
   </div>
 

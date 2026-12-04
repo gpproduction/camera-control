@@ -103,7 +103,13 @@ Churchfront's ShotMath needs angles. `web/public/shotmath.js` ports it and adds 
 moves (edge-map block matching), at 7 zoom steps; assumes 14.4 pan counts/degree and
 measures tilt counts/degree and both directions. Stored per camera in `config.json`.
 Person detection: MediaPipe pose (`lib/vendor.js` downloads pinned files once, checks
-SHA-256, serves them). Scan runs on the full picture plus 6 overlapping crops.
+SHA-256, serves them). Scan runs on the full picture plus 6 large and 24 small overlapping
+crops (`CROPS` in `stagescan.js`), drops shapes wider than tall (`plausible`) and merges
+outlines that mostly overlap (`dedupe`). **Dec 4, real camera:** fully zoomed out it sees the
+whole room (person ~110 px tall in 1280x720); the 6 large crops found no one, the small ones
+found the one person on stage (plus a legs-only duplicate and a wall arch, now filtered).
+The scan grabs a full 1080p frame from RTSP `/1` with ffmpeg (`/frame?full=1`; the camera's
+`/snapshot.jpg` is only 720x408) and starts from the "Stage" shot (button in step 2).
 
 ## Plan for the web app
 

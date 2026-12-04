@@ -25,9 +25,9 @@ const cc = () => ({ cam, camApi, api, refresh, key: getKey(), state });
 // ---------- pictures ----------
 
 /** A picture taken after `after` (ms since 1970), as an ImageBitmap. */
-async function grab(after = Date.now()) {
+async function grab(after = Date.now(), full = false) {
   const c = cc().cam(), key = cc().key;
-  const r = await fetch(`/api/cam/${c.id}/frame?after=${after}`, { headers: key ? { "X-Access-Key": key } : {} });
+  const r = await fetch(`/api/cam/${c.id}/frame?after=${after}${full ? "&full=1" : ""}`, { headers: key ? { "X-Access-Key": key } : {} });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `No picture (${r.status}).`);
   return createImageBitmap(await r.blob());
 }
@@ -161,11 +161,20 @@ async function detector() {
 
 /** Everyone in a picture: the whole picture, then overlapping close-ups so people far away
  *  are big enough to find. Positions are fractions of the whole picture. */
+export const CROPS = (() => {
+  const c = [{ x: 0, y: 0, w: 1, h: 1 }];
+  for (const y of [0, 0.35]) for (const x of [0, 0.3, 0.6]) c.push({ x, y, w: 0.4, h: 0.65 });
+  // Small, overlapping close-ups: in a wide shot a singer can be under 100 pixels tall, too
+  // small for the detector until the crop makes them a third of its height. (Checked on the
+  // real camera's wide shot, Dec 4: the larger crops alone found no one.)
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 6; i++) c.push({ x: i * 0.15, y: j * 0.2, w: 0.25, h: 0.4 });
+  return c;
+})();
+
 async function findPeople(bmp) {
   const lm = await detector();
   const W = bmp.width, H = bmp.height;
-  const crops = [{ x: 0, y: 0, w: 1, h: 1 }];
-  for (const y of [0, 0.35]) for (const x of [0, 0.3, 0.6]) crops.push({ x, y, w: 0.4, h: 0.65 });
+  const crops = CROPS;
   const all = [];
   for (const c of crops) {
     const cw = Math.round(c.w * W), ch = Math.round(c.h * H);
@@ -174,7 +183,7 @@ async function findPeople(bmp) {
     const res = lm.detect(cv.transferToImageBitmap());
     for (const pose of res.landmarks || []) {
       const p = M.personFrom(pose.map((q) => ({ x: c.x + q.x * c.w, y: c.y + q.y * c.h, visibility: q.visibility })));
-      if (p) all.push(p);
+      if (p && M.plausible(p, H / W)) all.push(p);
     }
   }
   return M.dedupe(all);
@@ -211,7 +220,7 @@ async function scan() {
     await sleep(900); // focus and exposure settle
     const at = await position();
     progress(`${c.name}: looking for people`);
-    const bmp = await grab(Date.now());
+    const bmp = await grab(Date.now(), true);
     await det;
     const people = await findPeople(bmp);
     const sz = M.SHOT_SIZES[size];
@@ -224,6 +233,7 @@ async function scan() {
     }));
     if (!found.length) notes.push(`${c.name} saw no one in its wide shot. Make sure people are on stage with the lights up, or save a shot called "Stage" that shows the whole stage.`);
     selected = found[0] ?? null;
+    showScanPicture(bmp, people);
     progress(found.length ? `Found ${found.length} ${found.length === 1 ? "person" : "people"}.` : "");
   } catch (e) {
     notes.push(`Stage Scan stopped: ${e.message}`); progress("");
@@ -391,6 +401,43 @@ async function makeTwo(e) {
   refresh();
 }
 
+// The scan's picture with a numbered box on each person found (numbers match the cards).
+let picBoxes = [];
+function showScanPicture(bmp, people) {
+  const cv = $("#scanPic"), g = cv.getContext("2d");
+  cv.width = Math.min(1280, bmp.width); cv.height = Math.round(cv.width * bmp.height / bmp.width);
+  g.drawImage(bmp, 0, 0, cv.width, cv.height);
+  picBoxes = people.map((p, i) => ({ box: p.box, card: found[i] }));
+  const lw = Math.max(2, cv.width / 500);
+  for (const [i, p] of people.entries()) {
+    const x = p.box.x * cv.width, y = p.box.y * cv.height, w = p.box.w * cv.width, h = p.box.h * cv.height;
+    g.strokeStyle = "#4ea1ff"; g.lineWidth = lw; g.strokeRect(x - lw * 2, y - lw * 2, w + lw * 4, h + lw * 4);
+    const r = lw * 7;
+    g.fillStyle = "#4ea1ff"; g.beginPath(); g.arc(x + w / 2, y - r - lw * 3, r, 0, 7); g.fill();
+    g.fillStyle = "#fff"; g.font = `bold ${Math.round(r * 1.3)}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(String(i + 1), x + w / 2, y - r - lw * 3);
+  }
+  $("#scanPicBox").hidden = false;
+}
+$("#scanPic").onclick = (e) => {
+  const r = e.target.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  const hit = picBoxes.find((b) => x > b.box.x - 0.02 && x < b.box.x + b.box.w + 0.02 && y > b.box.y - 0.06 && y < b.box.y + b.box.h + 0.02);
+  if (!hit) return;
+  if (pickedPerson) assign(hit.card, pickedPerson); else { selected = hit.card; renderPeople(); }
+  document.querySelector("#people li.sel")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+};
+
+// The stage view: where scans look from (a shot named "Stage").
+const stageShot = (c = cam()) => c?.shots.find((s) => ["stage", "wide"].includes(s.name.toLowerCase()));
+$("#stageSet").onclick = async () => {
+  const at = await position();
+  if (!at) return alert("Couldn't read where the camera points.");
+  const existing = stageShot();
+  const r = await camApi("shot/put", { name: existing?.name ?? "Stage", position: at, replace: true });
+  if (!r.ok) return alert(r.error);
+  refresh();
+};
+
 // ---------- window ----------
 
 function render() {
@@ -405,6 +452,10 @@ function render() {
   const det = state.detection === "ready" ? "" : state.detection === "downloading" ? " Getting person detection…" : state.detection?.startsWith("unavailable") ? ` Person detection ${state.detection}.` : " The first scan downloads person detection (~19 MB).";
   $("#calState").textContent = (c.calibration ? `Calibrated ${new Date(c.calibration.at).toLocaleDateString()}.` : "Not calibrated yet.") + det;
   $("#calBtn").textContent = c.calibration ? "Calibrate again" : "Calibrate camera";
+  const st = stageShot(c);
+  $("#stageDot").className = "dot " + (st ? "on" : "off");
+  $("#stageLine").innerHTML = st ? `Scans start from your <b>${esc(st.name)}</b> shot.` : "<b>No stage view yet:</b> scans start fully zoomed out from wherever the camera points, where people are tiny.";
+  $("#stageSet").textContent = st ? "Replace with where the camera points now" : "Use where the camera points now";
   if (!busy) { working(false); $("#scanBtn").textContent = found.length || notes.length ? "Scan again" : "Scan the stage"; }
   renderTwo(c);
   const cast = c.shots.filter((s) => s.scanned && s.kind !== "two").map((s) => s.name);

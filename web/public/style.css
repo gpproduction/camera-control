@@ -188,3 +188,8 @@ img.mini { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; ver
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; }
 .chip input { margin: 0; }
+
+.stageview { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 12px; display: grid; gap: 8px; }
+.stageview .small { margin: 0; }
+.scanpic { margin-top: 12px; }
+.scanpic canvas { width: 100%; height: auto; border-radius: 8px; display: block; cursor: pointer; background: #000; }

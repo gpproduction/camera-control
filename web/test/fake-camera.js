@@ -7,8 +7,8 @@ import crypto from "node:crypto";
 
 const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
 
-export async function fakeCamera({ user = "admin", pass = "secret" } = {}) {
-  const cam = { presets: new Map(), color: { wb: 0x03, k: 0x31, 0x12: 8, 0x13: 13, 0x49: 4, 0x4f: 7, 0xa1: 8 }, commands: [], http: [], pan: 0, tilt: 0, zoom: 0, sockets: new Set(),
+export async function fakeCamera({ user = "admin", pass = "secret", snapshot = null } = {}) {
+  const cam = { snapshot, presets: new Map(), color: { wb: 0x03, k: 0x31, 0x12: 8, 0x13: 13, 0x49: 4, 0x4f: 7, 0xa1: 8 }, commands: [], http: [], pan: 0, tilt: 0, zoom: 0, sockets: new Set(),
     track: { trackMode: "off", boundingBoxes: "select-target", trackingZoomLevel: "mediumshot", verticalComposition: "top", tiltLock: "off", lossPosition: "home", lossTime: 6 } };
   const nib = (v) => { v &= 0xffff; return [12, 8, 4, 0].map((s) => (v >> s) & 0x0f); };
 
@@ -58,7 +58,7 @@ export async function fakeCamera({ user = "admin", pass = "secret" } = {}) {
     const ok = a.startsWith("Digest") && f.algorithm === "SHA-256" && f.response === sha(`${ha1}:${nonce}:${f.nc}:${f.cnonce}:${f.qop}:${ha2}`) && f.uri === req.url;
     cam.http.push({ url: req.url, ok });
     if (!ok) { res.writeHead(401, { "WWW-Authenticate": `Digest realm="cam", charset="UTF-8", algorithm="SHA-256", nonce="${nonce}", qop="auth"` }); return res.end(); }
-    if (req.url === "/snapshot.jpg") { res.writeHead(200, { "Content-Type": "image/jpeg" }); return res.end(Buffer.from([0xff, 0xd8, 0xff, 0xd9])); }
+    if (req.url === "/snapshot.jpg") { res.writeHead(200, { "Content-Type": "image/jpeg" }); return res.end(cam.snapshot ?? Buffer.from([0xff, 0xd8, 0xff, 0xd9])); }
     if (req.url.startsWith("/cgi-bin/ptzctrl.cgi?post_image_value&autotrack&")) { cam.tracking = req.url.endsWith("&2"); cam.cgiUsed = (cam.cgiUsed || 0) + 1; res.writeHead(200); return res.end("ok"); }
     if (req.url === "/api/v1/control/track" && cam.restApi !== false) {
       if (req.method === "GET") { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify(cam.track)); }

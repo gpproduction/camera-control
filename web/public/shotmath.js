@@ -155,13 +155,27 @@ export function personFrom(lm) {
   return { eye: eyes, scale: rough ? Math.max(0.004, box.h / 4.5) : drop, box, rough };
 }
 
-/** Removes the same person found twice (overlapping crops), keeping the clearer one. */
+/** Removes the same person found twice (overlapping crops), keeping the clearer one: the
+ *  same eyes, or one outline mostly inside the other (a crop that only saw someone's legs). */
 export function dedupe(people, near = 0.035) {
+  const inside = (a, b) => { // share of a's outline that's inside b's
+    const w = Math.min(a.box.x + a.box.w, b.box.x + b.box.w) - Math.max(a.box.x, b.box.x);
+    const h = Math.min(a.box.y + a.box.h, b.box.y + b.box.h) - Math.max(a.box.y, b.box.y);
+    return w > 0 && h > 0 ? (w * h) / Math.max(1e-9, a.box.w * a.box.h) : 0;
+  };
   const out = [];
   for (const p of [...people].sort((a, b) => (a.rough - b.rough) || (b.box.h - a.box.h))) {
-    if (!out.some((q) => Math.hypot(q.eye.x - p.eye.x, (q.eye.y - p.eye.y) * 9 / 16) < near)) out.push(p);
+    if (!out.some((q) => Math.hypot(q.eye.x - p.eye.x, (q.eye.y - p.eye.y) * 9 / 16) < near || inside(p, q) > 0.5 || inside(q, p) > 0.5)) out.push(p);
   }
   return out.sort((a, b) => a.eye.x - b.eye.x);
+}
+
+/** Whether a detection looks like a person in a picture of this shape: taller than wide
+ *  (standing or sitting; a wall or a curtain fold found as a "person" usually isn't), and not
+ *  a speck. */
+export function plausible(p, aspect = 9 / 16) {
+  const tall = (p.box.h * aspect) / Math.max(1e-9, p.box.w);
+  return p.box.h > 0.025 && tall >= 0.9 && p.eye.y < p.box.y + p.box.h * 0.6;
 }
 
 // ---------- two people in one shot ----------

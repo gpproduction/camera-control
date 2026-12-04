@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { Visca } from "./lib/visca.js";
 import { cameraGet, cameraRequest } from "./lib/http.js";
 import { getPassword, setPassword, deletePassword, accessKey, sameKey, Access } from "./lib/secrets.js";
-import { VideoFeed, findFfmpeg } from "./lib/video.js";
+import { VideoFeed, findFfmpeg, fullFrame } from "./lib/video.js";
 import { Vendor } from "./lib/vendor.js";
 import { Atem } from "./lib/atem.js";
 import { NdiTally } from "./lib/ndi-tally.js";
@@ -635,6 +635,13 @@ const server = http.createServer(async (req, res) => {
         const l = camOr404(parts[2], res); if (!l) return;
         if (!l.video) return send(res, 404, { error: "Live video is off: ffmpeg isn't installed on the production Mac." });
         return l.video.serve(req, res);
+      }
+      // A full-size frame for Stage Scan (falls back to the usual frame without ffmpeg).
+      if (parts[1] === "cam" && parts[3] === "frame" && req.method === "GET" && url.searchParams.get("full") && FFMPEG) {
+        const l = live.get(parts[2]);
+        if (!l) return send(res, 404, { error: "No such camera." });
+        try { return send(res, 200, await fullFrame(FFMPEG, `rtsp://${l.cam.host}:${l.cam.rtspPort ?? 554}${l.cam.rtspPath ?? "/1"}`), "image/jpeg"); }
+        catch (e) { note(`${l.cam.name}: full-size frame failed (${e.message}); using the live video's`); }
       }
       if (parts[1] === "cam" && parts[3] === "frame" && req.method === "GET") {
         const l = camOr404(parts[2], res); if (!l) return;

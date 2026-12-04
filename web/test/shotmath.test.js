@@ -72,8 +72,19 @@ test("reads a person from pose landmarks, and drops the same person found twice"
   const p = M.personFrom(lm);
   near(p.eye.x, 0.5, 1e-9); near(p.scale, 0.06, 1e-9); assert.equal(p.rough, false);
   const q = { ...p, eye: { x: 0.505, y: 0.301 }, rough: true };
-  const other = { ...p, eye: { x: 0.8, y: 0.3 } };
+  const other = { ...p, eye: { x: 0.8, y: 0.3 }, box: { ...p.box, x: p.box.x + 0.3 } };
   const out = M.dedupe([q, other, p]);
   assert.equal(out.length, 2);
   assert.equal(out[0].rough, false, "kept the clearer one");
+});
+
+test("Stage Scan: one person, not their legs again, and not the wall (cases from the real camera's wide shot)", () => {
+  // From the Dec 4 wide shot (1280x720): the person at the podium, a crop that saw only their
+  // legs, and a wall arch the detector took for a person.
+  const person = { eye: { x: 0.51, y: 0.565 }, scale: 0.02, box: { x: 0.494, y: 0.552, w: 0.031, h: 0.152 }, rough: false };
+  const legs = { eye: { x: 0.512, y: 0.61 }, scale: 0.013, box: { x: 0.497, y: 0.626, w: 0.032, h: 0.058 }, rough: true };
+  const wall = { eye: { x: 0.18, y: 0.3 }, scale: 0.02, box: { x: 0.129, y: 0.289, w: 0.111, h: 0.117 }, rough: false };
+  assert.equal(M.plausible(person), true);
+  assert.equal(M.plausible(wall), false, "wider than tall: not a person");
+  assert.deepEqual(M.dedupe([legs, person]), [person], "the legs-only find is the same person");
 });
