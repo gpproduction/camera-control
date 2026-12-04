@@ -86,7 +86,7 @@ One camera today; more may be added, so keep camera config a list.
     eyes are >8 % below the shot's eye line (headroom grew) or the head is cut, re-frame and lock
     tilt. **Close is ours** (`closeUp`): frame shoulders-up on the person nearest the middle, then
     follow the same way (the camera's own closeup ignores Top). From the booth, Close at the
-    podium hits the 20x zoom limit (chest-up). Earlier (Dec 4) with tiltLock on Verified Dec 4 on
+    podium hits the 20x zoom limit (chest-up). Earlier (Dec 4), with tiltLock on, verified on
     the real camera: after tracking on, zoom 14950 and tilt held, waist-up shot kept. Without it,
     tracking reframed to its own size (Medium, and composition had been set to Bottom).
   - Vertical composition **Top** gives the least headroom; it still leaves a lot.
