@@ -64,8 +64,6 @@ function updateTally(force = false) {
     if (force || want !== l.tallyOn) { if (l.visca.tally(want)) l.tallyOn = want; }
   }
 }
-// Re-send now and then, in case the camera rebooted and forgot.
-setInterval(() => updateTally(true), 15000);
 
 async function startCameras() {
   for (const l of live.values()) { l.visca.close(); l.video?.close(); }
