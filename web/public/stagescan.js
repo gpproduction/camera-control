@@ -6,7 +6,12 @@
 // like Churchfront's: 1 Camera, 2 Scan, 3 Name people and save.
 
 import * as M from "./shotmath.js";
+import * as F from "./finder.js";
 import { api, camCaller, esc, getKey, $ } from "./client.js";
+
+const { findPeople, CROPS, NEAR_CROPS, thumb } = F;
+const grab = (after = Date.now(), full = false) => F.grab(cam().id, { after, full });
+const detector = () => F.detector(progress);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let busy = false, found = [], size = "waist", notes = [];
@@ -25,13 +30,6 @@ const cc = () => ({ cam, camApi, api, refresh, key: getKey(), state });
 // ---------- pictures ----------
 
 /** A picture taken after `after` (ms since 1970), as an ImageBitmap. */
-async function grab(after = Date.now(), full = false) {
-  const c = cc().cam(), key = cc().key;
-  const r = await fetch(`/api/cam/${c.id}/frame?after=${after}${full ? "&full=1" : ""}`, { headers: key ? { "X-Access-Key": key } : {} });
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `No picture (${r.status}).`);
-  return createImageBitmap(await r.blob());
-}
-
 function grayEdges(bmp, w) {
   const h = Math.round((w * bmp.height) / bmp.width);
   const cv = new OffscreenCanvas(w, h), g = cv.getContext("2d", { willReadFrequently: true });
@@ -141,65 +139,6 @@ async function calibrate() {
 
 // ---------- people ----------
 
-let landmarker = null;
-async function detector() {
-  if (landmarker) return landmarker;
-  const st = cc().state.detection;
-  if (st !== "ready") {
-    progress("Getting person detection ready (first time only)…");
-    const r = await cc().api("/api/detection/fetch", {});
-    if (!r.ok) throw new Error(`Person detection isn't available: ${r.error}`);
-  }
-  const { FilesetResolver, PoseLandmarker } = await import("/vendor/vision_bundle.mjs");
-  const files = await FilesetResolver.forVisionTasks("/vendor/wasm");
-  const opts = (delegate) => ({ baseOptions: { modelAssetPath: "/vendor/pose_landmarker_full.task", delegate }, runningMode: "IMAGE",
-    numPoses: 8, minPoseDetectionConfidence: 0.35, minPosePresenceConfidence: 0.35, minTrackingConfidence: 0.35 });
-  try { landmarker = await PoseLandmarker.createFromOptions(files, opts("GPU")); }
-  catch { landmarker = await PoseLandmarker.createFromOptions(files, opts("CPU")); }
-  return landmarker;
-}
-
-/** Everyone in a picture: the whole picture, then overlapping close-ups so people far away
- *  are big enough to find. Positions are fractions of the whole picture. */
-export const CROPS = (() => {
-  const c = [{ x: 0, y: 0, w: 1, h: 1 }];
-  for (const y of [0, 0.35]) for (const x of [0, 0.3, 0.6]) c.push({ x, y, w: 0.4, h: 0.65 });
-  // Small, overlapping close-ups: in a wide shot a singer can be under 100 pixels tall, too
-  // small for the detector until the crop makes them a third of its height. (Checked on the
-  // real camera's wide shot, Dec 4: the larger crops alone found no one.)
-  for (let j = 0; j < 4; j++) for (let i = 0; i < 6; i++) c.push({ x: i * 0.15, y: j * 0.2, w: 0.25, h: 0.4 });
-  return c;
-})();
-
-async function findPeople(bmp, crops = CROPS) {
-  const lm = await detector();
-  const W = bmp.width, H = bmp.height;
-  const all = [];
-  for (const c of crops) {
-    const cw = Math.round(c.w * W), ch = Math.round(c.h * H);
-    const cv = new OffscreenCanvas(cw, ch);
-    cv.getContext("2d").drawImage(bmp, c.x * W, c.y * H, cw, ch, 0, 0, cw, ch);
-    const res = lm.detect(cv.transferToImageBitmap());
-    for (const pose of res.landmarks || []) {
-      const p = M.personFrom(pose.map((q) => ({ x: c.x + q.x * c.w, y: c.y + q.y * c.h, visibility: q.visibility })));
-      if (p && M.plausible(p, H / W)) all.push(p);
-    }
-  }
-  return M.dedupe(all);
-}
-
-function thumb(bmp, box) {
-  const W = bmp.width, H = bmp.height;
-  const x = Math.max(0, (box.x - box.w * 0.35) * W), y = Math.max(0, (box.y - box.h * 0.15) * H);
-  const w = Math.min(W - x, box.w * 1.7 * W), h = Math.min(H - y, box.h * 1.3 * H);
-  const cv = document.createElement("canvas");
-  cv.width = 150; cv.height = 200;
-  const g = cv.getContext("2d");
-  const s = Math.max(150 / w, 200 / h);
-  g.drawImage(bmp, x, y, w, h, (150 - w * s) / 2, (200 - h * s) / 2, w * s, h * s);
-  return cv;
-}
-
 // ---------- scan ----------
 
 async function scan() {
@@ -227,7 +166,7 @@ async function scan() {
     const lim = M.fovLimits(c.calibration);
     const aspect = bmp.height / bmp.width;
     found = people.sort((a, b) => a.eye.x - b.eye.x).map((p, i) => ({
-      id: i + 1, rough: p.rough, thumb: thumb(bmp, p.box), label: "", from: { eye: p.eye, scale: p.scale, view },
+      id: i + 1, rough: p.rough, thumb: thumb(bmp, p.box), label: "", from: { eye: p.eye, scale: p.scale, view }, look: F.looks(bmp, p), size,
       position: M.positionOf(c.calibration, M.shot({ eye: p.eye, scale: p.scale, from: view, eyeLine: sz.eyeLine, wantScale: sz.scale, aspect, limits: lim })),
     }));
     if (!found.length) notes.push(`${c.name} saw no one in its wide shot. Make sure people are on stage with the lights up, or set the stage view above.`);
@@ -254,35 +193,16 @@ async function scan() {
   }
 }
 
-/** Looks at one person from closer and corrects their shot: first a view about 2.5 times wider
- *  than the shot, centred on their eyes, then the shot itself, checked once more. Keeps the
- *  person nearest where they should be in each picture. */
+/** Frames one person from a close look (see frameOn): the wide view alone aims badly. */
 async function refine(p, sz, lim, aspect) {
-  const cal = cam().calibration;
-  const shotFrom = (eye, scale, view, eyeLine, wantScale) => M.positionOf(cal, M.shot({ eye, scale, from: view, eyeLine, wantScale, aspect, limits: lim }));
-  let pos = shotFrom(p.from.eye, p.from.scale, p.from.view, 0.45, sz.scale / 2.5);
-  let expect = { x: 0.5, y: 0.45 }, gotOne = false;
-  for (let step = 0; step < 3; step++) {
-    if (!busy) return gotOne;
-    const r = await goto(pos);
-    if (!r?.ok) return gotOne;
-    await sleep(700); // focus and exposure
-    const at = (await position()) ?? pos;
-    const img = await grab(Date.now(), true);
-    const ps = await findPeople(img, CROPS.slice(0, 7));
-    const near = ps.map((q) => ({ q, d: Math.hypot(q.eye.x - expect.x, (q.eye.y - expect.y) * aspect) })).sort((a, b) => a.d - b.d)[0];
-    if (!near || near.d > 0.3) return gotOne;
-    const q = near.q;
-    gotOne = true;
-    p.thumb = thumb(img, q.box); p.rough = q.rough;
-    const next = shotFrom(q.eye, q.scale, M.viewOf(cal, at), sz.eyeLine, sz.scale);
-    p.position = next;
-    // Close enough: within about 2 % of the picture and 5 % in size.
-    const off = Math.hypot(q.eye.x - 0.5, (q.eye.y - sz.eyeLine) * aspect);
-    if (step > 0 && off < 0.02 && Math.abs(Math.log(q.scale / sz.scale)) < 0.05) { p.position = at; return true; }
-    pos = next; expect = { x: 0.5, y: sz.eyeLine };
+  void lim;
+  const f = await F.frameOn({ camId: cam().id, cal: cam().calibration, eye: p.from.eye, scale: p.from.scale, view: p.from.view, sz, aspect, stillGoing: () => busy });
+  if (f.ok) {
+    p.position = f.position;
+    p.thumb = thumb(f.last.img, f.last.q.box); p.rough = f.last.q.rough;
+    p.look = F.looks(f.last.img, f.last.q) ?? p.look; // for finding them again if they move
   }
-  return gotOne;
+  return f.ok;
 }
 
 function renderNotes() { $("#notes").innerHTML = notes.map((n) => `<li>${esc(n)}</li>`).join(""); }
@@ -398,7 +318,7 @@ async function savePeople() {
   let saved = 0;
   for (const p of named.values()) {
     const person = p.person ? { id: p.person.personId, photo: p.person.photo, position: p.person.positions.join(", ") } : undefined;
-    const r = await camApi("shot/put", { name: p.label.trim(), position: p.position, scanned: true, person });
+    const r = await camApi("shot/put", { name: p.label.trim(), position: p.position, scanned: true, person, look: p.look, size: p.size });
     if (r.ok) saved++; else said.push(r.kept ? `${c.name} already has your own shot called ${p.label.trim()}, so it was kept.` : r.error);
   }
   said.unshift(`Saved ${saved} shot${saved === 1 ? "" : "s"} for ${named.size} ${named.size === 1 ? "person" : "people"}.${saved ? " Their photos are on the main page: tap one to send the camera there." : ""}`);

@@ -1,4 +1,5 @@
 import { api, camCaller, esc, getKey, setKey, signOut, $ } from "./client.js";
+import { findAndFollow } from "./finder.js";
 
 let state = { cameras: [], log: [] };
 let camId = localStorage.getItem("cam") || null;
@@ -291,6 +292,25 @@ let lastGo = null;
 async function shotClick(e) {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.go) { if (cam()?.tracking) await tracking(false); const r = await camApi("shot/recall", { name: b.dataset.go }); if (r.ok) lastGo = b.dataset.go; }
+  const shot = b.dataset.follow && cam()?.shots.find((s) => s.name === b.dataset.follow);
+  if (shot?.look && shot.position && cam()?.calibration) {
+    // A person from Stage Scan: find them even if they've moved, then follow.
+    const ok = liveOk("Look for them and move it"); if (!ok.ok) return;
+    const label = b.textContent; b.disabled = true; b.textContent = "Looking…";
+    const say = (t) => { $("#followState").hidden = false; $("#followState").textContent = t; };
+    try {
+      if (cam()?.tracking) await tracking(false);
+      const r = await findAndFollow({ cam: cam(), shot, status: say, pick: (img, scored) => pickWho(img, scored, shot), allowLive: ok.allowLive });
+      if (["here", "search", "picked"].includes(r.how)) {
+        const f = await api(`/api/cam/${cam().id}/follow-here`, { name: shot.name, moved: r.how !== "here", allowLive: ok.allowLive });
+        say(f.ok ? `Following ${shot.name}${r.how === "here" ? "" : " (found somewhere else on stage)"}.` : `Found ${shot.name}, but the camera didn't start tracking.`);
+        if (f.ok) lastGo = shot.name;
+        loadTrackSize();
+      }
+    } catch (err) { say(`Couldn't follow ${shot.name}: ${err.message}`); }
+    finally { b.disabled = false; b.textContent = label; setTimeout(() => { $("#followState").hidden = true; }, 15000); refresh(); }
+    return;
+  }
   if (b.dataset.follow) {
     b.disabled = true; b.textContent = "Going…";
     const r = await camApi("shot/recall", { name: b.dataset.follow, follow: true });
@@ -302,6 +322,33 @@ async function shotClick(e) {
   refresh();
 }
 $("#shots").onclick = shotClick;
+
+/** Asks the operator to tap the person (Follow wasn't sure who it is). */
+function pickWho(img, scored, shot) {
+  return new Promise((resolve) => {
+    const d = $("#pickWho"), cv = $("#pickPic"), g = cv.getContext("2d");
+    $("#pickTitle").textContent = `Which one is ${shot.name}?`;
+    cv.width = Math.min(1280, img.width); cv.height = Math.round(cv.width * img.height / img.width);
+    g.drawImage(img, 0, 0, cv.width, cv.height);
+    const lw = Math.max(2, cv.width / 500);
+    for (const [i, { q, score }] of scored.entries()) {
+      const x = q.box.x * cv.width, y = q.box.y * cv.height, w = q.box.w * cv.width, h = q.box.h * cv.height;
+      g.strokeStyle = i === 0 ? "#7ee2a8" : "#4ea1ff"; g.lineWidth = lw; g.strokeRect(x - lw * 2, y - lw * 2, w + lw * 4, h + lw * 4);
+      g.fillStyle = "rgba(0,0,0,.7)"; g.fillRect(x + w / 2 - lw * 16, y - lw * 15, lw * 32, lw * 11);
+      g.fillStyle = "#fff"; g.font = `bold ${Math.round(lw * 7)}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(`${Math.round(score * 100)}%`, x + w / 2, y - lw * 9.5);
+    }
+    const done = (v) => { d.close(); cv.onclick = null; $("#pickCancel").onclick = null; resolve(v); };
+    cv.onclick = (e) => {
+      const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      const hit = scored.find(({ q }) => x > q.box.x - 0.02 && x < q.box.x + q.box.w + 0.02 && y > q.box.y - 0.07 && y < q.box.y + q.box.h + 0.02);
+      if (hit) done(hit.q);
+    };
+    $("#pickCancel").onclick = () => done(null);
+    d.oncancel = () => done(null);
+    d.showModal();
+  });
+}
 $("#faces").onclick = shotClick;
 $("#saveShot").onsubmit = async (e) => {
   e.preventDefault();

@@ -193,3 +193,7 @@ img.mini { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; ver
 .stageview .small { margin: 0; }
 .scanpic { margin-top: 12px; }
 .scanpic canvas { width: 100%; height: auto; border-radius: 8px; display: block; cursor: pointer; background: #000; }
+
+dialog.pickwho { max-width: 1000px; width: calc(100% - 32px); }
+dialog.pickwho canvas { width: 100%; height: auto; display: block; border-radius: 8px; cursor: pointer; background: #000; margin: 8px 0; }
+#followState { margin: 0 0 10px; }

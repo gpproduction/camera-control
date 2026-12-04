@@ -79,6 +79,13 @@ Camera Control. It reads the camera's RTSP stream (`rtsp://<camera>:554/1`, no l
   appear as photos: tap a person the camera found, then their photo, and it moves on to the
   next. **Save shots and names** gives each shot the person's name and photo. On the main page
   their photos sit at the top of Shots: **tap a photo to send the camera there**, or Follow.
+- **Follow someone who moved:** shots from Stage Scan remember what each person looks like (the
+  colours of their top and hair, from the scan's close-up). **Follow** first looks at their
+  spot; if they aren't there, it looks over the stage view, finds the person who looks most
+  like them, frames them like their shot and follows. If two people look alike, or no one
+  looks clearly like them, it shows the stage with a box on each person: tap the right one.
+  Searching takes a few seconds of the camera going wide, so do it on Preview, not Live.
+  Same clothes as at the scan is the assumption: scan on Sunday morning.
 - **Two people** (in the Stage Scan window): pick two people's shots and name it. The camera frames both; **Follow**
   turns on the camera's AutoFraming, which keeps everyone it sees in frame.
 - **Stage Scan** opens in its own window (button at the top right), laid out like

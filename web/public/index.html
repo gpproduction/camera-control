@@ -78,6 +78,7 @@
     <div class="card">
       <h2>Shots</h2>
       <div id="faces" class="faces" hidden></div>
+      <p id="followState" class="muted small" hidden></p>
       <ul id="shots"></ul>
       <form id="saveShot" class="row">
         <input id="shotName" placeholder="Name this shot, e.g. Pastor" maxlength="40" autocomplete="off">
@@ -126,6 +127,12 @@
   </form>
 </dialog>
 
+<dialog id="pickWho" class="pickwho">
+  <h2 id="pickTitle">Which one is it?</h2>
+  <p class="muted small">Tap the person to follow. The numbers show how alike each one looks to the scan.</p>
+  <canvas id="pickPic"></canvas>
+  <div class="row end"><button id="pickCancel" class="ghost">Cancel</button></div>
+</dialog>
 <script src="app.js" type="module"></script>
 </body>
 </html>

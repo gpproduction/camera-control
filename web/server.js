@@ -155,6 +155,12 @@ async function setTrackSettings(l, b, { remember = true } = {}) {
   return { ok: true, settings: next };
 }
 
+/** Follow whoever is framed now, keeping the framing (see shot/recall with follow). */
+async function followHere(l) {
+  await setTrackSettings(l, { trackingZoomLevel: "dynamic", tiltLock: "on", verticalComposition: "top" }, { remember: false }).catch(() => {});
+  return setTracking(l, true);
+}
+
 // The camera's own auto tracking, on and off.
 // First choice: the settings call the camera's own web page uses (/api/v1/control/track,
 // trackMode). It changes nothing on the video output.
@@ -274,7 +280,7 @@ async function readBody(req) {
 }
 const publicCam = (l) => ({
   id: l.cam.id, name: l.cam.name, host: l.cam.host, online: l.visca.online,
-  tracking: l.tracking, shots: l.cam.shots.map((s) => ({ name: s.name, preset: s.preset, position: s.position ?? s.at ?? null, scanned: !!s.scanned, kind: s.kind ?? "one", members: s.members ?? null, person: s.person ?? null })),
+  tracking: l.tracking, shots: l.cam.shots.map((s) => ({ name: s.name, preset: s.preset, position: s.position ?? s.at ?? null, scanned: !!s.scanned, kind: s.kind ?? "one", members: s.members ?? null, person: s.person ?? null, look: s.look ?? null, size: s.size ?? null })),
   hasLogin: !!l.login?.user, video: !!l.video, calibration: l.cam.calibration ?? null,
   atemInput: l.cam.atemInput ?? null, live: onLive(l), preview: onPreview(l), tally: l.cam.tally !== false,
   liveGuard: l.cam.liveGuard !== false,
@@ -387,6 +393,11 @@ const routes = {
     if (mine && !mine.scanned && !b.replace) return { ok: false, kept: true, error: `There's already a shot you saved called "${name}"; it was kept.` };
     const shot = { name, position: { pan: int16(p.pan), tilt: int16(p.tilt), zoom: Math.max(0, Math.round(Number(p.zoom) || 0)) }, scanned: !!b.scanned };
     if (b.kind === "two" && Array.isArray(b.members)) { shot.kind = "two"; shot.members = b.members.slice(0, 2).map((m) => String(m).slice(0, 40)); }
+    // What the person looks like (colour histograms from Stage Scan), to find them if they move,
+    // and the shot size they were framed at.
+    const hist = (h) => Array.isArray(h) && h.length <= 32 && h.every((v) => typeof v === "number" && v >= 0 && v <= 1) ? h.map((v) => +v.toFixed(4)) : null;
+    if (b.look && hist(b.look.top)) shot.look = { top: hist(b.look.top), ...(hist(b.look.hair) ? { hair: hist(b.look.hair) } : {}) };
+    if (["shoulders", "waist", "full"].includes(b.size)) shot.size = b.size;
     // A person from Planning Center (Stage Scan): their photo shows on the shot.
     if (b.person && typeof b.person === "object") {
       shot.person = { id: String(b.person.id ?? "").replace(/\D/g, "").slice(0, 20), position: String(b.person.position ?? "").slice(0, 60) };
@@ -424,6 +435,12 @@ const routes = {
   // Recall a shot. With follow: true, turn the camera's tracking off first (so it doesn't
   // fight the move), go to the shot, wait for the camera to stop, then turn tracking on:
   // the camera picks up whoever the shot framed.
+  // Start following whoever the camera is framed on now (after Follow found someone who moved).
+  "POST /api/cam/:id/follow-here": async (l, b) => {
+    const t = await followHere(l);
+    note(`${l.cam.name}: following ${b.name ? `"${String(b.name).slice(0, 40)}"` : "who's in the shot"}${b.moved ? " (found somewhere else on stage)" : ""}`);
+    return { ok: t.ok, tried: t.tried };
+  },
   "POST /api/cam/:id/shot/recall": async (l, b) => {
     const s = l.cam.shots.find((x) => x.name === b.name);
     if (!s) return { ok: false, error: `No shot "${b.name}".` };
@@ -464,8 +481,7 @@ const routes = {
     // ("tracking while allowing manual zoom control"), Tilt Lock keeps the height (headroom);
     // tracking only pans. Checked on the real camera Dec 4: zoom and tilt held after tracking on.
     // Not remembered as the operator's own Track settings.
-    await setTrackSettings(l, { trackingZoomLevel: "dynamic", tiltLock: "on", verticalComposition: "top" }, { remember: false }).catch(() => {});
-    const t = await setTracking(l, true);
+    const t = await followHere(l);
     return { ok: t.ok, settled, tried: t.tried };
   },
 
@@ -589,7 +605,7 @@ const routes = {
 // says so (allowLive: true, which the page asks for with a confirm), or has turned the Live
 // warning off for that camera (liveGuard: false, the checkbox under the joystick).
 // Changing a Live camera's colour shows too, so it follows the same rule.
-const MOVES = new Set(["drive", "zoom", "home", "goto", "zoom-end", "shot/recall", "color", "look/apply"]);
+const MOVES = new Set(["drive", "zoom", "home", "goto", "zoom-end", "shot/recall", "color", "look/apply", "follow-here"]);
 for (const key of Object.keys(routes)) {
   const what = key.replace("POST /api/cam/:id/", "");
   const moves = key.startsWith("POST /api/cam/:id/") && (MOVES.has(what) || what === "tracking");

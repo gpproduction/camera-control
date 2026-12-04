@@ -119,6 +119,13 @@ frame; the person was ~110 px tall, so a few pixels or a little tilt backlash is
 zoomed in). So each person is then **refined** (`refine` in `stagescan.js`): look from a view
 2.5x wider than the shot centred on their eyes, detect again, go to the shot, check once more;
 each step re-runs ShotMath from the current view, which also cancels most lens-calibration error.
+**Follow someone who moved** (`findAndFollow` in `web/public/finder.js`): Stage Scan stores a
+`look` per person shot (16-bin colour histograms of their top and hair, measured from eyes and
+eyes-to-shoulders distance in the close-up). Follow: go to the shot, detect, compare (Bhattacharyya,
+0.75 top + 0.25 hair); ≥0.72 → follow there. Otherwise go to the Stage shot, detect everyone,
+pick the most alike if ≥0.65 and ≥0.07 ahead of the next; else the operator taps them. Then
+`frameOn` (close-up framing, shared with the scan) and `follow-here` (Keep zoom + Tilt Lock).
+No face recognition (deliberately: no biometric data stored).
 The camera **ignores the first move just after tracking stops**: `setTracking(off)` waits for
 the camera to report off, and `moveTo` checks arrival and resends once.
 
