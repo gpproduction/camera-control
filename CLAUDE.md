@@ -110,6 +110,13 @@ whole room (person ~110 px tall in 1280x720); the 6 large crops found no one, th
 found the one person on stage (plus a legs-only duplicate and a wall arch, now filtered).
 The scan grabs a full 1080p frame from RTSP `/1` with ffmpeg (`/frame?full=1`; the camera's
 `/snapshot.jpg` is only 720x408) and starts from the "Stage" shot (button in step 2).
+Shots from the wide view alone were badly aimed (Dec 4: waist-up shot with the eyes above the
+frame; the person was ~110 px tall, so a few pixels or a little tilt backlash is a big error
+zoomed in). So each person is then **refined** (`refine` in `stagescan.js`): look from a view
+2.5x wider than the shot centred on their eyes, detect again, go to the shot, check once more;
+each step re-runs ShotMath from the current view, which also cancels most lens-calibration error.
+The camera **ignores the first move just after tracking stops**: `setTracking(off)` waits for
+the camera to report off, and `moveTo` checks arrival and resends once.
 
 ## Plan for the web app
 

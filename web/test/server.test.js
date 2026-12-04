@@ -155,6 +155,13 @@ test("save a shot, then follow: tracking off, go there, settle, tracking on", as
   assert.equal(saved2.cameras[0].shots[0].name, "Pastor");
 });
 
+test("a move the camera ignores (just after tracking stops) is sent again", async () => {
+  cam.pan = 0; cam.tilt = 0; cam.ignoreMoves = 1;
+  const r = await post("/api/cam/cam1/goto", { pan: 222, tilt: -33, zoom: 100, wait: true });
+  assert.equal(r.arrived, true);
+  assert.deepEqual([cam.pan, cam.tilt], [222, -33]);
+});
+
 test("reconnects on its own after the camera drops the connection (e.g. a reboot)", async () => {
   cam.dropConnections();
   await wait(300);

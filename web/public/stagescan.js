@@ -171,10 +171,9 @@ export const CROPS = (() => {
   return c;
 })();
 
-async function findPeople(bmp) {
+async function findPeople(bmp, crops = CROPS) {
   const lm = await detector();
   const W = bmp.width, H = bmp.height;
-  const crops = CROPS;
   const all = [];
   for (const c of crops) {
     const cw = Math.round(c.w * W), ch = Math.round(c.h * H);
@@ -228,12 +227,20 @@ async function scan() {
     const lim = M.fovLimits(c.calibration);
     const aspect = bmp.height / bmp.width;
     found = people.sort((a, b) => a.eye.x - b.eye.x).map((p, i) => ({
-      id: i + 1, rough: p.rough, thumb: thumb(bmp, p.box), label: "",
+      id: i + 1, rough: p.rough, thumb: thumb(bmp, p.box), label: "", from: { eye: p.eye, scale: p.scale, view },
       position: M.positionOf(c.calibration, M.shot({ eye: p.eye, scale: p.scale, from: view, eyeLine: sz.eyeLine, wantScale: sz.scale, aspect, limits: lim })),
     }));
-    if (!found.length) notes.push(`${c.name} saw no one in its wide shot. Make sure people are on stage with the lights up, or save a shot called "Stage" that shows the whole stage.`);
+    if (!found.length) notes.push(`${c.name} saw no one in its wide shot. Make sure people are on stage with the lights up, or set the stage view above.`);
     selected = found[0] ?? null;
     showScanPicture(bmp, people);
+    // Frame each person from a close look: in the wide shot a person is a few dozen pixels,
+    // so a small error there becomes a big one zoomed in (Dec 4: eyes above the top of the
+    // frame). The close look corrects aim and size from what the camera actually sees.
+    for (const [i, p] of found.entries()) {
+      progress(`Framing person ${i + 1} of ${found.length}…`);
+      const ok = await refine(p, sz, lim, aspect);
+      if (!ok) notes.push(`Person ${p.id}: couldn't get a close look, so their shot is from the wide view only. Try the shot and adjust.`);
+    }
     progress(found.length ? `Found ${found.length} ${found.length === 1 ? "person" : "people"}.` : "");
   } catch (e) {
     notes.push(`Stage Scan stopped: ${e.message}`); progress("");
@@ -245,6 +252,37 @@ async function scan() {
     busy = false; working(false);
     renderPeople(); renderRoster(); renderNotes();
   }
+}
+
+/** Looks at one person from closer and corrects their shot: first a view about 2.5 times wider
+ *  than the shot, centred on their eyes, then the shot itself, checked once more. Keeps the
+ *  person nearest where they should be in each picture. */
+async function refine(p, sz, lim, aspect) {
+  const cal = cam().calibration;
+  const shotFrom = (eye, scale, view, eyeLine, wantScale) => M.positionOf(cal, M.shot({ eye, scale, from: view, eyeLine, wantScale, aspect, limits: lim }));
+  let pos = shotFrom(p.from.eye, p.from.scale, p.from.view, 0.45, sz.scale / 2.5);
+  let expect = { x: 0.5, y: 0.45 }, gotOne = false;
+  for (let step = 0; step < 3; step++) {
+    if (!busy) return gotOne;
+    const r = await goto(pos);
+    if (!r?.ok) return gotOne;
+    await sleep(700); // focus and exposure
+    const at = (await position()) ?? pos;
+    const img = await grab(Date.now(), true);
+    const ps = await findPeople(img, CROPS.slice(0, 7));
+    const near = ps.map((q) => ({ q, d: Math.hypot(q.eye.x - expect.x, (q.eye.y - expect.y) * aspect) })).sort((a, b) => a.d - b.d)[0];
+    if (!near || near.d > 0.3) return gotOne;
+    const q = near.q;
+    gotOne = true;
+    p.thumb = thumb(img, q.box); p.rough = q.rough;
+    const next = shotFrom(q.eye, q.scale, M.viewOf(cal, at), sz.eyeLine, sz.scale);
+    p.position = next;
+    // Close enough: within about 2 % of the picture and 5 % in size.
+    const off = Math.hypot(q.eye.x - 0.5, (q.eye.y - sz.eyeLine) * aspect);
+    if (step > 0 && off < 0.02 && Math.abs(Math.log(q.scale / sz.scale)) < 0.05) { p.position = at; return true; }
+    pos = next; expect = { x: 0.5, y: sz.eyeLine };
+  }
+  return gotOne;
 }
 
 function renderNotes() { $("#notes").innerHTML = notes.map((n) => `<li>${esc(n)}</li>`).join(""); }

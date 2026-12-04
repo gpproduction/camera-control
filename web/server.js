@@ -169,6 +169,9 @@ async function setTracking(l, on) {
   if (viaApi.ok) {
     l.tracking = on;
     l.lastTrackReply = tried;
+    // Turning tracking off takes the camera a moment, and it ignores move commands until it's
+    // done (Dec 4: a Go right after tracking off didn't move at all). Wait for it to say off.
+    if (!on) await trackingStopped(l);
     return { ok: true, tried };
   }
   try {
@@ -186,6 +189,34 @@ async function setTracking(l, on) {
   l.lastTrackReply = tried;
   note(`${l.cam.name}: couldn't turn tracking ${on ? "on" : "off"}: ${JSON.stringify(tried)}`);
   return { ok: false, tried };
+}
+
+async function trackingStopped(l, ms = 2500) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    try {
+      const r = await cameraRequest(l.cam.host, "/api/v1/control/track", l.login, { port: l.cam.httpPort ?? 80, timeout: 1500 });
+      if (r.status === 200 && JSON.parse(r.body.toString("utf8")).trackMode === "off") break;
+    } catch { break; }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  await settle(l.visca, 1500); // and the head has stopped
+  await new Promise((r) => setTimeout(r, 300));
+}
+
+/** Moves to a position and checks it got there; sends the move again if the camera didn't
+ *  take it (it can ignore one, e.g. just after tracking stops). */
+async function moveTo(l, p, fast = false, ms = 10000) {
+  goToPosition(l, p, fast);
+  let settled = await settle(l.visca, ms);
+  const far = (q) => !q || Math.abs(q.pan - int16(p.pan)) > 6 || Math.abs(q.tilt - int16(p.tilt)) > 6 || (p.zoom != null && Math.abs(q.zoom - p.zoom) > 300);
+  let here = await l.visca.position();
+  if (far(here)) {
+    goToPosition(l, p, fast);
+    settled = await settle(l.visca, ms);
+    here = await l.visca.position();
+  }
+  return { settled, position: here, arrived: !far(here) };
 }
 
 /** Waits until the camera stops moving (two position reads in a row match), up to `ms`. */
@@ -324,10 +355,9 @@ const routes = {
   // Straight to a position in the camera's own counts (Stage Scan and calibration use this).
   // With wait: true, answers once the camera has stopped, with where it ended up.
   "POST /api/cam/:id/goto": async (l, b) => {
-    goToPosition(l, b, !!b.fast);
-    if (!b.wait) return { ok: true };
-    const settled = await settle(l.visca, 10000);
-    return { ok: true, settled, position: await l.visca.position() };
+    if (!b.wait) { goToPosition(l, b, !!b.fast); return { ok: true }; }
+    const m = await moveTo(l, b, !!b.fast);
+    return { ok: true, settled: m.settled, arrived: m.arrived, position: m.position };
   },
   // Zoom all the way out or in (for finding the zoom range), then report where it stopped.
   "POST /api/cam/:id/zoom-end": async (l, b) => {
@@ -405,7 +435,9 @@ const routes = {
     // position for next time.
     const pos = s.position ?? s.at;
     let arrived;
-    if (pos) { goToPosition(l, pos, true); arrived = b.follow ? settle(l.visca) : null; }
+    if (pos) {
+      arrived = moveTo(l, pos, true).then((m) => { if (!m.arrived) note(`${l.cam.name}: didn't reach "${s.name}"`); return m.settled; });
+    }
     else {
       const keep = await l.visca.color();
       l.visca.recall(s.preset);

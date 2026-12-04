@@ -37,7 +37,7 @@ export async function fakeCamera({ user = "admin", pass = "secret", snapshot = n
         else if (m[1] === 0x09 && m[2] === 0x04 && m[3] === 0x47) s.write(Buffer.from([0x90, 0x50, ...nib(cam.zoom), 0xff]));
         else if (m[1] === 0x01) {
           const word = (at) => { const v = ((m[at] & 15) << 12) | ((m[at + 1] & 15) << 8) | ((m[at + 2] & 15) << 4) | (m[at + 3] & 15); return v >= 0x8000 ? v - 0x10000 : v; };
-          if (m[2] === 0x06 && m[3] === 0x02 && m.length >= 15) { cam.pan = word(6); cam.tilt = word(10); }
+          if (m[2] === 0x06 && m[3] === 0x02 && m.length >= 15) { if (cam.ignoreMoves > 0) cam.ignoreMoves--; else { cam.pan = word(6); cam.tilt = word(10); } }
           else if (m[2] === 0x04 && m[3] === 0x47 && m.length >= 9) cam.zoom = word(4);
           // Presets keep the position and, like a PTZOptics camera, the picture settings.
           else if (m[2] === 0x04 && m[3] === 0x3f && m[4] === 0x01) cam.presets.set(m[5], { pan: cam.pan, tilt: cam.tilt, zoom: cam.zoom, color: { ...cam.color } });
