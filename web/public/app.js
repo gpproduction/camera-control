@@ -228,6 +228,10 @@ $("#saveShot").onsubmit = async (e) => {
 
 // ---------- status ----------
 
+for (const b of document.querySelectorAll("[data-tally]")) b.onclick = async () => {
+  const r = await camApi("tally-test", { color: b.dataset.tally, ms: 5000 });
+  $("#log").textContent = r.ok ? `Tally ${b.dataset.tally} for 5 seconds. NDI tally: ${r.state}${r.source ? `, camera source ${r.source}` : ", camera not found on NDI yet"}.` : r.error;
+};
 $("#check").onclick = async () => { $("#log").textContent = "Checking…"; $("#log").textContent = JSON.stringify(await camApi("check"), null, 2); };
 
 // ---------- setup ----------

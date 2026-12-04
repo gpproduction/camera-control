@@ -32,6 +32,10 @@ release notes if you'd like.
 - **ATEM link is listen-only.** The web app connects to the switcher (UDP 9910) only to read
   tally; it sends the protocol's hello and acknowledgements, never a switcher command. A test
   checks this.
+- **NDI tally helper** (`web/native/ndi-tally.c`): our own C source, built on the Mac with
+  Apple's compiler; it loads the NDI runtime from NDI Tools, opens metadata-only receivers
+  (no video) and only sets tally. Commands from the server are checked to be an address and
+  two numbers.
 - **Outside code the web app uses** (no npm packages): **ffmpeg**, if installed on the Mac,
   for live video (run with fixed arguments, no shell; the camera address is checked first).
   **MediaPipe pose** (Google, Apache 2.0) for Stage Scan: `web/lib/vendor.js` downloads pinned

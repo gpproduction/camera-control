@@ -71,7 +71,10 @@ Camera Control. It reads the camera's RTSP stream (`rtsp://<camera>:554/1`, no l
   **Save shots for named people** makes a shot per person. The first scan downloads the
   person-detection model (~19 MB) onto the production Mac.
 - **Tally and Live:** in **Setup**, enter the ATEM's address and each camera's ATEM input.
-  The camera's tally light then comes on when that input is on program, the picture shows
+  The camera's tally light then shows red when that input is on program and green on
+  preview (sent over NDI: needs NDI Tools on the production Mac; the helper in `native/` is
+  built the first time with Apple's compiler). **Status → Test tally** tries it.
+  The picture shows 
   LIVE/PREVIEW, and the app asks before moving a camera that's on Live. It only listens to
   the ATEM; switching stays in your ATEM app.
 - Moving the joystick turns tracking off. If the page loses contact while the joystick is

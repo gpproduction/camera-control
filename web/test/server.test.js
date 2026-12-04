@@ -26,7 +26,7 @@ before(async () => {
   atem = await fakeAtem();
   configFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cc-")), "config.json");
   fs.writeFileSync(configFile, JSON.stringify({ atem: { host: "127.0.0.1", port: atem.port }, cameras: [{ id: "cam1", name: "Cam 1", host: "127.0.0.1", atemInput: 3, viscaPort: cam.viscaPort, httpPort: cam.httpPort, login: { user: "admin", pass: "secret" }, shots: [] }] }));
-  server = spawn(process.execPath, [path.join(here, "..", "server.js")], { env: { ...process.env, PORT: String(PORT), CAMERA_CONTROL_CONFIG: configFile, CAMERA_CONTROL_NO_KEYCHAIN: "1", CAMERA_CONTROL_NO_VIDEO: "1", CAMERA_CONTROL_NO_DOWNLOAD: "1" }, stdio: "ignore" });
+  server = spawn(process.execPath, [path.join(here, "..", "server.js")], { env: { ...process.env, PORT: String(PORT), CAMERA_CONTROL_CONFIG: configFile, CAMERA_CONTROL_NO_KEYCHAIN: "1", CAMERA_CONTROL_NO_VIDEO: "1", CAMERA_CONTROL_NO_DOWNLOAD: "1", CAMERA_CONTROL_NO_NDI: "1" }, stdio: "ignore" });
   for (let i = 0; i < 50; i++) { try { if ((await get("/api/state")).cameras[0].online) break; } catch {} await wait(100); }
 });
 after(() => { server?.kill(); cam?.close(); atem?.close(); });
@@ -51,7 +51,7 @@ test("only answers this Mac by default; opened to the network it wants the acces
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc-lan-"));
   fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ cameras: [] }));
   const lan = spawn(process.execPath, [path.join(here, "..", "server.js")],
-    { env: { ...process.env, PORT: String(port), HOST: "0.0.0.0", CAMERA_CONTROL_CONFIG: path.join(dir, "config.json"), CAMERA_CONTROL_NO_VIDEO: "1", CAMERA_CONTROL_NO_DOWNLOAD: "1" }, stdio: ["ignore", "pipe", "ignore"] });
+    { env: { ...process.env, PORT: String(port), HOST: "0.0.0.0", CAMERA_CONTROL_CONFIG: path.join(dir, "config.json"), CAMERA_CONTROL_NO_VIDEO: "1", CAMERA_CONTROL_NO_DOWNLOAD: "1", CAMERA_CONTROL_NO_NDI: "1" }, stdio: ["ignore", "pipe", "ignore"] });
   let out = "";
   lan.stdout.on("data", (d) => (out += d));
   try {
@@ -139,20 +139,15 @@ test("reconnects on its own after the camera drops the connection (e.g. a reboot
   assert.equal((await get("/api/state")).cameras[0].online, true);
 });
 
-test("ATEM tally: the camera's light follows its input on program, and the link only listens", async () => {
-  const tallyCmd = (on) => [0x81, 0x0a, 0x02, 0x02, on ? 0x02 : 0x03, 0xff].join(",");
-  const lastTally = () => cam.commands.filter((m) => m[0] === 0x81 && m[1] === 0x0a && m[2] === 0x02).at(-1)?.join(",");
+test("ATEM: knows when the camera is on program, and the link only listens", async () => {
   for (let i = 0; i < 50 && !(await get("/api/state")).atem?.online; i++) await wait(100);
   assert.equal((await get("/api/state")).atem.online, true);
   atem.program = 3; atem.sendTally();
   await wait(300);
-  let st = (await get("/api/state")).cameras[0];
-  assert.equal(st.live, true);
-  assert.equal(lastTally(), tallyCmd(true), "tally on");
+  assert.equal((await get("/api/state")).cameras[0].live, true);
   atem.program = 1; atem.sendTally();
   await wait(300);
   assert.equal((await get("/api/state")).cameras[0].live, false);
-  assert.equal(lastTally(), tallyCmd(false), "tally off");
   // Everything we sent the switcher is a hello or an acknowledgement (no commands).
   for (const m of atem.received) assert.ok(((m[0] >> 3) & 0x12) && m.length <= 20, `only hellos and acks: ${m.toString("hex")}`);
 });

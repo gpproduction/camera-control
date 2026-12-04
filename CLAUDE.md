@@ -60,8 +60,10 @@ One camera today; more may be added, so keep camera config a list.
   - **The camera resets verticalComposition to "center" whenever trackingZoomLevel changes**
     (verified Dec 3). The app remembers the operator's composition/tilt lock
     (`trackPrefs` in config) and puts it back after each size change.
-  - Tally light: VISCA `81 0A 02 02 02 FF` on, `81 0A 02 02 03 FF` normal/off (accepted on
-    this camera; Sony's `81 7E 01 0A …` is rejected).
+  - Tally: the front has only **Standby** and **Power** lights. VISCA `81 0A 02 02 0p FF` is
+    accepted but only blinks Standby (seen Dec 3), so it isn't used. Red/green tally goes over
+    **NDI** (`web/native/ndi-tally.c`, metadata-only receiver + NDIlib_recv_set_tally), not yet
+    confirmed on the real camera.
   - Vertical composition **Top** gives the least headroom; it still leaves a lot.
     **Tilt Lock On** (pan only, height set by hand) framed best in testing.
   - Its motion is much smoother than Churchfront's tracker on this camera.

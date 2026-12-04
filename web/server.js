@@ -12,6 +12,7 @@ import { getPassword, setPassword, deletePassword, accessKey, sameKey } from "./
 import { VideoFeed, findFfmpeg } from "./lib/video.js";
 import { Vendor } from "./lib/vendor.js";
 import { Atem } from "./lib/atem.js";
+import { NdiTally } from "./lib/ndi-tally.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG = process.env.CAMERA_CONTROL_CONFIG || path.join(here, "config.json");
@@ -56,12 +57,18 @@ function startAtem() {
 }
 const onLive = (l) => !!(atem?.online && l.cam.atemInput && atem.isLive(l.cam.atemInput));
 const onPreview = (l) => !!(atem?.online && l.cam.atemInput && atem.isPreview(l.cam.atemInput));
-/** Lights each camera's tally while its ATEM input is on program. */
-function updateTally(force = false) {
+// Tally over NDI: red while the camera's ATEM input is on program, green on preview.
+// (The camera's VISCA tally command only blinks its Standby light, so it isn't used.)
+const ndiTally = process.env.CAMERA_CONTROL_NO_NDI ? null : new NdiTally(path.join(here, "native"), (m) => note(m));
+ndiTally?.start();
+const tallyTests = new Map(); // camera id -> { program, preview } while testing
+function updateTally() {
+  if (!ndiTally) return;
   for (const l of live.values()) {
-    if (!l.cam.atemInput || l.cam.tally === false) continue;
-    const want = onLive(l);
-    if (force || want !== l.tallyOn) { if (l.visca.tally(want)) l.tallyOn = want; }
+    if (!l.cam.atemInput && !tallyTests.has(l.cam.id)) continue;
+    if (l.cam.tally === false && !tallyTests.has(l.cam.id)) { ndiTally.set(l.cam.host, false, false); continue; }
+    const t = tallyTests.get(l.cam.id) ?? { program: onLive(l), preview: onPreview(l) };
+    ndiTally.set(l.cam.host, t.program, t.preview);
   }
 }
 
@@ -76,7 +83,7 @@ async function startCameras() {
     if (cam.login) { cam.user ??= cam.login.user; delete cam.login; moved = true; }
     const login = cam.user ? { user: cam.user, pass: (await getPassword(cam.id)) ?? "" } : null;
     const visca = new Visca({ host: cam.host, port: cam.viscaPort ?? 5678, name: cam.name });
-    visca.on("state", (on, why) => { note(`${cam.name}: ${on ? "connected" : `disconnected (${why})`}`); if (on) setTimeout(() => updateTally(true), 500); });
+    visca.on("state", (on, why) => note(`${cam.name}: ${on ? "connected" : `disconnected (${why})`}`));
     let video = null;
     if (FFMPEG) {
       try { video = new VideoFeed({ ffmpeg: FFMPEG, host: cam.host, port: cam.rtspPort ?? 554, path: cam.rtspPath ?? "/1", note: (m) => note(`${cam.name}: ${m}`) }); }
@@ -238,6 +245,7 @@ const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".
 const routes = {
   "GET /api/state": () => ({ cameras: [...live.values()].map(publicCam), log: log.slice(0, 30),
     atem: config.atem?.host ? { host: config.atem.host, online: !!atem?.online, product: atem?.product || "" } : null,
+    ndiTally: ndiTally ? { state: ndiTally.state, sources: Object.fromEntries(ndiTally.sources) } : null,
     detection: vendor.ready() ? "ready" : vendor.pending ? "downloading" : vendor.error ? `unavailable: ${vendor.error}` : "missing" }),
   "POST /api/detection/fetch": async () => { await vendor.fetchAll(); return { ok: vendor.ready(), error: vendor.error }; },
 
@@ -263,6 +271,16 @@ const routes = {
   "GET /api/cam/:id/position": async (l) => ({ position: await l.visca.position() }),
 
   "POST /api/cam/:id/tracking": async (l, b) => setTracking(l, !!b.on),
+
+  // Try the tally light for a few seconds: { color: "red" | "green" | "off" }.
+  "POST /api/cam/:id/tally-test": (l, b) => {
+    if (!ndiTally) return { ok: false, error: "NDI tally is off." };
+    tallyTests.set(l.cam.id, { program: b.color === "red", preview: b.color === "green" });
+    updateTally();
+    clearTimeout(l.tallyTestTimer);
+    l.tallyTestTimer = setTimeout(() => { tallyTests.delete(l.cam.id); updateTally(); }, Math.min(15000, Number(b.ms) || 5000));
+    return { ok: true, state: ndiTally.state, source: ndiTally.sources.get(l.cam.host) ?? null };
+  },
 
   // The camera's own tracking settings (shot size, composition, Tilt Lock, who to follow).
   // The Move 4K's web page uses /api/v1/control/track; it isn't in PTZOptics' published
@@ -375,7 +393,6 @@ const routes = {
                   atemInput: Number(c.atemInput) > 0 ? Math.round(Number(c.atemInput)) : undefined, tally: c.tally !== false });
     }
     for (const id of old.keys()) if (!next.some((c) => c.id === id)) await deletePassword(id);
-    for (const l of live.values()) if (l.tallyOn) l.visca.tally(false);
     config.cameras = next;
     const atemHost = String(b.atemHost ?? "").trim();
     config.atem = /^[A-Za-z0-9.\-]*$/.test(atemHost) && atemHost ? { host: atemHost } : undefined;
@@ -465,7 +482,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 // Never leave a camera moving when the server stops.
-for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { atem?.close(); for (const l of live.values()) { l.visca.stop(); l.visca.zoom(0); if (l.tallyOn) l.visca.tally(false); l.video?.close(); } setTimeout(() => process.exit(0), 200); });
+for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { atem?.close(); ndiTally?.close(); for (const l of live.values()) { l.visca.stop(); l.visca.zoom(0); l.video?.close(); } setTimeout(() => process.exit(0), 200); });
 
 server.listen(PORT, HOST, () => {
   note(`Camera Control running: open http://localhost:${PORT}`);
