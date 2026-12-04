@@ -30,7 +30,7 @@ export class Atem extends EventEmitter {
   }
 
   open() {
-    this.sock?.close();
+    try { this.sock?.close(); } catch {}
     const s = dgram.createSocket("udp4");
     this.sock = s;
     this.session = 0x53ab;
@@ -51,7 +51,11 @@ export class Atem extends EventEmitter {
     }
   }
 
-  close() { this.closed = true; clearInterval(this.timer); this.sock?.close(); }
+  close() {
+    if (this.closed) return;
+    this.closed = true; clearInterval(this.timer);
+    try { this.sock?.close(); } catch {} // already closed (e.g. Control-C pressed twice)
+  }
 
   ack(id) {
     const p = Buffer.alloc(12);

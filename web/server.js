@@ -485,7 +485,8 @@ const server = http.createServer(async (req, res) => {
 });
 
 // Never leave a camera moving when the server stops.
-for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { atem?.close(); ndiTally?.close(); for (const l of live.values()) { l.visca.stop(); l.visca.zoom(0); if (l.viscaTally) l.visca.tally(false); l.video?.close(); } setTimeout(() => process.exit(0), 200); });
+let stopping = false;
+for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { if (stopping) return; stopping = true; atem?.close(); ndiTally?.close(); for (const l of live.values()) { l.visca.stop(); l.visca.zoom(0); if (l.viscaTally) l.visca.tally(false); l.video?.close(); } setTimeout(() => process.exit(0), 200); });
 
 server.listen(PORT, HOST, () => {
   note(`Camera Control running: open http://localhost:${PORT}`);
