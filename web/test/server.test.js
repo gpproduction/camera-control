@@ -68,6 +68,15 @@ test("snapshot goes through with a SHA-256 Digest login (Move 4K G3)", async () 
   assert.ok(cam.http.some((h) => h.url === "/snapshot.jpg" && h.ok));
 });
 
+test("later pictures reuse the login: one trip to the camera each", async () => {
+  await fetch(base + "/api/cam/cam1/snapshot");
+  const before = cam.http.length;
+  for (let i = 0; i < 3; i++) assert.equal((await fetch(base + "/api/cam/cam1/snapshot")).status, 200);
+  const after = cam.http.slice(before);
+  assert.equal(after.length, 3, "no turned-down first request");
+  assert.ok(after.every((h) => h.ok));
+});
+
 test("joystick stops by itself if the page goes quiet", async () => {
   const before = sent([0x81, 0x01, 0x06, 0x01]).length;
   await post("/api/cam/cam1/drive", { pan: 0.5, tilt: 0 });

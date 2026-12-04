@@ -47,3 +47,5 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
 .camRow { display: grid; grid-template-columns: 1fr 1.3fr .7fr; gap: 6px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .camRow input { width: 100%; }
 @media (max-width: 520px) { .camRow { grid-template-columns: 1fr 1fr; } }
+.fps { position: absolute; top: 8px; right: 8px; padding: 2px 8px; border-radius: 6px; background: rgba(0,0,0,.55); color: var(--muted); font-size: 11px; }
+.fps:empty { display: none; }

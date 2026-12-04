@@ -54,20 +54,38 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&
 $("#camPick").onchange = (e) => { camId = e.target.value; try { localStorage.setItem("cam", camId); } catch {} render(); };
 
 // ---------- picture ----------
-// A still from the camera a few times a second. It only asks for the next one once the
-// last has arrived, so a slow camera is never flooded.
+// A still from the camera, asked for again as soon as one arrives. Two are on the way at a
+// time, so the wait for the camera overlaps; a slow camera is never flooded. Up to ~15/s.
 
-let picBusy = false, picFails = 0;
+const PIC_IN_FLIGHT = 2, PIC_MIN_GAP = 66;
+let picInFlight = 0, picFails = 0, picSeq = 0, picShown = 0, picLastAsk = 0;
+let picTimes = [];
 function nextPicture() {
   const c = cam();
-  if (!c || picBusy || document.hidden) return;
-  picBusy = true;
+  if (!c || document.hidden || picInFlight >= PIC_IN_FLIGHT) return;
+  const wait = picLastAsk + PIC_MIN_GAP - performance.now();
+  if (wait > 0) { setTimeout(nextPicture, wait); return; }
+  picLastAsk = performance.now();
+  picInFlight++;
+  const seq = ++picSeq, t0 = performance.now();
   const img = new Image();
-  img.onload = () => { $("#pic").src = img.src; picBusy = false; picFails = 0; $("#picNote").textContent = ""; };
-  img.onerror = () => { picBusy = false; if (++picFails > 3) $("#picNote").textContent = "No picture from the camera. Check its login in Setup, or Status → Check camera."; };
+  const done = () => { picInFlight--; setTimeout(nextPicture, 0); };
+  img.onload = () => {
+    if (seq > picShown) { picShown = seq; $("#pic").src = img.src; }
+    picFails = 0; $("#picNote").textContent = "";
+    picTimes.push(performance.now()); picTimes = picTimes.filter((t) => t > performance.now() - 2000);
+    $("#fps").textContent = `${(picTimes.length / 2).toFixed(1)} pictures/s · ${Math.round(performance.now() - t0)} ms each`;
+    done();
+  };
+  img.onerror = () => {
+    if (++picFails > 3) $("#picNote").textContent = "No picture from the camera. Check its login in Setup, or Status → Check camera.";
+    setTimeout(done, picFails > 3 ? 1000 : 100);
+  };
   img.src = `/api/cam/${c.id}/snapshot?t=${Date.now()}${key ? `&key=${encodeURIComponent(key)}` : ""}`;
 }
-setInterval(nextPicture, 300);
+for (let i = 0; i < PIC_IN_FLIGHT; i++) setTimeout(nextPicture, i * 50);
+setInterval(nextPicture, 500); // restarts after the tab was hidden or the camera came back
+document.addEventListener("visibilitychange", nextPicture);
 
 // ---------- tracking ----------
 

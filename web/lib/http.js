@@ -1,14 +1,20 @@
 // Small HTTP client for the camera's own web commands, with Basic and Digest login.
-// The camera's username and password come from the config file on the production Mac.
+// The camera's username and password come from the Keychain on the production Mac.
+//
+// Speed: the preview asks for a picture several times a second, so connections are kept
+// open, and the camera's Digest challenge is remembered and reused (counting requests,
+// as RFC 7616 allows). Most requests then take one round trip instead of two.
 
 import http from "node:http";
 import crypto from "node:crypto";
 
 const hash = (alg, s) => crypto.createHash(alg).update(s).digest("hex");
+const agent = new http.Agent({ keepAlive: true, maxSockets: 4 });
+const challenges = new Map(); // "host:port" -> { fields, nc }
 
 function once(host, port, path, headers, timeout) {
   return new Promise((resolve, reject) => {
-    const req = http.request({ host, port, path, method: "GET", headers, timeout }, (res) => {
+    const req = http.request({ host, port, path, method: "GET", headers, timeout, agent }, (res) => {
       const chunks = [];
       let size = 0;
       res.on("data", (c) => {
@@ -24,16 +30,22 @@ function once(host, port, path, headers, timeout) {
   });
 }
 
-function digestHeader(challenge, { user, pass }, path) {
+function parseChallenge(challenge) {
   const f = {};
   for (const m of challenge.matchAll(/(\w+)="?([^",]*)"?/g)) f[m[1].toLowerCase()] = m[2];
+  return f;
+}
+
+function digestHeader(state, { user, pass }, path) {
+  const f = state.fields;
   // PTZOptics G3 firmware asks for SHA-256; older cameras use MD5 (RFC 7616).
   const name = (f.algorithm || "MD5").toUpperCase();
   const sess = name.endsWith("-SESS");
   const alg = name.startsWith("SHA-256") ? "sha256" : "md5";
   const H = (x) => hash(alg, x);
   const cnonce = crypto.randomBytes(8).toString("hex");
-  const nc = "00000001";
+  state.nc += 1;
+  const nc = state.nc.toString(16).padStart(8, "0");
   let ha1 = H(`${user}:${f.realm}:${pass}`);
   if (sess) ha1 = H(`${ha1}:${f.nonce}:${cnonce}`);
   const ha2 = H(`GET:${path}`);
@@ -47,11 +59,22 @@ function digestHeader(challenge, { user, pass }, path) {
 
 /** GET a path on the camera, logging in with Basic or Digest if it asks. */
 export async function cameraGet(host, path, login, timeout = 4000, port = 80) {
-  const basic = login?.user ? { Authorization: "Basic " + Buffer.from(`${login.user}:${login.pass ?? ""}`).toString("base64") } : {};
-  let r = await once(host, port, path, basic, timeout);
+  const key = `${host}:${port}`;
+  const known = challenges.get(key);
+  let headers = {};
+  if (login?.user) {
+    headers = known
+      ? { Authorization: digestHeader(known, login, path) }
+      : { Authorization: "Basic " + Buffer.from(`${login.user}:${login.pass ?? ""}`).toString("base64") };
+  }
+  let r = await once(host, port, path, headers, timeout);
   const challenge = r.headers["www-authenticate"];
   if (r.status === 401 && login?.user && challenge && /digest/i.test(challenge)) {
-    r = await once(host, port, path, { Authorization: digestHeader(challenge, login, path) }, timeout);
+    // New or expired nonce: remember the fresh challenge and answer it once.
+    const state = { fields: parseChallenge(challenge), nc: 0 };
+    challenges.set(key, state);
+    r = await once(host, port, path, { Authorization: digestHeader(state, login, path) }, timeout);
+    if (r.status === 401) challenges.delete(key);
   }
   return r;
 }
