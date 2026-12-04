@@ -7,10 +7,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="matchwin">
-<header>
-  <h1>Match Color</h1>
-  <span id="camName" class="pill">…</span>
-</header>
+<div class="pagetitle"><h1>Match Color</h1><span id="camName" class="pill">…</span></div>
 
 <main class="matchpage">
   <p class="purpose">Makes the PTZ look like your Canon cameras. Aim both at the stage under the service lights and grab a picture of the ATEM multiview from OBS.
@@ -28,6 +25,7 @@
         <button id="grab">Grab picture</button>
         <label class="check nomargin"><input type="checkbox" id="keep"> Keep grabbing</label>
         <span id="grabState" class="muted nomargin"></span>
+        <span id="obsState" class="muted nomargin"></span>
       </div>
       <div class="row" style="margin-top:8px">
         <span class="muted nomargin">Click a tile, or drag a box, for:</span>
@@ -90,17 +88,6 @@
         <p class="muted small">A look saves the PTZ's picture settings, to put back with one press when the lights change.</p>
       </section>
 
-      <details class="step" id="obsBox">
-        <summary>OBS connection</summary>
-        <p id="obsState" class="muted"></p>
-        <div class="row">
-          <input id="obsHost" placeholder="127.0.0.1" aria-label="OBS address">
-          <input id="obsPort" placeholder="4455" inputmode="numeric" aria-label="OBS port" style="max-width:90px">
-        </div>
-        <input id="obsPw" type="password" placeholder="OBS WebSocket password" autocomplete="off" style="margin-top:8px">
-        <div class="row" style="margin-top:8px"><button id="obsSave" class="ghost">Connect</button></div>
-        <p class="muted small">In OBS: Tools → WebSocket Server Settings → Enable WebSocket server; "Show Connect Info" shows the password. The password is kept in the production Mac's Keychain. Camera Control only reads stills from OBS; it never switches scenes or touches the stream.</p>
-      </details>
     </div>
   </div>
 </main>

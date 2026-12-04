@@ -7,10 +7,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="scanwin">
-<header>
-  <h1>Stage Scan</h1>
-  <span id="camName" class="pill">…</span>
-</header>
+<div class="pagetitle"><h1>Stage Scan</h1><span id="camName" class="pill">…</span></div>
 
 <main class="scanpage">
   <p class="purpose">With everyone in place, find each person, name them, and save a shot of them.
@@ -58,6 +55,7 @@
       <div class="row"><b id="rosterTitle"></b><span class="muted nomargin small">from Planning Center</span></div>
       <div id="roster"></div>
     </div>
+    <p id="pcoNote" class="muted" hidden>Connect <a href="setup.html#pco">Planning Center in Setup</a> to tap your vocalists' photos here instead of typing names.</p>
     <p id="peopleHint" class="muted">After a scan, each person the camera saw appears here with a box for their name.</p>
     <ul id="people"></ul>
     <div class="row" id="saveRow" hidden>
@@ -67,22 +65,6 @@
     <ul id="saved" class="saved"></ul>
   </section>
 
-  <details class="step" id="pcoSetup">
-    <summary>Planning Center</summary>
-    <p id="pcoState" class="muted"></p>
-    <div class="row">
-      <label class="field nomargin" style="flex:1">Service type <select id="pcoType"></select></label>
-      <button id="pcoReload" class="ghost" type="button">Reload</button>
-    </div>
-    <p class="muted small">Show these positions:</p>
-    <div id="pcoPositions" class="chips"></div>
-    <div class="row" style="margin-top:10px">
-      <input id="pcoId" placeholder="Application ID" autocomplete="off">
-      <input id="pcoSecret" type="password" placeholder="Secret" autocomplete="off">
-      <button id="pcoSave" class="ghost" type="button">Connect</button>
-    </div>
-    <p class="muted small">Make a Personal Access Token at api.planningcenteronline.com/oauth/applications (bottom of the page). It's kept in the production Mac's Keychain. Camera Control only reads who's scheduled on the next plan; it never changes anything in Planning Center.</p>
-  </details>
 
   <section class="step">
     <h2>Two-person shots</h2>

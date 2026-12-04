@@ -18,7 +18,7 @@ No npm packages: just Node.js.
    ```
 
 3. Open <http://localhost:8080> on that Mac.
-4. Click **Setup**, add the camera (address `192.168.1.190`, VISCA port `5678`) and the
+4. Open **Setup → Cameras**, add the camera (address `192.168.1.190`, VISCA port `5678`) and the
    login for the camera's web page. The password goes in this Mac's Keychain, never in a
    file, and is never sent to the page.
 
@@ -33,9 +33,9 @@ HOST=0.0.0.0 npm start
 
 The first time, it makes an access key and prints a link with it,
 `http://<this Mac's address>:8080/#key=…`. Open that link once, then set an **access
-password** in **Setup**. After that, other devices just open `http://<this Mac's address>:8080`
+password** in **Setup → Access**. After that, other devices just open `http://<this Mac's address>:8080`
 and sign in with the password; each browser stays signed in. Setting a new password signs
-out every other browser; **Setup → Sign out of this browser** signs out one. If nobody can get
+out every other browser; **Setup → Access → Sign out of this browser** signs out one. If nobody can get
 in, run `npm run password` in Terminal on the production Mac. The key link keeps working.
 Anyone with the key or the password can move the cameras, so share them only with operators.
 To change the key, delete `web/.access-key` and restart.
@@ -73,7 +73,7 @@ Camera Control. It reads the camera's RTSP stream (`rtsp://<camera>:554/1`, no l
 - **Move:** drag anywhere in the circle (farther from the middle is faster; let go to stop),
   push the zoom rocker up or down, or use the arrow keys and + / −. The speed dial
   (🐢 to 🐇, 0.25× to 2×) slows everything for fine framing; it's saved for every browser.
-- **Planning Center** (in the Stage Scan window): connect once with a Personal Access Token
+- **Planning Center**: connect once in **Setup → Planning Center** with a Personal Access Token
   (api.planningcenteronline.com/oauth/applications → Personal Access Tokens; kept in the
   Keychain). After a scan, the next plan's people in the chosen positions (Vocals by default)
   appear as photos: tap a person the camera found, then their photo, and it moves on to the
@@ -88,16 +88,18 @@ Camera Control. It reads the camera's RTSP stream (`rtsp://<camera>:554/1`, no l
   Same clothes as at the scan is the assumption: scan on Sunday morning.
 - **Two people** (in the Stage Scan window): pick two people's shots and name it. The camera frames both; **Follow**
   turns on the camera's AutoFraming, which keeps everyone it sees in frame.
-- **Stage Scan** opens in its own window (button at the top right), laid out like
-  Churchfront's: 1 Camera, 2 Scan, 3 Name people and save. Press **Calibrate camera** once (about a minute, stage lit, camera not on
+- **Pages:** the bar at the top (as in Churchfront) has **Operate** (picture, shots, joystick,
+  tracking), **Stage Scan**, **Match Color** and **Setup**. Setup has a sidebar: Cameras, ATEM
+  switcher, Planning Center, OBS, Access and Status (Check camera, Test tally, the log).
+- **Stage Scan** (tab at the top) is laid out like Churchfront's: 1 Camera, 2 Scan, 3 Name people and save. Press **Calibrate camera** once (about a minute, stage lit, camera not on
   Live). Then before a service, with everyone in place, **Scan stage**: the camera goes wide
   (to a shot named "Stage" or "Wide" if you saved one), finds everyone, and you type names.
   **Save shots and names** makes a shot per person (replacing the last scan's shots; shots you
   made yourself are kept). **Try the shot** sends the camera there to check it. The first scan downloads the
   person-detection model (~19 MB) onto the production Mac.
-- **Match Color** (button at the top right) makes the PTZ look like the Canon cameras. It
-  takes stills from OBS (which already has the ATEM's feed), so connect it once under
-  **OBS connection** (in OBS: Tools → WebSocket Server Settings → Enable; the password is in
+- **Match Color** (tab at the top) makes the PTZ look like the Canon cameras. It
+  takes stills from OBS (which already has the ATEM's feed), so connect it once in
+  **Setup → OBS** (in OBS: Tools → WebSocket Server Settings → Enable; the password is in
   "Show Connect Info"; it's kept in the Keychain) and pick the source with the ATEM feed. Put a
   gray card or white paper where both cameras see it, **Grab picture**, drag a box on the card
   in the Canon's picture and in the PTZ's, and press **Match**: it sets the PTZ to Kelvin white
@@ -105,17 +107,17 @@ Camera Control. It reads the camera's RTSP stream (`rtsp://<camera>:554/1`, no l
   each change (about a minute). The ATEM multiview shows every camera at once; with only the
   program feed, grab the Canon, tick **Hold the Canon numbers**, then put the PTZ on program.
   Sliders adjust each setting by hand; **Looks** saves the settings to put back later.
-- **Tally and Live:** in **Setup**, enter the ATEM's address and each camera's ATEM input.
+- **Tally and Live:** in **Setup → Cameras** and **Setup → ATEM switcher**, enter the ATEM's address and each camera's ATEM input.
   The camera's tally light then shows red when that input is on program and green on
   preview (sent over NDI: needs NDI Tools on the production Mac; the helper in `native/` is
   built the first time with Apple's compiler). Without NDI Tools, the camera's Standby light
-  goes green while it's on program instead. **Status → Test tally** tries it.
+  goes green while it's on program instead. **Setup → Status → Test tally** tries it.
   The picture shows LIVE/PREVIEW, and the app asks before moving a camera that's on Live (untick **Ask before moving the
   camera while it's Live**, under the joystick, to turn that off; it's saved per camera). It only listens to
   the ATEM; switching stays in your ATEM app.
 - Moving the joystick turns tracking off. If the page loses contact while the joystick is
   held, the camera stops on its own within 0.6 s. Stopping the server stops the camera.
-- **Status → Check camera** shows which camera commands answer.
+- **Setup → Status → Check camera** shows which camera commands answer.
 
 ## Development
 

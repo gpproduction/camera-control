@@ -3,6 +3,9 @@
 // picture; the PTZ's white balance and brightness are adjusted until they match.
 
 import { api, camCaller, esc, getKey, $ } from "./client.js";
+import { topBar, showStatus } from "./shell.js";
+
+topBar("match");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let state = { cameras: [] };
@@ -318,31 +321,23 @@ $("#lookForm").onsubmit = async (e) => {
 
 async function loadObs() {
   const o = await api("/api/obs");
-  $("#obsHost").value = o.host; $("#obsPort").value = o.port;
-  $("#obsPw").placeholder = o.hasPassword ? "OBS password (saved)" : "OBS WebSocket password";
   const ok = o.state === "connected";
-  $("#obsState").textContent = ok ? `Connected to OBS${o.version ? ` (WebSocket ${o.version})` : ""}.` : `OBS: ${o.state}${o.error ? ` (${o.error})` : ""}`;
-  $("#obsState").className = ok ? "muted" : "warn";
-  if (!ok) $("#obsBox").open = true;
+  $("#obsState").innerHTML = ok ? "" : `OBS isn't connected (${esc(o.state)}). <a href="setup.html#obs">Set it up in Setup → OBS</a>.`;
+  $("#obsState").className = ok ? "muted nomargin" : "warn nomargin";
   const sel = $("#source");
   const names = [...(o.sources?.inputs ?? []).map((i) => i.name), ...(o.sources?.scenes ?? []).map((s) => `${s}`)];
-  sel.innerHTML = `<option value="">${ok ? "Pick the OBS source with the ATEM feed…" : "Connect to OBS first"}</option>` +
+  sel.innerHTML = `<option value="">${ok ? "Pick the OBS source with the ATEM feed…" : "Connect OBS in Setup"}</option>` +
     (o.sources?.inputs?.length ? `<optgroup label="Sources">${o.sources.inputs.map((i) => `<option>${esc(i.name)}</option>`).join("")}</optgroup>` : "") +
     (o.sources?.scenes?.length ? `<optgroup label="Scenes">${o.sources.scenes.map((s) => `<option>${esc(s)}</option>`).join("")}</optgroup>` : "");
   if (o.source && names.includes(o.source)) sel.value = o.source;
   try { boxes = JSON.parse(localStorage.getItem(boxKey())) || { ref: null, ptz: null }; } catch {}
   if (sel.value) grab();
 }
-$("#obsSave").onclick = async () => {
-  await api("/api/obs/setup", { host: $("#obsHost").value, port: $("#obsPort").value, password: $("#obsPw").value });
-  $("#obsPw").value = "";
-  loadObs();
-};
 
 // ---------- window ----------
 
 async function refresh() {
-  try { state = await api("/api/state"); } catch { $("#camName").textContent = "Server offline"; return; }
+  try { state = await api("/api/state"); showStatus(state); } catch { showStatus(null); $("#camName").textContent = "Server offline"; return; }
   const c = cam();
   $("#camName").textContent = c ? `${c.name}${c.live ? " · LIVE" : ""}` : "No camera";
   $("#camName").classList.toggle("live", !!c?.live);

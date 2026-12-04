@@ -7,47 +7,32 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <h1>Camera Control</h1>
-  <select id="camPick" aria-label="Camera"></select>
-  <span id="atemPill" class="pill" hidden></span>
-  <span id="trackPill" class="pill trackpill" hidden><i class="lamp"></i>Tracking</span>
-  <span id="conn" class="pill">…</span>
-  <button id="scanOpen" class="ghost">Stage Scan</button>
-  <button id="matchOpen" class="ghost">Match Color</button>
-  <button id="setupBtn" class="ghost">Setup</button>
-</header>
-
-<main>
-  <section class="preview">
+<main class="operate">
+  <section class="monitor">
     <div class="frame">
       <img id="pic" alt="">
       <div id="picNote" class="note"></div>
       <div id="fps" class="fps"></div>
       <div id="onair" class="onair"></div>
       <div id="trackBadge" class="trackbadge" hidden><i class="lamp"></i>TRACKING</div>
+      <div id="camCaption" class="caption"></div>
     </div>
   </section>
 
-  <section class="controls">
-    <div class="card">
-      <h2>Tracking</h2>
-      <div class="row">
-        <button id="trackOn" class="big go"><i class="lamp"></i><span>Track</span></button>
-        <button id="trackOff" class="big">Stop tracking</button>
-      </div>
-      <div class="seg" id="trackSize" role="group" aria-label="Tracking shot size">
-        <button data-size="closeup">Close</button>
-        <button data-size="mediumshot">Medium</button>
-        <button data-size="longshot">Full</button>
-        <button data-size="dynamic" title="Tracking keeps the zoom the camera is at (Follow uses this, with Tilt Lock, so a shot keeps its framing)">Keep zoom</button>
-      </div>
-      <label class="check tiltlock"><input type="checkbox" id="tiltLock"> Tilt Lock: follow side to side only; you set the height</label>
-      <p id="trackState" class="muted">Uses the camera's own auto tracking.</p>
+  <nav id="camStrip" class="camstrip" aria-label="Cameras"></nav>
+
+  <section class="deck">
+    <div class="deckpanel shotsdeck">
+      <div class="deckhead"><span class="label">Shots</span><span id="followState" class="muted nomargin small" hidden></span></div>
+      <div id="faces" class="faces" hidden></div>
+      <ul id="shots"></ul>
+      <form id="saveShot" class="row">
+        <input id="shotName" placeholder="Name this shot, e.g. Pastor" maxlength="40" autocomplete="off">
+        <button type="submit" class="pillbtn">Save where it is</button>
+      </form>
     </div>
 
-    <div class="card">
-      <h2>Move</h2>
+    <div class="deckpanel movedeck">
       <div class="move">
         <div id="pad" class="pad" aria-label="Joystick: press anywhere in the circle and drag">
           <div class="ring"></div>
@@ -59,9 +44,9 @@
           <div id="rockerCap"></div>
         </div>
         <div class="side">
-          <button id="focus">Focus</button>
-          <button id="moveTrack">Track</button>
-          <button id="home" class="ghost">Home</button>
+          <button id="focus" class="pillbtn">Focus</button>
+          <button id="moveTrack" class="pillbtn">Track</button>
+          <button id="home" class="pillbtn">Home</button>
         </div>
       </div>
       <div class="speed" title="Camera speed for the joystick, zoom and arrow keys. Slow it down for fine framing on a tight shot.">
@@ -71,61 +56,26 @@
         <span id="speedVal" class="mono">1×</span>
         <button id="speedReset" class="link" hidden>Reset</button>
       </div>
-      <p class="muted">Drag anywhere in the circle: farther from the middle is faster. Arrow keys move too, + and − zoom. Moving by hand stops tracking.</p>
-      <label class="check"><input type="checkbox" id="liveGuard" checked> Ask before moving the camera while it's Live</label>
+      <p class="muted small">Drag anywhere in the circle; farther from the middle is faster. Arrow keys move, + and − zoom. Moving by hand stops tracking.</p>
     </div>
 
-    <div class="card">
-      <h2>Shots</h2>
-      <div id="faces" class="faces" hidden></div>
-      <p id="followState" class="muted small" hidden></p>
-      <ul id="shots"></ul>
-      <form id="saveShot" class="row">
-        <input id="shotName" placeholder="Name this shot, e.g. Pastor" maxlength="40" autocomplete="off">
-        <button type="submit">Save where it is</button>
-      </form>
-      <p class="muted"><b>Follow</b> goes to the shot, then turns on tracking for whoever it frames.</p>
-
-      <p class="muted">Stage Scan (top right) finds everyone on stage and makes a shot for each person, and makes two-person shots.</p>
-    </div>
-
-    <details class="card">
-      <summary>Status</summary>
-      <button id="check" class="ghost">Check camera</button>
-      <div class="row" style="margin-top:8px">Test tally light:
-        <button class="ghost" data-tally="red">Red</button>
-        <button class="ghost" data-tally="green">Green</button>
+    <div class="deckpanel trackdeck">
+      <div class="bigpair">
+        <button id="trackOn" class="bigbtn go"><i class="lamp"></i><span>Track</span><small>Camera's own tracking</small></button>
+        <button id="trackOff" class="bigbtn">Stop<small>Tracking off</small></button>
       </div>
-      <pre id="log"></pre>
-    </details>
+      <div class="seg" id="trackSize" role="group" aria-label="Tracking shot size">
+        <button data-size="closeup">Close</button>
+        <button data-size="mediumshot">Medium</button>
+        <button data-size="longshot">Full</button>
+        <button data-size="dynamic" title="Tracking keeps the zoom the camera is at (Follow uses this, with Tilt Lock, so a shot keeps its framing)">Keep zoom</button>
+      </div>
+      <label class="check"><input type="checkbox" id="tiltLock"> Tilt Lock: side to side only</label>
+      <label class="check"><input type="checkbox" id="liveGuard" checked> Ask before moving it while it's Live</label>
+      <p id="trackState" class="muted small"></p>
+    </div>
   </section>
 </main>
-
-<dialog id="setup">
-  <form method="dialog" id="setupForm">
-    <h2>Setup</h2>
-    <label class="field">ATEM switcher address (read only: for tally lights and to protect the Live camera)
-      <input id="atemHost" placeholder="e.g. 192.168.1.15" autocomplete="off"></label>
-    <div id="camRows"></div>
-    <button type="button" id="addCam" class="ghost">Add camera</button>
-    <p class="muted">The camera login is the one for its web page. The password goes in this Mac's Keychain. Leave the password empty to keep the saved one.</p>
-    <fieldset id="accessBox" class="access">
-      <legend>Access password</legend>
-      <p class="muted" id="accessNote"></p>
-      <div class="row">
-        <input id="accessPw" type="password" placeholder="New password (6+ characters)" autocomplete="new-password">
-        <input id="accessPw2" type="password" placeholder="Again" autocomplete="new-password">
-        <button type="button" id="accessSet" class="ghost">Set password</button>
-      </div>
-      <p id="accessMsg" class="muted" hidden></p>
-      <button type="button" id="signOut" class="link">Sign out of this browser</button>
-    </fieldset>
-    <div class="row end">
-      <button value="cancel" class="ghost">Cancel</button>
-      <button id="saveSetup" value="save" class="go">Save</button>
-    </div>
-  </form>
-</dialog>
 
 <dialog id="pickWho" class="pickwho">
   <h2 id="pickTitle">Which one is it?</h2>

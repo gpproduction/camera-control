@@ -8,6 +8,9 @@
 import * as M from "./shotmath.js";
 import * as F from "./finder.js";
 import { api, camCaller, esc, getKey, $ } from "./client.js";
+import { topBar, showStatus } from "./shell.js";
+
+topBar("scan");
 
 const { findPeople, CROPS, NEAR_CROPS, thumb } = F;
 const grab = (after = Date.now(), full = false) => F.grab(cam().id, { after, full });
@@ -22,7 +25,7 @@ const camId = new URLSearchParams(location.search).get("cam");
 const cam = () => state.cameras.find((c) => c.id === camId) || state.cameras[0];
 const camApi = camCaller(cam);
 async function refresh() {
-  try { state = await api("/api/state"); } catch { $("#camName").textContent = "Server offline"; return; }
+  try { state = await api("/api/state"); showStatus(state); } catch { showStatus(null); $("#camName").textContent = "Server offline"; return; }
   render();
 }
 const cc = () => ({ cam, camApi, api, refresh, key: getKey(), state });
@@ -221,20 +224,7 @@ const shown = () => (pco?.people ?? []).filter((p) => !positions().length || p.p
 
 async function loadPco() {
   pco = await api("/api/pco");
-  $("#pcoSetup").open = !pco.configured || !!pco.error;
-  $("#pcoState").textContent = !pco.configured ? "Not connected." : pco.error ? pco.error
-    : pco.plan ? `${pco.plan.title ? `${pco.plan.title}, ` : ""}${pco.plan.dates}` : "No plan found for this service type.";
-  $("#pcoState").className = pco.error ? "warn" : "muted";
-  const sel = $("#pcoType");
-  sel.innerHTML = (pco.serviceTypes ?? []).map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("");
-  sel.value = pco.serviceTypeId;
-  const all = [...new Set((pco.people ?? []).flatMap((p) => p.positions))].sort();
-  $("#pcoPositions").innerHTML = all.map((x) => `<label class="chip"><input type="checkbox" value="${esc(x)}" ${positions().includes(x) ? "checked" : ""}> ${esc(x)}</label>`).join("");
-  for (const cb of $("#pcoPositions").querySelectorAll("input")) cb.onchange = async () => {
-    pco.positions = [...$("#pcoPositions").querySelectorAll("input:checked")].map((x) => x.value);
-    await api("/api/pco/setup", { positions: pco.positions });
-    renderRoster();
-  };
+  $("#pcoNote").hidden = !!pco.configured && !pco.error;
   renderRoster(); renderPeople();
 }
 
@@ -326,13 +316,6 @@ async function savePeople() {
   refresh();
 }
 
-$("#pcoSave").onclick = async () => {
-  await api("/api/pco/setup", { appId: $("#pcoId").value, secret: $("#pcoSecret").value, serviceTypeId: $("#pcoType").value || undefined });
-  $("#pcoId").value = $("#pcoSecret").value = "";
-  loadPco();
-};
-$("#pcoType").onchange = async () => { await api("/api/pco/setup", { serviceTypeId: $("#pcoType").value }); loadPco(); };
-$("#pcoReload").onclick = loadPco;
 
 // ---------- two people ----------
 

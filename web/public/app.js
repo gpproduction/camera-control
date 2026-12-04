@@ -1,5 +1,8 @@
-import { api, camCaller, esc, getKey, setKey, signOut, $ } from "./client.js";
+import { api, camCaller, esc, getKey, $ } from "./client.js";
 import { findAndFollow } from "./finder.js";
+import { topBar, showStatus } from "./shell.js";
+
+topBar("operate");
 
 let state = { cameras: [], log: [] };
 let camId = localStorage.getItem("cam") || null;
@@ -9,34 +12,34 @@ const camApi = camCaller(cam);
 // ---------- state ----------
 
 async function refresh() {
-  try { state = await api("/api/state"); } catch { $("#conn").textContent = "Server offline"; $("#conn").className = "pill off"; return; }
+  try { state = await api("/api/state"); } catch { showStatus(null); return; }
+  showStatus(state);
   render();
 }
 function render() {
   const c = cam();
-  const pick = $("#camPick");
-  pick.innerHTML = state.cameras.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
   if (!c) {
-    $("#conn").textContent = "No camera"; $("#conn").className = "pill off";
-    $("#picNote").textContent = "Add your camera in Setup.";
+    $("#picNote").innerHTML = 'No camera yet. Add one in <a href="setup.html#cameras">Setup → Cameras</a>.';
     return;
   }
-  camId = c.id; pick.value = c.id;
-  $("#atemPill").hidden = !state.atem;
-  if (state.atem) { $("#atemPill").textContent = state.atem.online ? "ATEM" : "ATEM offline"; $("#atemPill").className = "pill " + (state.atem.online ? "on" : "off"); }
-  $("#conn").textContent = c.online ? "Connected" : "Not connected";
-  $("#conn").className = "pill " + (c.online ? "on" : "off");
+  camId = c.id;
+  // Camera strip: one tile per camera, with its tally. Tap to control that camera.
+  const strip = state.cameras.map((x) => `<button class="camtile ${x.id === c.id ? "on" : ""} ${x.live ? "live" : x.preview ? "pv" : ""}" data-cam="${esc(x.id)}">
+      <span class="dot ${x.online ? "on" : "bad"}"></span>${esc(x.name)}${x.live ? " <b>LIVE</b>" : x.preview ? " <b>NEXT</b>" : ""}${x.tracking ? ' <i class="lamp"></i>' : ""}</button>`).join("");
+  if ($("#camStrip").dataset.html !== strip) { $("#camStrip").innerHTML = strip; $("#camStrip").dataset.html = strip; }
+  $("#camStrip").hidden = state.cameras.length < 2;
+  $("#camCaption").textContent = c.name + (c.online ? "" : " · not answering");
   $(".frame").classList.toggle("tracking", c.tracking === true);
   // Flashing light while the camera's own tracking is on.
   const on = c.tracking === true;
-  $("#trackBadge").hidden = !on; $("#trackPill").hidden = !on;
+  $("#trackBadge").hidden = !on;
   $("#trackOn").classList.toggle("active", on);
   $("#trackOn span").textContent = on ? "Tracking" : "Track";
   $("#moveTrack").textContent = on ? "Stop tracking" : "Track";
   $("#moveTrack").classList.toggle("active", on);
   $(".frame").classList.toggle("live", !!c.live);
   if (document.activeElement !== $("#liveGuard")) $("#liveGuard").checked = c.liveGuard !== false;
-  $("#onair").textContent = c.live ? "LIVE" : c.preview ? "PREVIEW" : "";
+  $("#onair").textContent = c.live ? "LIVE" : c.preview ? "NEXT" : "";
   $("#onair").className = "onair " + (c.live ? "live" : c.preview ? "pv" : "");
   $("#trackState").textContent = c.tracking === true ? "Tracking is on (camera's own tracking)." : c.tracking === false ? "Tracking is off." : "Uses the camera's own auto tracking.";
   // People from Stage Scan + Planning Center: tap a face to send the camera there.
@@ -61,12 +64,15 @@ function render() {
   // Only redraw when something changed, so a tap isn't lost to a redraw and a button that says
   // "Looking…" keeps saying it.
   if ($("#shots").dataset.html !== shotsHtml) { $("#shots").innerHTML = shotsHtml; $("#shots").dataset.html = shotsHtml; }
-  $("#log").textContent = state.log.join("\n");
   showVideo(c);
   document.dispatchEvent(new CustomEvent("cc:state", { detail: { state, cam: c } }));
 }
 
-$("#camPick").onchange = (e) => { camId = e.target.value; try { localStorage.setItem("cam", camId); } catch {} render(); };
+$("#camStrip").onclick = (e) => {
+  const b = e.target.closest("[data-cam]"); if (!b) return;
+  camId = b.dataset.cam; try { localStorage.setItem("cam", camId); } catch {}
+  render(); loadTrackSize();
+};
 
 // ---------- picture ----------
 // A still from the camera, asked for again as soon as one arrives. Two are on the way at a
@@ -114,7 +120,7 @@ function nextPicture() {
     done();
   };
   img.onerror = () => {
-    if (++picFails > 3) $("#picNote").textContent = "No picture from the camera. Check its login in Setup, or Status → Check camera.";
+    if (++picFails > 3) $("#picNote").textContent = "No picture from the camera. Check its login in Setup → Cameras, or Setup → Status → Check camera.";
     setTimeout(done, picFails > 3 ? 1000 : 100);
   };
   img.src = `/api/cam/${c.id}/snapshot?t=${Date.now()}${getKey() ? `&key=${encodeURIComponent(getKey())}` : ""}`;
@@ -280,14 +286,7 @@ document.addEventListener("cc:state", () => { if (document.activeElement !== dia
 $("#focus").onclick = () => camApi("focus", {});
 $("#home").onclick = async () => { if (cam()?.tracking) await tracking(false); camApi("home", {}); };
 $("#moveTrack").onclick = () => tracking(!cam()?.tracking);
-$("#matchOpen").onclick = () => {
-  const w = window.open(`match.html?cam=${encodeURIComponent(cam()?.id || "")}`, "matchcolor", "width=1300,height=900");
-  w?.focus();
-};
-$("#scanOpen").onclick = () => {
-  const w = window.open(`scan.html?cam=${encodeURIComponent(cam()?.id || "")}`, "stagescan", "width=1060,height=820");
-  w?.focus();
-};
+
 
 // ---------- shots ----------
 
@@ -361,72 +360,6 @@ $("#saveShot").onsubmit = async (e) => {
   $("#shotName").value = "";
   refresh();
 };
-
-// ---------- status ----------
-
-for (const b of document.querySelectorAll("[data-tally]")) b.onclick = async () => {
-  const r = await camApi("tally-test", { color: b.dataset.tally, ms: 5000 });
-  $("#log").textContent = r.ok ? `Tally ${b.dataset.tally} for 5 seconds. NDI tally: ${r.state}${r.source ? `, camera source ${r.source}` : ", camera not found on NDI yet"}.` : r.error;
-};
-$("#check").onclick = async () => { $("#log").textContent = "Checking…"; $("#log").textContent = JSON.stringify(await camApi("check"), null, 2); };
-
-// ---------- setup ----------
-
-function camRow(c = {}) {
-  const d = document.createElement("div");
-  d.className = "camRow";
-  d.dataset.id = c.id || "";
-  d.innerHTML = `
-    <input name="name" placeholder="Name" value="${esc(c.name || "")}">
-    <input name="host" placeholder="Camera address, e.g. 192.168.1.190" value="${esc(c.host || "")}">
-    <input name="viscaPort" placeholder="VISCA port" value="${esc(c.viscaPort || 5678)}">
-    <input name="user" placeholder="Login" value="${esc(c.user || "")}" autocomplete="off">
-    <input name="password" type="password" placeholder="${c.hasPassword ? "Password (saved)" : "Password"}" autocomplete="new-password">
-    <input name="atemInput" placeholder="ATEM input, e.g. 1" inputmode="numeric" value="${esc(c.atemInput ?? "")}">
-    <label class="check"><input name="tally" type="checkbox" ${c.tally !== false ? "checked" : ""}> Tally light</label>
-    <button type="button" class="ghost" data-remove>Remove</button>`;
-  d.querySelector("[data-remove]").onclick = () => d.remove();
-  return d;
-}
-$("#setupBtn").onclick = async () => {
-  const s = await api("/api/setup");
-  const rows = $("#camRows"); rows.innerHTML = "";
-  (s.cameras.length ? s.cameras : [{}]).forEach((c) => rows.append(camRow(c)));
-  $("#atemHost").value = s.atemHost || "";
-  const acc = state.access || {};
-  $("#accessNote").textContent = !acc.network
-    ? "Only this Mac can open Camera Control right now, so no password is needed. It's used when Camera Control is started with HOST=0.0.0.0."
-    : acc.password ? "Other devices sign in with this password. Setting a new one signs out every other browser."
-    : "Set a password so operators can sign in on an iPad or laptop without the long access link.";
-  $("#signOut").hidden = !acc.network;
-  $("#accessPw").value = $("#accessPw2").value = ""; $("#accessMsg").hidden = true;
-  $("#setup").showModal();
-};
-$("#addCam").onclick = () => $("#camRows").append(camRow());
-$("#accessSet").onclick = async () => {
-  const a = $("#accessPw").value, b = $("#accessPw2").value, msg = $("#accessMsg");
-  msg.hidden = false;
-  if (a.length < 6) { msg.textContent = "Use at least 6 characters."; return; }
-  if (a !== b) { msg.textContent = "The two passwords don't match."; return; }
-  const r = await api("/api/access-password", { password: a });
-  if (!r.ok) { msg.textContent = r.error || "Couldn't set it."; return; }
-  if (r.token) setKey(r.token);
-  $("#accessPw").value = $("#accessPw2").value = "";
-  msg.textContent = "Password set. Other browsers will ask for it.";
-  refresh();
-};
-$("#signOut").onclick = () => { if (confirm("Sign out of Camera Control in this browser?")) signOut(); };
-$("#setup").addEventListener("close", async () => {
-  if ($("#setup").returnValue !== "save") return;
-  const cameras = [...document.querySelectorAll(".camRow")].map((d) => {
-    const v = (n) => d.querySelector(`[name=${n}]`).value.trim();
-    return { id: d.dataset.id || undefined, name: v("name"), host: v("host"), viscaPort: v("viscaPort"), user: v("user"), password: v("password"),
-             atemInput: v("atemInput"), tally: d.querySelector("[name=tally]").checked };
-  });
-  await api("/api/setup", { cameras, atemHost: $("#atemHost").value.trim() });
-  refresh();
-});
-
 
 refresh();
 setInterval(refresh, 1500);
