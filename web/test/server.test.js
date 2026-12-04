@@ -24,7 +24,7 @@ before(async () => {
   cam = await fakeCamera();
   configFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cc-")), "config.json");
   fs.writeFileSync(configFile, JSON.stringify({ cameras: [{ id: "cam1", name: "Cam 1", host: "127.0.0.1", viscaPort: cam.viscaPort, httpPort: cam.httpPort, login: { user: "admin", pass: "secret" }, shots: [] }] }));
-  server = spawn(process.execPath, [path.join(here, "..", "server.js")], { env: { ...process.env, PORT: String(PORT), CAMERA_CONTROL_CONFIG: configFile, CAMERA_CONTROL_NO_KEYCHAIN: "1" }, stdio: "ignore" });
+  server = spawn(process.execPath, [path.join(here, "..", "server.js")], { env: { ...process.env, PORT: String(PORT), CAMERA_CONTROL_CONFIG: configFile, CAMERA_CONTROL_NO_KEYCHAIN: "1", CAMERA_CONTROL_NO_VIDEO: "1", CAMERA_CONTROL_NO_DOWNLOAD: "1" }, stdio: "ignore" });
   for (let i = 0; i < 50; i++) { try { if ((await get("/api/state")).cameras[0].online) break; } catch {} await wait(100); }
 });
 after(() => { server?.kill(); cam?.close(); });
@@ -49,7 +49,7 @@ test("only answers this Mac by default; opened to the network it wants the acces
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc-lan-"));
   fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ cameras: [] }));
   const lan = spawn(process.execPath, [path.join(here, "..", "server.js")],
-    { env: { ...process.env, PORT: String(port), HOST: "0.0.0.0", CAMERA_CONTROL_CONFIG: path.join(dir, "config.json") }, stdio: ["ignore", "pipe", "ignore"] });
+    { env: { ...process.env, PORT: String(port), HOST: "0.0.0.0", CAMERA_CONTROL_CONFIG: path.join(dir, "config.json"), CAMERA_CONTROL_NO_VIDEO: "1", CAMERA_CONTROL_NO_DOWNLOAD: "1" }, stdio: ["ignore", "pipe", "ignore"] });
   let out = "";
   lan.stdout.on("data", (d) => (out += d));
   try {
@@ -87,11 +87,32 @@ test("joystick stops by itself if the page goes quiet", async () => {
   assert.deepEqual([last[6], last[7]], [0x03, 0x03], "then stopped");
 });
 
-test("tracking on and off use the documented command", async () => {
+test("tracking on and off use the settings call, not the menu command (which shows on SDI)", async () => {
   assert.equal((await post("/api/cam/cam1/tracking", { on: true })).ok, true);
-  assert.equal(cam.tracking, true);
+  assert.equal(cam.track.trackMode, "tracking");
   assert.equal((await post("/api/cam/cam1/tracking", { on: false })).ok, true);
-  assert.equal(cam.tracking, false);
+  assert.equal(cam.track.trackMode, "off");
+  assert.equal(cam.cgiUsed ?? 0, 0, "no menu command");
+  assert.equal(cam.track.verticalComposition, "top", "other settings left as they were");
+});
+
+test("tracking shot size changes only that setting", async () => {
+  const r = await post("/api/cam/cam1/track-settings", { trackingZoomLevel: "closeup", trackMode: "bogus", password: "x" });
+  assert.equal(r.ok, true);
+  assert.equal(cam.track.trackingZoomLevel, "closeup");
+  assert.equal(cam.track.trackMode, "off");
+  assert.equal(cam.track.password, undefined);
+});
+
+test("if the settings call isn't there, the fallback command closes the menu again", async () => {
+  cam.restApi = false;
+  try {
+    const before = cam.commands.length;
+    assert.equal((await post("/api/cam/cam1/tracking", { on: true })).ok, true);
+    assert.equal(cam.cgiUsed, 1);
+    await wait(600);
+    assert.ok(cam.commands.slice(before).some((m) => m.join(",") === [0x81, 0x01, 0x06, 0x06, 0x03, 0xff].join(",")), "menu off sent");
+  } finally { cam.restApi = true; }
 });
 
 test("save a shot, then follow: tracking off, recall, settle, tracking on", async () => {

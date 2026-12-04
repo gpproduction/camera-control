@@ -48,15 +48,28 @@ Change `127.0.0.1` to `0.0.0.0` in that command to allow other devices. The acce
 link is in the log, `/tmp/camera-control.log`. To stop it:
 `launchctl unload ~/Library/LaunchAgents/com.gpproduction.camera-control.plist`.
 
+### Live video (recommended)
+
+Install ffmpeg on the production Mac so the page shows smooth live video instead of still
+pictures: install Homebrew from <https://brew.sh>, then `brew install ffmpeg`, then restart
+Camera Control. It reads the camera's RTSP stream (`rtsp://<camera>:554/1`, no login).
+
 ## Using it
 
-- **Track / Stop tracking** turns the camera's own auto tracking on or off. Set how it
-  frames people (shot size, vertical composition, Tilt Lock) in the camera's web page under
-  Dashboard → Control → Automation.
+- **Track / Stop tracking** turns the camera's own auto tracking on or off.
+  **Close / Waist / Full** sets how tight it frames. (Other framing settings are in the
+  camera's web page under Dashboard → Control → Automation.)
 - **Shots:** aim the camera, type a name, **Save where it is**. Shots are stored in the
   camera's own presets (slot 10 and up), so recalls are exact.
 - **Go** moves to a shot (tracking off). **Follow** turns tracking off, moves to the shot,
   waits for the camera to stop, then turns tracking on.
+- **Two people:** pick two people's shots and name it. The camera frames both; **Follow**
+  turns on the camera's AutoFraming, which keeps everyone it sees in frame.
+- **Stage Scan:** press **Calibrate camera** once (about a minute, stage lit, camera not on
+  Live). Then before a service, with everyone in place, **Scan stage**: the camera goes wide
+  (to a shot named "Stage" or "Wide" if you saved one), finds everyone, and you type names.
+  **Save shots for named people** makes a shot per person. The first scan downloads the
+  person-detection model (~19 MB) onto the production Mac.
 - Moving the joystick turns tracking off. If the page loses contact while the joystick is
   held, the camera stops on its own within 0.6 s. Stopping the server stops the camera.
 - **Status → Check camera** shows which camera commands answer.

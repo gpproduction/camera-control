@@ -29,6 +29,12 @@ release notes if you'd like.
   by the signed-in user; git ignores it). Anyone with the key can move the cameras, so share the
   link only with operators, and keep the Mac on the production network, never forwarded from
   the internet. The page and API are plain HTTP on the local network.
+- **Outside code the web app uses** (no npm packages): **ffmpeg**, if installed on the Mac,
+  for live video (run with fixed arguments, no shell; the camera address is checked first).
+  **MediaPipe pose** (Google, Apache 2.0) for Stage Scan: `web/lib/vendor.js` downloads pinned
+  versions once from jsDelivr and Google, and serves a file only if its SHA-256 matches the
+  one in the code. It runs in the operator's browser.
+- **The camera password is only sent as a Digest answer**, never as Basic (plain text).
 - **Camera admin login in the Keychain.** The web app keeps each camera's web login password in
   the login Keychain too ("Camera Control (web)"); `web/config.json` holds only the username.
 - **Camera admin login (Swift app) in the Keychain.** The optional Canon admin login is kept in the macOS

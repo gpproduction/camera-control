@@ -37,15 +37,20 @@ One camera today; more may be added, so keep camera config a list.
     off `/cgi-bin/ptzctrl.cgi?post_image_value&autotrack&3`; home
     `/cgi-bin/ptzctrl.cgi?ptzcmd&home`; still picture `/snapshot.jpg`.
     PTZOptics' joystick guide uses `/cgi-bin/param.cgi?set_overlay&autotracking&on|off`.
-    Not yet verified on this camera: from a logged-in browser tab, `snapshot.jpg` and
-    `param.cgi?get_device_conf` didn't answer. Test from the server with the camera login.
+    **Verified on this camera** (Dec 3): its HTTP wants Digest login with SHA-256
+    (realm "ignored-for-authn-tkt"). `autotrack&2`/`&3` work, **but open the camera's OSD
+    menu on the SDI output** — so the app turns tracking on/off with `/api/v1/control/track`
+    (trackMode) instead, and only falls back to the CGI followed by VISCA menu-off
+    (`81 01 06 06 03 FF`).
+  - RTSP has no login: `rtsp://192.168.1.190:554/1` (H.264 1080p59.94) and `/2`
+    (720x408 29.97). The web app's live video runs ffmpeg on `/1` and serves MJPEG.
   - The camera's own web UI (firmware webware 1.5.5) uses a REST API, e.g.
     `GET/POST /api/v1/control/track` returning JSON like
     `{"trackMode":"tracking","boundingBoxes":"select-target","verticalComposition":"top",
     "trackingZoomLevel":"mediumshot","tiltLock":"off","lossPosition":"home","lossTime":6,...}`.
-    Its calls carry a per-session login ticket; it isn't publicly documented. Only use it
-    through a proper login with credentials the operator enters, never by copying a
-    browser session.
+    It isn't publicly documented. The web app calls it with Digest login using the
+    operator's saved camera login (not yet confirmed on the real camera that it accepts
+    Digest here; if it doesn't, tracking falls back to the CGI + menu-off).
   - No VISCA command for tracking is documented. IR remote: F3 tracking on, F4 off.
   - Vertical composition **Top** gives the least headroom; it still leaves a lot.
     **Tilt Lock On** (pan only, height set by hand) framed best in testing.
@@ -62,6 +67,15 @@ clamped to 1.5x. Default latency 0.45 s was tuned for Canon; 0.2 s was far bette
 Symptoms seen: hunting side to side, tilt running away when zoomed in, lag while
 walking, coasting after the person stops. Its Stage Scan only runs on Canon cameras
 (`StageScan.swift`: "only Canon cameras report where they point").
+
+## Stage Scan on VISCA cameras
+
+Churchfront's ShotMath needs angles. `web/public/shotmath.js` ports it and adds a one-time
+**calibration** (browser-driven): pan a known number of counts, measure how far the picture
+moves (edge-map block matching), at 7 zoom steps; assumes 14.4 pan counts/degree and
+measures tilt counts/degree and both directions. Stored per camera in `config.json`.
+Person detection: MediaPipe pose (`lib/vendor.js` downloads pinned files once, checks
+SHA-256, serves them). Scan runs on the full picture plus 6 overlapping crops.
 
 ## Plan for the web app
 

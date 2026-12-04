@@ -42,12 +42,15 @@ function render() {
   $(".frame").classList.toggle("tracking", c.tracking === true);
   $("#trackState").textContent = c.tracking === true ? "Tracking is on (camera's own tracking)." : c.tracking === false ? "Tracking is off." : "Uses the camera's own auto tracking.";
   $("#shots").innerHTML = c.shots.length ? c.shots.map((s) => `
-    <li><span title="Camera preset ${s.preset}">${esc(s.name)}</span>
+    <li><span title="${s.preset != null ? `Camera preset ${s.preset}` : "Saved position"}">${esc(s.name)}</span>
+      ${s.kind === "two" ? `<span class="tag">2 people</span>` : s.scanned ? `<span class="tag">scan</span>` : ""}
       <button data-go="${esc(s.name)}">Go</button>
       <button class="go" data-follow="${esc(s.name)}">Follow</button>
       <button class="ghost" data-del="${esc(s.name)}" aria-label="Delete ${esc(s.name)}">✕</button></li>`).join("")
     : `<li class="empty">No shots yet. Aim the camera, name the shot, and save it.</li>`;
   $("#log").textContent = state.log.join("\n");
+  showVideo(c);
+  document.dispatchEvent(new CustomEvent("cc:state", { detail: { state, cam: c } }));
 }
 const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
 
@@ -60,9 +63,30 @@ $("#camPick").onchange = (e) => { camId = e.target.value; try { localStorage.set
 const PIC_IN_FLIGHT = 2, PIC_MIN_GAP = 66;
 let picInFlight = 0, picFails = 0, picSeq = 0, picShown = 0, picLastAsk = 0;
 let picTimes = [];
+// Live video when the production Mac has ffmpeg (smooth, like the camera's own page);
+// otherwise, or if the video stops, still pictures.
+let videoFor = null, videoFailed = new Set();
+const usingVideo = () => videoFor && videoFor === cam()?.id;
+function showVideo(c) {
+  if (!c?.video || videoFailed.has(c.id)) { if (videoFor) { videoFor = null; $("#pic").removeAttribute("src"); nextPicture(); } return; }
+  if (videoFor === c.id) return;
+  videoFor = c.id;
+  $("#pic").src = `/api/cam/${c.id}/video${key ? `?key=${encodeURIComponent(key)}` : ""}`;
+  $("#fps").textContent = "Live video";
+  $("#picNote").textContent = "";
+}
+$("#pic").addEventListener("error", () => {
+  if (!videoFor) return;
+  videoFailed.add(videoFor);
+  videoFor = null;
+  $("#fps").textContent = "";
+  setTimeout(() => videoFailed.clear(), 30000); // try video again later
+  nextPicture();
+});
+
 function nextPicture() {
   const c = cam();
-  if (!c || document.hidden || picInFlight >= PIC_IN_FLIGHT) return;
+  if (!c || usingVideo() || document.hidden || picInFlight >= PIC_IN_FLIGHT) return;
   const wait = picLastAsk + PIC_MIN_GAP - performance.now();
   if (wait > 0) { setTimeout(nextPicture, wait); return; }
   picLastAsk = performance.now();
@@ -71,7 +95,7 @@ function nextPicture() {
   const img = new Image();
   const done = () => { picInFlight--; setTimeout(nextPicture, 0); };
   img.onload = () => {
-    if (seq > picShown) { picShown = seq; $("#pic").src = img.src; }
+    if (seq > picShown && !usingVideo()) { picShown = seq; $("#pic").src = img.src; }
     picFails = 0; $("#picNote").textContent = "";
     picTimes.push(performance.now()); picTimes = picTimes.filter((t) => t > performance.now() - 2000);
     $("#fps").textContent = `${(picTimes.length / 2).toFixed(1)} pictures/s · ${Math.round(performance.now() - t0)} ms each`;
@@ -95,6 +119,18 @@ async function tracking(on) {
   refresh();
 }
 $("#trackOn").onclick = () => tracking(true);
+
+// Tracking shot size: the camera's own setting (Close / Waist / Full).
+async function loadTrackSize() {
+  const r = await camApi("track-settings").catch(() => null);
+  for (const b of document.querySelectorAll("#trackSize button")) b.classList.toggle("on", r?.ok && b.dataset.size === r.settings.trackingZoomLevel);
+}
+for (const b of document.querySelectorAll("#trackSize button")) b.onclick = async () => {
+  const r = await camApi("track-settings", { trackingZoomLevel: b.dataset.size });
+  if (!r.ok) return alert(`The camera didn't take the new shot size.\n\n${r.error}`);
+  loadTrackSize();
+};
+document.addEventListener("cc:state", (() => { let done = null; return (e) => { if (e.detail.cam && done !== e.detail.cam.id) { done = e.detail.cam.id; loadTrackSize(); } }; })());
 $("#trackOff").onclick = () => tracking(false);
 
 // ---------- joystick ----------
@@ -144,7 +180,7 @@ $("#shots").onclick = async (e) => {
   if (b.dataset.follow) {
     b.disabled = true; b.textContent = "Going…";
     const r = await camApi("shot/recall", { name: b.dataset.follow, follow: true });
-    if (!r.ok) alert(r.error || `Went to the shot, but the camera didn't accept the tracking command.\n\n${JSON.stringify(r.tried, null, 1)}`);
+    if (!r.ok) alert(r.error ? `Went to the shot, but: ${r.error}` : `Went to the shot, but the camera didn't accept the tracking command.\n\n${JSON.stringify(r.tried, null, 1)}`);
   }
   if (b.dataset.del && confirm(`Delete the shot "${b.dataset.del}"?`)) await camApi("shot/delete", { name: b.dataset.del });
   refresh();
@@ -194,6 +230,9 @@ $("#setup").addEventListener("close", async () => {
   await api("/api/setup", { cameras });
   refresh();
 });
+
+// For stagescan.js.
+window.cc = { api, camApi, cam, refresh, tracking, get key() { return key; }, get state() { return state; } };
 
 refresh();
 setInterval(refresh, 1500);

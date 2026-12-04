@@ -7,8 +7,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Visca } from "./lib/visca.js";
-import { cameraGet } from "./lib/http.js";
+import { cameraGet, cameraRequest } from "./lib/http.js";
 import { getPassword, setPassword, deletePassword, accessKey, sameKey } from "./lib/secrets.js";
+import { VideoFeed, findFfmpeg } from "./lib/video.js";
+import { Vendor } from "./lib/vendor.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG = process.env.CAMERA_CONTROL_CONFIG || path.join(here, "config.json");
@@ -19,6 +21,7 @@ const HOST = process.env.HOST || "127.0.0.1";
 const LAN = !["127.0.0.1", "localhost", "::1"].includes(HOST);
 const KEY = LAN ? accessKey(path.join(here, ".access-key")) : null;
 const FIRST_SHOT_PRESET = 10; // camera preset slots we use for saved shots start here
+const FFMPEG = process.env.CAMERA_CONTROL_NO_VIDEO ? null : findFfmpeg();
 
 // ---------- config ----------
 
@@ -39,7 +42,7 @@ const log = [];
 function note(s) { log.unshift(`${new Date().toLocaleTimeString()}  ${s}`); log.length = Math.min(log.length, 100); console.log(s); }
 
 async function startCameras() {
-  for (const l of live.values()) l.visca.close();
+  for (const l of live.values()) { l.visca.close(); l.video?.close(); }
   live.clear();
   let moved = false;
   for (const cam of config.cameras) {
@@ -50,11 +53,19 @@ async function startCameras() {
     const login = cam.user ? { user: cam.user, pass: (await getPassword(cam.id)) ?? "" } : null;
     const visca = new Visca({ host: cam.host, port: cam.viscaPort ?? 5678, name: cam.name });
     visca.on("state", (on, why) => note(`${cam.name}: ${on ? "connected" : `disconnected (${why})`}`));
-    live.set(cam.id, { cam, login, visca, tracking: null, lastTrackReply: null, driveTimer: null });
+    let video = null;
+    if (FFMPEG) {
+      try { video = new VideoFeed({ ffmpeg: FFMPEG, host: cam.host, port: cam.rtspPort ?? 554, path: cam.rtspPath ?? "/1", note: (m) => note(`${cam.name}: ${m}`) }); }
+      catch (e) { note(`${cam.name}: no live video (${e.message})`); }
+    }
+    live.set(cam.id, { cam, login, visca, video, tracking: null, lastTrackReply: null, driveTimer: null });
   }
   if (moved) saveConfig();
 }
 await startCameras();
+const vendor = new Vendor(path.join(here, "vendor"), note);
+if (!process.env.CAMERA_CONTROL_NO_DOWNLOAD && !vendor.ready()) vendor.fetchAll();
+note(FFMPEG ? `Live video: using ${FFMPEG}` : "Live video off: ffmpeg not found (brew install ffmpeg). Showing still pictures instead.");
 
 function camOr404(id, res) {
   const l = live.get(id);
@@ -62,29 +73,58 @@ function camOr404(id, res) {
   return l;
 }
 
-// The camera's own auto tracking. The Move 4K manual documents ptzctrl.cgi; PTZOptics'
-// joystick guide uses param.cgi. Try the documented one first and remember which answered.
-const TRACK_COMMANDS = [
-  (on) => `/cgi-bin/ptzctrl.cgi?post_image_value&autotrack&${on ? 2 : 3}`,
-  (on) => `/cgi-bin/param.cgi?set_overlay&autotracking&${on ? "on" : "off"}`,
-];
+async function setTrackSettings(l, b) {
+  const allowed = {
+    trackingZoomLevel: ["closeup", "mediumshot", "longshot", "dynamic"],
+    verticalComposition: ["top", "center", "bottom"],
+    horizontalComposition: ["left", "center", "right"],
+    tiltLock: ["on", "off"],
+    boundingBoxes: ["off", "select-target", "multi-target"],
+    trackMode: ["tracking", "autoframe", "off"],
+    trackingSensitivity: ["low", "medium", "high"],
+  };
+  const change = {};
+  for (const [k, v] of Object.entries(b || {})) if (allowed[k]?.includes(v)) change[k] = v;
+  if (!Object.keys(change).length) return { ok: false, error: "Nothing to change." };
+  const now = await cameraRequest(l.cam.host, "/api/v1/control/track", l.login, { port: l.cam.httpPort ?? 80 });
+  if (now.status !== 200) return { ok: false, error: `Camera answered ${now.status} reading its tracking settings.` };
+  let current; try { current = JSON.parse(now.body.toString("utf8")); } catch { return { ok: false, error: "Camera's answer wasn't JSON." }; }
+  const next = { ...current, ...change };
+  const r = await cameraRequest(l.cam.host, "/api/v1/control/track", l.login, { port: l.cam.httpPort ?? 80, method: "POST", json: next });
+  note(`${l.cam.name}: tracking settings ${JSON.stringify(change)} → ${r.status}`);
+  if (r.status !== 200) return { ok: false, error: `Camera answered ${r.status}: ${r.body.toString("utf8").slice(0, 200)}` };
+  if (change.trackMode) l.tracking = change.trackMode !== "off";
+  return { ok: true, settings: next };
+}
+
+// The camera's own auto tracking, on and off.
+// First choice: the settings call the camera's own web page uses (/api/v1/control/track,
+// trackMode). It changes nothing on the video output.
+// Fallback: the CGI command in the Move 4K manual (ptzctrl.cgi autotrack). That one opens
+// the camera's on-screen menu on the SDI/HDMI output, so right after it the app sends the
+// VISCA "menu off" command to close it again.
+const TRACK_CGI = (on) => `/cgi-bin/ptzctrl.cgi?post_image_value&autotrack&${on ? 2 : 3}`;
 async function setTracking(l, on) {
-  const order = l.cam.trackCommand != null ? [l.cam.trackCommand, ...TRACK_COMMANDS.keys()] : [...TRACK_COMMANDS.keys()];
   const tried = [];
-  for (const i of [...new Set(order)]) {
-    const p = TRACK_COMMANDS[i](on);
-    try {
-      const r = await cameraGet(l.cam.host, p, l.login, 4000, l.cam.httpPort ?? 80);
-      tried.push({ path: p, status: r.status, body: r.body.toString("utf8").slice(0, 200) });
-      if (r.status === 200) {
-        l.tracking = on;
-        if (l.cam.trackCommand !== i) { l.cam.trackCommand = i; saveConfig(); }
-        note(`${l.cam.name}: tracking ${on ? "on" : "off"} (${p} → 200)`);
-        l.lastTrackReply = tried;
-        return { ok: true, tried };
-      }
-    } catch (e) { tried.push({ path: p, error: e.message }); }
+  const viaApi = await setTrackSettings(l, { trackMode: on ? "tracking" : "off" }).catch((e) => ({ ok: false, error: e.message }));
+  tried.push({ path: "/api/v1/control/track", ok: viaApi.ok, error: viaApi.error });
+  if (viaApi.ok) {
+    l.tracking = on;
+    l.lastTrackReply = tried;
+    return { ok: true, tried };
   }
+  try {
+    const r = await cameraGet(l.cam.host, TRACK_CGI(on), l.login, 4000, l.cam.httpPort ?? 80);
+    l.visca.menuOff();
+    setTimeout(() => l.visca.menuOff(), 400);
+    tried.push({ path: TRACK_CGI(on), status: r.status });
+    if (r.status === 200) {
+      l.tracking = on;
+      note(`${l.cam.name}: tracking ${on ? "on" : "off"} (fallback command; menu closed)`);
+      l.lastTrackReply = tried;
+      return { ok: true, tried };
+    }
+  } catch (e) { tried.push({ path: TRACK_CGI(on), error: e.message }); }
   l.lastTrackReply = tried;
   note(`${l.cam.name}: couldn't turn tracking ${on ? "on" : "off"}: ${JSON.stringify(tried)}`);
   return { ok: false, tried };
@@ -103,6 +143,35 @@ async function settle(visca, ms = 8000) {
   return false;
 }
 
+const int16 = (v) => Math.max(-32768, Math.min(32767, Math.round(Number(v) || 0)));
+function goToPosition(l, p, fast = false) {
+  const speed = fast ? { pan: 0x18, tilt: 0x14 } : { pan: 0x10, tilt: 0x0e };
+  l.visca.goTo({ pan: int16(p.pan), tilt: int16(p.tilt), zoom: p.zoom == null ? null : Math.max(0, Math.min(0x7fff, Math.round(p.zoom))) }, speed);
+}
+
+/** The newest live video frame, or a still from the camera. Waits for a fresh frame (taken
+ *  after this call started) when live video is on, so a camera that just moved is seen
+ *  where it is now. */
+async function freshPicture(l, newerThan = Date.now()) {
+  if (l.video) {
+    const keep = { res: { write: () => true, once: () => {}, end: () => {} }, busy: true };
+    l.video.clients.add(keep);
+    l.video.start();
+    try {
+      for (let i = 0; i < 60; i++) {
+        if (l.video.latest && l.video.latestAt > newerThan) return { body: l.video.latest, type: "image/jpeg" };
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    } finally {
+      l.video.clients.delete(keep);
+      if (!l.video.clients.size) l.video.stopTimer = setTimeout(() => { if (!l.video.clients.size) l.video.stop(); }, 10000);
+    }
+  }
+  const r = await cameraGet(l.cam.host, "/snapshot.jpg", l.login, 4000, l.cam.httpPort ?? 80);
+  if (r.status !== 200) throw new Error(`Camera answered ${r.status} for its picture.`);
+  return { body: r.body, type: r.headers["content-type"] || "image/jpeg" };
+}
+
 // ---------- HTTP ----------
 
 function send(res, status, body, type = "application/json") {
@@ -116,14 +185,16 @@ async function readBody(req) {
 }
 const publicCam = (l) => ({
   id: l.cam.id, name: l.cam.name, host: l.cam.host, online: l.visca.online,
-  tracking: l.tracking, shots: l.cam.shots.map((s) => ({ name: s.name, preset: s.preset })),
-  hasLogin: !!l.login?.user,
+  tracking: l.tracking, shots: l.cam.shots.map((s) => ({ name: s.name, preset: s.preset, position: s.position ?? s.at ?? null, scanned: !!s.scanned, kind: s.kind ?? "one", members: s.members ?? null })),
+  hasLogin: !!l.login?.user, video: !!l.video, calibration: l.cam.calibration ?? null,
 });
 
-const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".wasm": "application/wasm", ".task": "application/octet-stream" };
 
 const routes = {
-  "GET /api/state": () => ({ cameras: [...live.values()].map(publicCam), log: log.slice(0, 30) }),
+  "GET /api/state": () => ({ cameras: [...live.values()].map(publicCam), log: log.slice(0, 30),
+    detection: vendor.ready() ? "ready" : vendor.pending ? "downloading" : vendor.error ? `unavailable: ${vendor.error}` : "missing" }),
+  "POST /api/detection/fetch": async () => { await vendor.fetchAll(); return { ok: vendor.ready(), error: vendor.error }; },
 
   // Joystick: the page re-sends while held. If it stops hearing from the page (tab closed,
   // network dropped), the camera stops by itself after 600 ms.
@@ -148,8 +219,61 @@ const routes = {
 
   "POST /api/cam/:id/tracking": async (l, b) => setTracking(l, !!b.on),
 
+  // The camera's own tracking settings (shot size, composition, Tilt Lock, who to follow).
+  // The Move 4K's web page uses /api/v1/control/track; it isn't in PTZOptics' published
+  // docs, so this reads it first and only changes the fields asked for.
+  "GET /api/cam/:id/track-settings": async (l) => {
+    const r = await cameraRequest(l.cam.host, "/api/v1/control/track", l.login, { port: l.cam.httpPort ?? 80 });
+    if (r.status !== 200) return { ok: false, error: `Camera answered ${r.status}.` };
+    try { return { ok: true, settings: JSON.parse(r.body.toString("utf8")) }; } catch { return { ok: false, error: "Camera's answer wasn't JSON." }; }
+  },
+  "POST /api/cam/:id/track-settings": async (l, b) => setTrackSettings(l, b),
+
+
+  // Straight to a position in the camera's own counts (Stage Scan and calibration use this).
+  // With wait: true, answers once the camera has stopped, with where it ended up.
+  "POST /api/cam/:id/goto": async (l, b) => {
+    goToPosition(l, b, !!b.fast);
+    if (!b.wait) return { ok: true };
+    const settled = await settle(l.visca, 10000);
+    return { ok: true, settled, position: await l.visca.position() };
+  },
+  // Zoom all the way out or in (for finding the zoom range), then report where it stopped.
+  "POST /api/cam/:id/zoom-end": async (l, b) => {
+    l.visca.zoom(b.tight ? 1 : -1);
+    await new Promise((r) => setTimeout(r, Math.min(15000, Number(b.ms) || 8000)));
+    l.visca.zoom(0);
+    await settle(l.visca, 3000);
+    return { position: await l.visca.position() };
+  },
+  "POST /api/cam/:id/calibration": (l, b) => {
+    const t = b.calibration;
+    const ok = (v) => Number.isFinite(Number(v)) && Math.abs(Number(v)) > 0.5 && Math.abs(Number(v)) < 200;
+    if (!t || !Array.isArray(t.zooms) || t.zooms.length < 2 || !ok(t.panCpd) || !ok(t.tiltCpd)) return { ok: false, error: "Calibration looks incomplete." };
+    l.cam.calibration = { at: new Date().toISOString(), panCpd: Number(t.panCpd), tiltCpd: Number(t.tiltCpd),
+      zoomMin: Number(t.zoomMin) || 0, zoomMax: Number(t.zoomMax) || null,
+      zooms: t.zooms.map((z) => ({ zoom: Number(z.zoom), hfov: Number(z.hfov) })).filter((z) => z.hfov > 0 && z.hfov < 120).sort((a, b) => a.zoom - b.zoom) };
+    saveConfig();
+    note(`${l.cam.name}: calibration saved (${l.cam.calibration.zooms.length} zoom steps)`);
+    return { ok: true };
+  },
+  // Shots made by Stage Scan are stored as positions, so no camera move is needed to save them.
+  "POST /api/cam/:id/shot/put": (l, b) => {
+    const name = String(b.name || "").trim().slice(0, 40);
+    const p = b.position;
+    if (!name || !p) return { ok: false, error: "A shot needs a name and a position." };
+    const mine = l.cam.shots.find((x) => x.name.toLowerCase() === name.toLowerCase());
+    if (mine && !mine.scanned && !b.replace) return { ok: false, kept: true, error: `There's already a shot you saved called "${name}"; it was kept.` };
+    const shot = { name, position: { pan: int16(p.pan), tilt: int16(p.tilt), zoom: Math.max(0, Math.round(Number(p.zoom) || 0)) }, scanned: !!b.scanned };
+    if (b.kind === "two" && Array.isArray(b.members)) { shot.kind = "two"; shot.members = b.members.slice(0, 2).map((m) => String(m).slice(0, 40)); }
+    l.cam.shots = l.cam.shots.filter((x) => x !== mine).concat(shot);
+    saveConfig();
+    note(`${l.cam.name}: ${b.scanned ? "Stage Scan " : ""}shot "${name}" saved`);
+    return { ok: true, shot };
+  },
+
   // Saved shots live in the camera's own presets, so recalls are exact and fast.
-  "POST /api/cam/:id/shot/save": (l, b) => {
+  "POST /api/cam/:id/shot/save": async (l, b) => {
     const name = String(b.name || "").trim().slice(0, 40);
     if (!name) return { ok: false, error: "Give the shot a name." };
     let s = l.cam.shots.find((x) => x.name.toLowerCase() === name.toLowerCase());
@@ -160,6 +284,8 @@ const routes = {
       l.cam.shots.push(s);
     }
     l.visca.store(s.preset);
+    const here = await l.visca.position();
+    if (here) s.at = here; // where the preset points, for building two-person shots
     saveConfig();
     note(`${l.cam.name}: saved shot "${s.name}" as preset ${s.preset}`);
     return { ok: true, shot: s };
@@ -176,15 +302,20 @@ const routes = {
     const s = l.cam.shots.find((x) => x.name === b.name);
     if (!s) return { ok: false, error: `No shot "${b.name}".` };
     if (b.follow && l.tracking !== false) await setTracking(l, false);
-    l.visca.recall(s.preset);
+    if (s.position) goToPosition(l, s.position, true); else l.visca.recall(s.preset);
     note(`${l.cam.name}: recall "${s.name}"${b.follow ? " and follow" : ""}`);
     if (!b.follow) return { ok: true };
     const settled = await settle(l.visca);
+    // Two people: the camera's AutoFraming keeps everyone it sees in frame. One person: tracking.
+    if (s.kind === "two") {
+      const t = await setTrackSettings(l, { trackMode: "autoframe" });
+      return { ok: t.ok, settled, error: t.error };
+    }
     const t = await setTracking(l, true);
     return { ok: t.ok, settled, tried: t.tried };
   },
 
-  // Setup. The camera password is stored only in config.json on this Mac and never sent back.
+  // Setup. The camera password goes in this Mac's Keychain and is never sent back.
   "GET /api/setup": () => ({ cameras: config.cameras.map((c) => ({ id: c.id, name: c.name, host: c.host, viscaPort: c.viscaPort ?? 5678, user: c.user ?? "", hasPassword: !!live.get(c.id)?.login?.pass })) }),
   "POST /api/setup": async (_, b) => {
     const old = new Map(config.cameras.map((c) => [c.id, c]));
@@ -232,12 +363,29 @@ const server = http.createServer(async (req, res) => {
       if (parts[1] === "cam" && parts[3] === "snapshot" && req.method === "GET") {
         const l = camOr404(parts[2], res); if (l) await snapshot(l, res); return;
       }
+      if (parts[1] === "cam" && parts[3] === "video" && req.method === "GET") {
+        const l = camOr404(parts[2], res); if (!l) return;
+        if (!l.video) return send(res, 404, { error: "Live video is off: ffmpeg isn't installed on the production Mac." });
+        return l.video.serve(req, res);
+      }
+      if (parts[1] === "cam" && parts[3] === "frame" && req.method === "GET") {
+        const l = camOr404(parts[2], res); if (!l) return;
+        try { const f = await freshPicture(l, Number(url.searchParams.get("after")) || Date.now()); return send(res, 200, f.body, f.type); }
+        catch (e) { return send(res, 504, { error: e.message }); }
+      }
       const key = `${req.method} /api/${parts[1] === "cam" ? `cam/:id/${parts.slice(3).join("/")}` : parts.slice(1).join("/")}`;
       const fn = routes[key];
       if (!fn) return send(res, 404, { error: "Not found" });
       const body = req.method === "POST" ? await readBody(req) : {};
       if (parts[1] === "cam") { const l = camOr404(parts[2], res); if (!l) return; return send(res, 200, await fn(l, body)); }
       return send(res, 200, await fn(null, body));
+    }
+    // Person detection files, downloaded once and checked (lib/vendor.js).
+    if (parts[0] === "vendor") {
+      const buf = vendor.serve(parts.slice(1).join("/"));
+      if (!buf) return send(res, 404, "Not found", "text/plain");
+      res.writeHead(200, { "Content-Type": MIME[path.extname(url.pathname)] || "application/octet-stream", "Cache-Control": "max-age=86400" });
+      return res.end(buf);
     }
     // Static files from public/.
     const file = path.join(here, "public", url.pathname === "/" ? "index.html" : path.normalize(url.pathname));
@@ -250,7 +398,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 // Never leave a camera moving when the server stops.
-for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { for (const l of live.values()) { l.visca.stop(); l.visca.zoom(0); } setTimeout(() => process.exit(0), 200); });
+for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { for (const l of live.values()) { l.visca.stop(); l.visca.zoom(0); l.video?.close(); } setTimeout(() => process.exit(0), 200); });
 
 server.listen(PORT, HOST, () => {
   note(`Camera Control running: open http://localhost:${PORT}`);

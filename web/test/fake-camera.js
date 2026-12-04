@@ -8,7 +8,8 @@ import crypto from "node:crypto";
 const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
 
 export async function fakeCamera({ user = "admin", pass = "secret" } = {}) {
-  const cam = { commands: [], http: [], pan: 0, tilt: 0, zoom: 0, sockets: new Set() };
+  const cam = { commands: [], http: [], pan: 0, tilt: 0, zoom: 0, sockets: new Set(),
+    track: { trackMode: "off", boundingBoxes: "select-target", trackingZoomLevel: "mediumshot", verticalComposition: "top", tiltLock: "off", lossPosition: "home", lossTime: 6 } };
   const nib = (v) => { v &= 0xffff; return [12, 8, 4, 0].map((s) => (v >> s) & 0x0f); };
 
   const visca = net.createServer((s) => {
@@ -36,12 +37,19 @@ export async function fakeCamera({ user = "admin", pass = "secret" } = {}) {
     const a = req.headers.authorization || "";
     const f = {};
     for (const m of a.matchAll(/(\w+)="?([^",]*)"?/g)) f[m[1]] = m[2];
-    const ha1 = sha(`${user}:cam:${pass}`), ha2 = sha(`GET:${f.uri}`);
+    const ha1 = sha(`${user}:cam:${pass}`), ha2 = sha(`${req.method}:${f.uri}`);
     const ok = a.startsWith("Digest") && f.algorithm === "SHA-256" && f.response === sha(`${ha1}:${nonce}:${f.nc}:${f.cnonce}:${f.qop}:${ha2}`) && f.uri === req.url;
     cam.http.push({ url: req.url, ok });
     if (!ok) { res.writeHead(401, { "WWW-Authenticate": `Digest realm="cam", charset="UTF-8", algorithm="SHA-256", nonce="${nonce}", qop="auth"` }); return res.end(); }
     if (req.url === "/snapshot.jpg") { res.writeHead(200, { "Content-Type": "image/jpeg" }); return res.end(Buffer.from([0xff, 0xd8, 0xff, 0xd9])); }
-    if (req.url.startsWith("/cgi-bin/ptzctrl.cgi?post_image_value&autotrack&")) { cam.tracking = req.url.endsWith("&2"); res.writeHead(200); return res.end("ok"); }
+    if (req.url.startsWith("/cgi-bin/ptzctrl.cgi?post_image_value&autotrack&")) { cam.tracking = req.url.endsWith("&2"); cam.cgiUsed = (cam.cgiUsed || 0) + 1; res.writeHead(200); return res.end("ok"); }
+    if (req.url === "/api/v1/control/track" && cam.restApi !== false) {
+      if (req.method === "GET") { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify(cam.track)); }
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => { cam.track = JSON.parse(body); cam.tracking = cam.track.trackMode === "tracking"; res.writeHead(200, { "Content-Type": "application/json" }); res.end("{}"); });
+      return;
+    }
     res.writeHead(404); res.end();
   });
   await new Promise((r) => web.listen(0, "127.0.0.1", r));

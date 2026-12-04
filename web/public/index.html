@@ -30,6 +30,11 @@
         <button id="trackOn" class="big go">Track</button>
         <button id="trackOff" class="big">Stop tracking</button>
       </div>
+      <div class="seg" id="trackSize" role="group" aria-label="Tracking shot size">
+        <button data-size="closeup">Close</button>
+        <button data-size="mediumshot">Waist</button>
+        <button data-size="longshot">Full</button>
+      </div>
       <p id="trackState" class="muted">Uses the camera's own auto tracking.</p>
     </div>
 
@@ -55,6 +60,32 @@
         <button type="submit">Save where it is</button>
       </form>
       <p class="muted"><b>Follow</b> goes to the shot, then turns on tracking for whoever it frames.</p>
+
+      <h3>Two people</h3>
+      <form id="twoForm" class="two">
+        <select id="twoA" aria-label="First person"></select>
+        <select id="twoB" aria-label="Second person"></select>
+        <input id="twoName" placeholder="Name, e.g. Pastor + Worship" maxlength="40" autocomplete="off">
+        <button type="submit">Make two-person shot</button>
+      </form>
+      <p id="twoNote" class="muted">Pick two people's shots. The camera frames both; <b>Follow</b> keeps them in frame with the camera's AutoFraming. Needs Stage Scan calibration.</p>
+    </div>
+
+    <div class="card" id="scanCard">
+      <h2>Stage Scan</h2>
+      <p id="scanState" class="muted">…</p>
+      <div class="row">
+        <select id="scanSize" aria-label="Shot size for each person">
+          <option value="shoulders">Close (shoulders up)</option>
+          <option value="waist" selected>Waist up</option>
+          <option value="full">Full length</option>
+        </select>
+        <button id="scanBtn" class="go">Scan stage</button>
+        <button id="calBtn" class="ghost">Calibrate camera</button>
+      </div>
+      <p id="scanProgress" class="muted"></p>
+      <ul id="people"></ul>
+      <button id="savePeople" class="go" hidden>Save shots for named people</button>
     </div>
 
     <details class="card">
@@ -70,7 +101,7 @@
     <h2>Setup</h2>
     <div id="camRows"></div>
     <button type="button" id="addCam" class="ghost">Add camera</button>
-    <p class="muted">The camera login is the one for its web page (default admin / admin). It's kept only on this Mac. Leave the password empty to keep the saved one.</p>
+    <p class="muted">The camera login is the one for its web page. The password goes in this Mac's Keychain. Leave the password empty to keep the saved one.</p>
     <div class="row end">
       <button value="cancel" class="ghost">Cancel</button>
       <button id="saveSetup" value="save" class="go">Save</button>
@@ -79,5 +110,6 @@
 </dialog>
 
 <script src="app.js" type="module"></script>
+<script src="stagescan.js" type="module"></script>
 </body>
 </html>
