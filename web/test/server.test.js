@@ -9,12 +9,13 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fakeCamera } from "./fake-camera.js";
+import { fakeAtem } from "./fake-atem.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = 18000 + Math.floor(Math.random() * 1000);
 const base = `http://127.0.0.1:${PORT}`;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-let cam, server, configFile;
+let cam, server, configFile, atem;
 
 const get = async (p) => (await fetch(base + p)).json();
 const post = async (p, b = {}) => (await fetch(base + p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) })).json();
@@ -22,12 +23,13 @@ const sent = (prefix) => cam.commands.filter((m) => prefix.every((b, i) => m[i] 
 
 before(async () => {
   cam = await fakeCamera();
+  atem = await fakeAtem();
   configFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cc-")), "config.json");
-  fs.writeFileSync(configFile, JSON.stringify({ cameras: [{ id: "cam1", name: "Cam 1", host: "127.0.0.1", viscaPort: cam.viscaPort, httpPort: cam.httpPort, login: { user: "admin", pass: "secret" }, shots: [] }] }));
+  fs.writeFileSync(configFile, JSON.stringify({ atem: { host: "127.0.0.1", port: atem.port }, cameras: [{ id: "cam1", name: "Cam 1", host: "127.0.0.1", atemInput: 3, viscaPort: cam.viscaPort, httpPort: cam.httpPort, login: { user: "admin", pass: "secret" }, shots: [] }] }));
   server = spawn(process.execPath, [path.join(here, "..", "server.js")], { env: { ...process.env, PORT: String(PORT), CAMERA_CONTROL_CONFIG: configFile, CAMERA_CONTROL_NO_KEYCHAIN: "1", CAMERA_CONTROL_NO_VIDEO: "1", CAMERA_CONTROL_NO_DOWNLOAD: "1" }, stdio: "ignore" });
   for (let i = 0; i < 50; i++) { try { if ((await get("/api/state")).cameras[0].online) break; } catch {} await wait(100); }
 });
-after(() => { server?.kill(); cam?.close(); });
+after(() => { server?.kill(); cam?.close(); atem?.close(); });
 
 test("connects over VISCA and serves the page", async () => {
   const s = await get("/api/state");
@@ -102,6 +104,7 @@ test("tracking shot size changes only that setting", async () => {
   assert.equal(cam.track.trackingZoomLevel, "closeup");
   assert.equal(cam.track.trackMode, "off");
   assert.equal(cam.track.password, undefined);
+  assert.equal(cam.track.verticalComposition, "top", "put back after the camera reset it to center");
 });
 
 test("if the settings call isn't there, the fallback command closes the menu again", async () => {
@@ -134,4 +137,36 @@ test("reconnects on its own after the camera drops the connection (e.g. a reboot
   assert.equal((await get("/api/state")).cameras[0].online, false);
   for (let i = 0; i < 50 && !(await get("/api/state")).cameras[0].online; i++) await wait(100);
   assert.equal((await get("/api/state")).cameras[0].online, true);
+});
+
+test("ATEM tally: the camera's light follows its input on program, and the link only listens", async () => {
+  const tallyCmd = (on) => [0x81, 0x0a, 0x02, 0x02, on ? 0x02 : 0x03, 0xff].join(",");
+  const lastTally = () => cam.commands.filter((m) => m[0] === 0x81 && m[1] === 0x0a && m[2] === 0x02).at(-1)?.join(",");
+  for (let i = 0; i < 50 && !(await get("/api/state")).atem?.online; i++) await wait(100);
+  assert.equal((await get("/api/state")).atem.online, true);
+  atem.program = 3; atem.sendTally();
+  await wait(300);
+  let st = (await get("/api/state")).cameras[0];
+  assert.equal(st.live, true);
+  assert.equal(lastTally(), tallyCmd(true), "tally on");
+  atem.program = 1; atem.sendTally();
+  await wait(300);
+  assert.equal((await get("/api/state")).cameras[0].live, false);
+  assert.equal(lastTally(), tallyCmd(false), "tally off");
+  // Everything we sent the switcher is a hello or an acknowledgement (no commands).
+  for (const m of atem.received) assert.ok(((m[0] >> 3) & 0x12) && m.length <= 20, `only hellos and acks: ${m.toString("hex")}`);
+});
+
+test("the Live rule: a camera on program doesn't move unless the operator says so", async () => {
+  atem.program = 3; atem.sendTally();
+  await wait(300);
+  const before = cam.commands.length;
+  const r = await post("/api/cam/cam1/goto", { pan: 10, tilt: 0, zoom: 0 });
+  assert.equal(r.live, true);
+  assert.equal(cam.commands.slice(before).filter((m) => m[1] === 0x01 && m[2] === 0x06 && m[3] === 0x02).length, 0, "no move sent");
+  assert.equal((await post("/api/cam/cam1/drive", { pan: 0, tilt: 0 })).ok, true, "stopping is always allowed");
+  assert.equal((await post("/api/cam/cam1/tracking", { on: false })).ok, true, "tracking off is always allowed");
+  assert.equal((await post("/api/cam/cam1/goto", { pan: 10, tilt: 0, zoom: 0, allowLive: true })).ok, true);
+  atem.program = 1; atem.sendTally();
+  await wait(300);
 });

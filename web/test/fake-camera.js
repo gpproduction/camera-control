@@ -47,7 +47,7 @@ export async function fakeCamera({ user = "admin", pass = "secret" } = {}) {
       if (req.method === "GET") { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify(cam.track)); }
       let body = "";
       req.on("data", (c) => (body += c));
-      req.on("end", () => { cam.track = JSON.parse(body); cam.tracking = cam.track.trackMode === "tracking"; res.writeHead(200, { "Content-Type": "application/json" }); res.end("{}"); });
+      req.on("end", () => { const next = JSON.parse(body); if (next.trackingZoomLevel !== cam.track.trackingZoomLevel) next.verticalComposition = "center"; cam.track = next; cam.tracking = cam.track.trackMode === "tracking"; res.writeHead(200, { "Content-Type": "application/json" }); res.end("{}"); });
       return;
     }
     res.writeHead(404); res.end();

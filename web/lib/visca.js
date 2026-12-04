@@ -139,6 +139,9 @@ export class Visca extends EventEmitter {
   home() { return this.send([0x81, 0x01, 0x06, 0x04, 0xff]); }
   recall(n) { return this.send([0x81, 0x01, 0x04, 0x3f, 0x02, clamp(n, 0, 254), 0xff]); }
   store(n) { return this.send([0x81, 0x01, 0x04, 0x3f, 0x01, clamp(n, 0, 254), 0xff]); }
+  /** The camera's tally light (PTZOptics CAM_TallyLight: 02 always on, 03 normal/off). */
+  tally(on) { return this.send([0x81, 0x0a, 0x02, 0x02, on ? 0x02 : 0x03, 0xff]); }
+
   /** Closes the camera's on-screen menu (so it never shows on the program output). */
   menuOff() { return this.send([0x81, 0x01, 0x06, 0x06, 0x03, 0xff]); }
   focusOnce() { return this.send([0x81, 0x01, 0x04, 0x18, 0x01, 0xff]); }

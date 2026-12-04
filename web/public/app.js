@@ -19,7 +19,15 @@ async function api(path, body) {
   }
   return r.json();
 }
-const camApi = (p, body) => api(`/api/cam/${cam().id}/${p}`, body);
+// Moves on a camera that's on Live (ATEM program) are refused unless the operator agrees.
+async function camApi(p, body) {
+  const r = await api(`/api/cam/${cam().id}/${p}`, body);
+  if (r?.live && body && !body.allowLive) {
+    if (!confirm(`${r.error}\n\nMove it anyway? This will show on the program output.`)) return { ok: false, cancelled: true };
+    return api(`/api/cam/${cam().id}/${p}`, { ...body, allowLive: true });
+  }
+  return r;
+}
 
 // ---------- state ----------
 
@@ -37,9 +45,14 @@ function render() {
     return;
   }
   camId = c.id; pick.value = c.id;
+  $("#atemPill").hidden = !state.atem;
+  if (state.atem) { $("#atemPill").textContent = state.atem.online ? "ATEM" : "ATEM offline"; $("#atemPill").className = "pill " + (state.atem.online ? "on" : "off"); }
   $("#conn").textContent = c.online ? "Connected" : "Not connected";
   $("#conn").className = "pill " + (c.online ? "on" : "off");
   $(".frame").classList.toggle("tracking", c.tracking === true);
+  $(".frame").classList.toggle("live", !!c.live);
+  $("#onair").textContent = c.live ? "LIVE" : c.preview ? "PREVIEW" : "";
+  $("#onair").className = "onair " + (c.live ? "live" : c.preview ? "pv" : "");
   $("#trackState").textContent = c.tracking === true ? "Tracking is on (camera's own tracking)." : c.tracking === false ? "Tracking is off." : "Uses the camera's own auto tracking.";
   $("#shots").innerHTML = c.shots.length ? c.shots.map((s) => `
     <li><span title="${s.preset != null ? `Camera preset ${s.preset}` : "Saved position"}">${esc(s.name)}</span>
@@ -146,12 +159,19 @@ function setVec(e) {
   const curve = (v) => Math.sign(v) * Math.max(0, (Math.abs(v) - 0.08) / 0.92) ** 2;
   driveVec = { pan: curve(x), tilt: curve(-y) };
 }
+let allowLiveDrive = false;
 pad.addEventListener("pointerdown", async (e) => {
   pad.setPointerCapture(e.pointerId);
   setVec(e);
+  allowLiveDrive = false;
+  if (cam()?.live) {
+    if (!confirm(`${cam().name} is on Live. Move it anyway? This will show on the program output.`)) { knob.style.transform = ""; return; }
+    allowLiveDrive = true;
+  }
   if (cam()?.tracking) tracking(false);
-  camApi("drive", driveVec);
-  driving = setInterval(() => camApi("drive", driveVec), 200);
+  const send = () => api(`/api/cam/${cam().id}/drive`, { ...driveVec, allowLive: allowLiveDrive });
+  send();
+  driving = setInterval(send, 200);
 });
 pad.addEventListener("pointermove", (e) => { if (driving) setVec(e); });
 const release = () => { if (!driving) return; clearInterval(driving); driving = null; knob.style.transform = ""; camApi("stop", {}); };
@@ -162,7 +182,13 @@ window.addEventListener("blur", release);
 for (const b of document.querySelectorAll("[data-zoom]")) {
   let t = null;
   const v = Number(b.dataset.zoom) * 0.6;
-  const start = (e) => { e.preventDefault(); camApi("zoom", { v }); t = setInterval(() => camApi("zoom", { v }), 200); };
+  const start = (e) => {
+    e.preventDefault();
+    const allowLive = cam()?.live ? confirm(`${cam().name} is on Live. Zoom anyway? This will show on the program output.`) : false;
+    if (cam()?.live && !allowLive) return;
+    const send = () => api(`/api/cam/${cam().id}/zoom`, { v, allowLive });
+    send(); t = setInterval(send, 200);
+  };
   const end = () => { if (t) { clearInterval(t); t = null; camApi("zoom", { v: 0 }); } };
   b.addEventListener("pointerdown", start);
   b.addEventListener("pointerup", end);
@@ -210,6 +236,8 @@ function camRow(c = {}) {
     <input name="viscaPort" placeholder="VISCA port" value="${esc(c.viscaPort || 5678)}">
     <input name="user" placeholder="Login" value="${esc(c.user || "")}" autocomplete="off">
     <input name="password" type="password" placeholder="${c.hasPassword ? "Password (saved)" : "Password"}" autocomplete="new-password">
+    <input name="atemInput" placeholder="ATEM input, e.g. 1" inputmode="numeric" value="${esc(c.atemInput ?? "")}">
+    <label class="check"><input name="tally" type="checkbox" ${c.tally !== false ? "checked" : ""}> Tally light</label>
     <button type="button" class="ghost" data-remove>Remove</button>`;
   d.querySelector("[data-remove]").onclick = () => d.remove();
   return d;
@@ -218,6 +246,7 @@ $("#setupBtn").onclick = async () => {
   const s = await api("/api/setup");
   const rows = $("#camRows"); rows.innerHTML = "";
   (s.cameras.length ? s.cameras : [{}]).forEach((c) => rows.append(camRow(c)));
+  $("#atemHost").value = s.atemHost || "";
   $("#setup").showModal();
 };
 $("#addCam").onclick = () => $("#camRows").append(camRow());
@@ -225,9 +254,10 @@ $("#setup").addEventListener("close", async () => {
   if ($("#setup").returnValue !== "save") return;
   const cameras = [...document.querySelectorAll(".camRow")].map((d) => {
     const v = (n) => d.querySelector(`[name=${n}]`).value.trim();
-    return { id: d.dataset.id || undefined, name: v("name"), host: v("host"), viscaPort: v("viscaPort"), user: v("user"), password: v("password") };
+    return { id: d.dataset.id || undefined, name: v("name"), host: v("host"), viscaPort: v("viscaPort"), user: v("user"), password: v("password"),
+             atemInput: v("atemInput"), tally: d.querySelector("[name=tally]").checked };
   });
-  await api("/api/setup", { cameras });
+  await api("/api/setup", { cameras, atemHost: $("#atemHost").value.trim() });
   refresh();
 });
 

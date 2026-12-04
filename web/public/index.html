@@ -10,6 +10,7 @@
 <header>
   <h1>Camera Control</h1>
   <select id="camPick" aria-label="Camera"></select>
+  <span id="atemPill" class="pill" hidden></span>
   <span id="conn" class="pill">…</span>
   <button id="setupBtn" class="ghost">Setup</button>
 </header>
@@ -20,6 +21,7 @@
       <img id="pic" alt="">
       <div id="picNote" class="note"></div>
       <div id="fps" class="fps"></div>
+      <div id="onair" class="onair"></div>
     </div>
   </section>
 
@@ -99,6 +101,8 @@
 <dialog id="setup">
   <form method="dialog" id="setupForm">
     <h2>Setup</h2>
+    <label class="field">ATEM switcher address (read only: for tally lights and to protect the Live camera)
+      <input id="atemHost" placeholder="e.g. 192.168.1.15" autocomplete="off"></label>
     <div id="camRows"></div>
     <button type="button" id="addCam" class="ghost">Add camera</button>
     <p class="muted">The camera login is the one for its web page. The password goes in this Mac's Keychain. Leave the password empty to keep the saved one.</p>

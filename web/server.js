@@ -11,6 +11,7 @@ import { cameraGet, cameraRequest } from "./lib/http.js";
 import { getPassword, setPassword, deletePassword, accessKey, sameKey } from "./lib/secrets.js";
 import { VideoFeed, findFfmpeg } from "./lib/video.js";
 import { Vendor } from "./lib/vendor.js";
+import { Atem } from "./lib/atem.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG = process.env.CAMERA_CONTROL_CONFIG || path.join(here, "config.json");
@@ -41,6 +42,31 @@ const live = new Map(); // id -> { cam, visca, tracking, lastTrackReply, driveTi
 const log = [];
 function note(s) { log.unshift(`${new Date().toLocaleTimeString()}  ${s}`); log.length = Math.min(log.length, 100); console.log(s); }
 
+// ---------- ATEM (read only: which input is on program, for tally and the Live rule) ----------
+
+let atem = null;
+function startAtem() {
+  atem?.close();
+  atem = null;
+  const host = config.atem?.host?.trim();
+  if (!host) return;
+  atem = new Atem({ host, port: Number(config.atem.port) || 9910 });
+  atem.on("state", (on) => { note(`ATEM ${host}: ${on ? "connected" : "not answering"}`); updateTally(); });
+  atem.on("tally", updateTally);
+}
+const onLive = (l) => !!(atem?.online && l.cam.atemInput && atem.isLive(l.cam.atemInput));
+const onPreview = (l) => !!(atem?.online && l.cam.atemInput && atem.isPreview(l.cam.atemInput));
+/** Lights each camera's tally while its ATEM input is on program. */
+function updateTally(force = false) {
+  for (const l of live.values()) {
+    if (!l.cam.atemInput || l.cam.tally === false) continue;
+    const want = onLive(l);
+    if (force || want !== l.tallyOn) { if (l.visca.tally(want)) l.tallyOn = want; }
+  }
+}
+// Re-send now and then, in case the camera rebooted and forgot.
+setInterval(() => updateTally(true), 15000);
+
 async function startCameras() {
   for (const l of live.values()) { l.visca.close(); l.video?.close(); }
   live.clear();
@@ -52,7 +78,7 @@ async function startCameras() {
     if (cam.login) { cam.user ??= cam.login.user; delete cam.login; moved = true; }
     const login = cam.user ? { user: cam.user, pass: (await getPassword(cam.id)) ?? "" } : null;
     const visca = new Visca({ host: cam.host, port: cam.viscaPort ?? 5678, name: cam.name });
-    visca.on("state", (on, why) => note(`${cam.name}: ${on ? "connected" : `disconnected (${why})`}`));
+    visca.on("state", (on, why) => { note(`${cam.name}: ${on ? "connected" : `disconnected (${why})`}`); if (on) setTimeout(() => updateTally(true), 500); });
     let video = null;
     if (FFMPEG) {
       try { video = new VideoFeed({ ffmpeg: FFMPEG, host: cam.host, port: cam.rtspPort ?? 554, path: cam.rtspPath ?? "/1", note: (m) => note(`${cam.name}: ${m}`) }); }
@@ -63,6 +89,7 @@ async function startCameras() {
   if (moved) saveConfig();
 }
 await startCameras();
+startAtem();
 const vendor = new Vendor(path.join(here, "vendor"), note);
 if (!process.env.CAMERA_CONTROL_NO_DOWNLOAD && !vendor.ready()) vendor.fetchAll();
 note(FFMPEG ? `Live video: using ${FFMPEG}` : "Live video off: ffmpeg not found (brew install ffmpeg). Showing still pictures instead.");
@@ -94,6 +121,24 @@ async function setTrackSettings(l, b) {
   note(`${l.cam.name}: tracking settings ${JSON.stringify(change)} → ${r.status}`);
   if (r.status !== 200) return { ok: false, error: `Camera answered ${r.status}: ${r.body.toString("utf8").slice(0, 200)}` };
   if (change.trackMode) l.tracking = change.trackMode !== "off";
+  // Remember the framing the operator chose. The Move 4K resets vertical composition to
+  // Center whenever the tracking zoom level changes (seen Dec 3), so put it back after.
+  const KEEP = ["verticalComposition", "horizontalComposition", "tiltLock"];
+  const prefs = (l.cam.trackPrefs ??= { verticalComposition: "top" });
+  let prefsChanged = false;
+  for (const k of KEEP) if (change[k] && prefs[k] !== change[k]) { prefs[k] = change[k]; prefsChanged = true; }
+  if (prefsChanged) saveConfig();
+  if (change.trackingZoomLevel) {
+    const back = await cameraRequest(l.cam.host, "/api/v1/control/track", l.login, { port: l.cam.httpPort ?? 80 });
+    let after = null; try { after = JSON.parse(back.body.toString("utf8")); } catch {}
+    const fix = {};
+    for (const k of KEEP) if (prefs[k] && after && after[k] !== prefs[k]) fix[k] = prefs[k];
+    if (after && Object.keys(fix).length) {
+      const r2 = await cameraRequest(l.cam.host, "/api/v1/control/track", l.login, { port: l.cam.httpPort ?? 80, method: "POST", json: { ...after, ...fix } });
+      note(`${l.cam.name}: camera reset ${Object.keys(fix).join(", ")}; put back ${JSON.stringify(fix)} → ${r2.status}`);
+      return { ok: true, settings: { ...after, ...fix } };
+    }
+  }
   return { ok: true, settings: next };
 }
 
@@ -187,12 +232,14 @@ const publicCam = (l) => ({
   id: l.cam.id, name: l.cam.name, host: l.cam.host, online: l.visca.online,
   tracking: l.tracking, shots: l.cam.shots.map((s) => ({ name: s.name, preset: s.preset, position: s.position ?? s.at ?? null, scanned: !!s.scanned, kind: s.kind ?? "one", members: s.members ?? null })),
   hasLogin: !!l.login?.user, video: !!l.video, calibration: l.cam.calibration ?? null,
+  atemInput: l.cam.atemInput ?? null, live: onLive(l), preview: onPreview(l), tally: l.cam.tally !== false,
 });
 
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".wasm": "application/wasm", ".task": "application/octet-stream" };
 
 const routes = {
   "GET /api/state": () => ({ cameras: [...live.values()].map(publicCam), log: log.slice(0, 30),
+    atem: config.atem?.host ? { host: config.atem.host, online: !!atem?.online, product: atem?.product || "" } : null,
     detection: vendor.ready() ? "ready" : vendor.pending ? "downloading" : vendor.error ? `unavailable: ${vendor.error}` : "missing" }),
   "POST /api/detection/fetch": async () => { await vendor.fetchAll(); return { ok: vendor.ready(), error: vendor.error }; },
 
@@ -316,7 +363,7 @@ const routes = {
   },
 
   // Setup. The camera password goes in this Mac's Keychain and is never sent back.
-  "GET /api/setup": () => ({ cameras: config.cameras.map((c) => ({ id: c.id, name: c.name, host: c.host, viscaPort: c.viscaPort ?? 5678, user: c.user ?? "", hasPassword: !!live.get(c.id)?.login?.pass })) }),
+  "GET /api/setup": () => ({ atemHost: config.atem?.host ?? "", cameras: config.cameras.map((c) => ({ id: c.id, name: c.name, host: c.host, viscaPort: c.viscaPort ?? 5678, user: c.user ?? "", hasPassword: !!live.get(c.id)?.login?.pass, atemInput: c.atemInput ?? "", tally: c.tally !== false })) }),
   "POST /api/setup": async (_, b) => {
     const old = new Map(config.cameras.map((c) => [c.id, c]));
     const next = [];
@@ -326,12 +373,17 @@ const routes = {
       if (c.password) await setPassword(id, String(c.password));
       next.push({ ...prev, id, name: String(c.name || `Cam ${i + 1}`).slice(0, 40), host: String(c.host).trim(),
                   viscaPort: Number(c.viscaPort) || 5678, httpPort: Number(c.httpPort) || prev.httpPort || 80,
-                  user: c.user ? String(c.user) : undefined, shots: prev.shots ?? [] });
+                  user: c.user ? String(c.user) : undefined, shots: prev.shots ?? [],
+                  atemInput: Number(c.atemInput) > 0 ? Math.round(Number(c.atemInput)) : undefined, tally: c.tally !== false });
     }
     for (const id of old.keys()) if (!next.some((c) => c.id === id)) await deletePassword(id);
+    for (const l of live.values()) if (l.tallyOn) l.visca.tally(false);
     config.cameras = next;
+    const atemHost = String(b.atemHost ?? "").trim();
+    config.atem = /^[A-Za-z0-9.\-]*$/.test(atemHost) && atemHost ? { host: atemHost } : undefined;
     saveConfig();
     await startCameras();
+    startAtem();
     return { ok: true };
   },
 
@@ -345,6 +397,23 @@ const routes = {
     return { visca: l.visca.online, position: await l.visca.position(), http: out, lastTracking: l.lastTrackReply };
   },
 };
+
+// The Live rule (CLAUDE.md): nothing moves a camera that's on program unless the operator
+// says so (allowLive: true, which the page asks for with a confirm).
+const MOVES = new Set(["drive", "zoom", "home", "goto", "zoom-end", "shot/recall"]);
+for (const key of Object.keys(routes)) {
+  const what = key.replace("POST /api/cam/:id/", "");
+  const moves = key.startsWith("POST /api/cam/:id/") && (MOVES.has(what) || what === "tracking");
+  if (!moves) continue;
+  const fn = routes[key];
+  routes[key] = (l, b) => {
+    const starts = what !== "tracking" || b.on; // turning tracking off never moves anything
+    if (starts && onLive(l) && !b.allowLive && !(what === "drive" && !b.pan && !b.tilt) && !(what === "zoom" && !b.v)) {
+      return { ok: false, live: true, error: `${l.cam.name} is on Live (ATEM input ${l.cam.atemInput}).` };
+    }
+    return fn(l, b);
+  };
+}
 
 async function snapshot(l, res) {
   try {
@@ -398,7 +467,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 // Never leave a camera moving when the server stops.
-for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { for (const l of live.values()) { l.visca.stop(); l.visca.zoom(0); l.video?.close(); } setTimeout(() => process.exit(0), 200); });
+for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { atem?.close(); for (const l of live.values()) { l.visca.stop(); l.visca.zoom(0); if (l.tallyOn) l.visca.tally(false); l.video?.close(); } setTimeout(() => process.exit(0), 200); });
 
 server.listen(PORT, HOST, () => {
   note(`Camera Control running: open http://localhost:${PORT}`);

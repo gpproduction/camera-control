@@ -12,7 +12,9 @@ Camera tools for our church production booth. Two parts live in this repo:
   tracker (`Sources/CameraControl/Tracker.swift`) and Stage Scan framing math
   (`Sources/CameraControl/StageScan.swift`, `ShotMath`). Don't delete it.
 
-Switching is done by a separate ATEM app. This project does not control the ATEM.
+Switching is done by a separate ATEM app. This project does not control the ATEM: the web
+app only *listens* to it (`web/lib/atem.js`, hello + acks only) to light the camera's tally
+and to refuse moving a camera that's on program (unless the operator confirms).
 
 ## Hardware
 
@@ -55,6 +57,11 @@ One camera today; more may be added, so keep camera config a list.
     → Display Info: Off), which "enables or disables text box overlays in the video stream".
     Keep it Off on cameras that feed the switcher.
   - No VISCA command for tracking is documented. IR remote: F3 tracking on, F4 off.
+  - **The camera resets verticalComposition to "center" whenever trackingZoomLevel changes**
+    (verified Dec 3). The app remembers the operator's composition/tilt lock
+    (`trackPrefs` in config) and puts it back after each size change.
+  - Tally light: VISCA `81 0A 02 02 02 FF` on, `81 0A 02 02 03 FF` normal/off (accepted on
+    this camera; Sony's `81 7E 01 0A …` is rejected).
   - Vertical composition **Top** gives the least headroom; it still leaves a lot.
     **Tilt Lock On** (pan only, height set by hand) framed best in testing.
   - Its motion is much smoother than Churchfront's tracker on this camera.

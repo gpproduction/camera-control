@@ -70,6 +70,10 @@ Camera Control. It reads the camera's RTSP stream (`rtsp://<camera>:554/1`, no l
   (to a shot named "Stage" or "Wide" if you saved one), finds everyone, and you type names.
   **Save shots for named people** makes a shot per person. The first scan downloads the
   person-detection model (~19 MB) onto the production Mac.
+- **Tally and Live:** in **Setup**, enter the ATEM's address and each camera's ATEM input.
+  The camera's tally light then comes on when that input is on program, the picture shows
+  LIVE/PREVIEW, and the app asks before moving a camera that's on Live. It only listens to
+  the ATEM; switching stays in your ATEM app.
 - Moving the joystick turns tracking off. If the page loses contact while the joystick is
   held, the camera stops on its own within 0.6 s. Stopping the server stops the camera.
 - **Status → Check camera** shows which camera commands answer.

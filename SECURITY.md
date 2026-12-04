@@ -29,6 +29,9 @@ release notes if you'd like.
   by the signed-in user; git ignores it). Anyone with the key can move the cameras, so share the
   link only with operators, and keep the Mac on the production network, never forwarded from
   the internet. The page and API are plain HTTP on the local network.
+- **ATEM link is listen-only.** The web app connects to the switcher (UDP 9910) only to read
+  tally; it sends the protocol's hello and acknowledgements, never a switcher command. A test
+  checks this.
 - **Outside code the web app uses** (no npm packages): **ffmpeg**, if installed on the Mac,
   for live video (run with fixed arguments, no shell; the camera address is checked first).
   **MediaPipe pose** (Google, Apache 2.0) for Stage Scan: `web/lib/vendor.js` downloads pinned
