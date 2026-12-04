@@ -67,6 +67,14 @@ One camera today; more may be added, so keep camera config a list.
     NDI Scan Converter, found "PTZOPTICS (Chan 1, 192.168.1.190)"). The blue Power light has no
     off setting (OSD Setup → Other → Tally Mode only enables tally commands). The app uses NDI once the helper
     finds the camera, VISCA green until then. Resending VISCA tally often blinks Standby: send on change only.
+  - Picture settings over VISCA (PTZOptics list), **all answered by the real camera Dec 4**:
+    WB mode `81 09 04 35` (it was 03 One Push), colour temp `04 20` (0x31 = 7400 K; 0..0x37 =
+    2500..8000 K), R/B tuning `04 12`/`04 13` (set with `81 0A 01 12/13 pq`), saturation `04 49`,
+    hue `04 4F`, brightness `04 A1`, AE mode `04 39` (full auto), ExpComp on. Setting them is
+    not yet tried on the real camera. Match Color (`web/public/match.js`) uses them with stills
+    from OBS (read-only obs-websocket, `web/lib/obs.js`); OBS's WebSocket is on (port 4455) on
+    the production Mac. **Close (`closeup`) ignores verticalComposition "top"** (verified Dec 4:
+    POST answers "top", GET shows "center"); Medium and Full keep it.
   - Vertical composition **Top** gives the least headroom; it still leaves a lot.
     **Tilt Lock On** (pan only, height set by hand) framed best in testing.
   - Its motion is much smoother than Churchfront's tracker on this camera.

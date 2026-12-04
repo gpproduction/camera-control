@@ -140,3 +140,28 @@ dialog.signin input { width: 100%; font-size: 17px; margin: 6px 0 4px; }
 fieldset.access { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px 12px; margin: 12px 0; }
 fieldset.access legend { padding: 0 6px; font-weight: 600; font-size: 13px; }
 fieldset.access input { flex: 1; min-width: 140px; }
+
+/* Match Color window */
+.matchpage { display: block; max-width: 1400px; margin: 0 auto; }
+.matchgrid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; align-items: start; }
+@media (max-width: 900px) { .matchgrid { grid-template-columns: 1fr; } }
+.matchgrid .side { display: grid; gap: 14px; }
+.matchgrid .side .step { margin: 0; }
+.canvaswrap { position: relative; margin-top: 10px; background: #000; border-radius: 8px; overflow: hidden; }
+.canvaswrap canvas { display: block; width: 100%; height: auto; cursor: crosshair; touch-action: none; }
+.canvaswrap p { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; }
+b.ref, span.ref { color: #4ea1ff; } b.ptz, span.ptz { color: #ff9d3b; }
+.swatches { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; text-align: center; font-size: 12px; font-weight: 600; }
+.sw { height: 56px; border-radius: 8px; border: 1px solid var(--line); margin-bottom: 4px; }
+table.cmp { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.cmp td { padding: 4px 0; border-bottom: 1px solid var(--line); }
+table.cmp td:first-child { color: var(--muted); width: 90px; }
+td.good { color: #7ee2a8; font-weight: 600; } td.warn { color: #e9b44c; font-weight: 600; }
+.slider { display: grid; grid-template-columns: 78px 1fr 48px; align-items: center; gap: 8px; font-size: 13px; margin: 6px 0; }
+.slider input { padding: 0; accent-color: var(--accent); }
+.slider b { font-family: ui-monospace, Menlo, monospace; font-size: 12px; text-align: right; }
+.looks { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 6px; }
+.looks li { display: flex; align-items: center; gap: 8px; }
+.looks li span:first-child { flex: 1; }
+.pill.live { background: #5b1d1d; color: #ffb3b3; }
+details.step > summary { cursor: pointer; font-weight: 600; font-size: 15px; }

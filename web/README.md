@@ -9,7 +9,7 @@ No npm packages: just Node.js.
 
 ## Install on the production Mac
 
-1. Install Node.js LTS (20 or newer) from <https://nodejs.org>.
+1. Install Node.js LTS (22 or newer) from <https://nodejs.org>.
 2. Get this repository onto the Mac (GitHub Desktop, or `git clone`), then in Terminal:
 
    ```sh
@@ -82,6 +82,16 @@ Camera Control. It reads the camera's RTSP stream (`rtsp://<camera>:554/1`, no l
   **Save shots and names** makes a shot per person (replacing the last scan's shots; shots you
   made yourself are kept). **Try the shot** sends the camera there to check it. The first scan downloads the
   person-detection model (~19 MB) onto the production Mac.
+- **Match Color** (button at the top right) makes the PTZ look like the Canon cameras. It
+  takes stills from OBS (which already has the ATEM's feed), so connect it once under
+  **OBS connection** (in OBS: Tools → WebSocket Server Settings → Enable; the password is in
+  "Show Connect Info"; it's kept in the Keychain) and pick the source with the ATEM feed. Put a
+  gray card or white paper where both cameras see it, **Grab picture**, drag a box on the card
+  in the Canon's picture and in the PTZ's, and press **Match**: it sets the PTZ to Kelvin white
+  balance and adjusts Kelvin, red/blue fine tuning and brightness, checking a new still after
+  each change (about a minute). The ATEM multiview shows every camera at once; with only the
+  program feed, grab the Canon, tick **Hold the Canon numbers**, then put the PTZ on program.
+  Sliders adjust each setting by hand; **Looks** saves the settings to put back later.
 - **Tally and Live:** in **Setup**, enter the ATEM's address and each camera's ATEM input.
   The camera's tally light then shows red when that input is on program and green on
   preview (sent over NDI: needs NDI Tools on the production Mac; the helper in `native/` is

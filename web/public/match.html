@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Match Color · Camera Control</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="matchwin">
+<header>
+  <h1>Match Color</h1>
+  <span id="camName" class="pill">…</span>
+</header>
+
+<main class="matchpage">
+  <p class="purpose">Makes the PTZ look like your Canon cameras. Put a gray card (or plain white paper) where both cameras see it, under the service lights.
+    Grab a picture from OBS, draw a box on the card in the <b class="ref">Canon</b>'s picture and in the <b class="ptz">PTZ</b>'s picture, then press <b>Match</b>.
+    The ATEM's multiview in OBS shows both at once; with the program feed, grab the Canon, tick <i>Hold the Canon numbers</i>, then put the PTZ on program.</p>
+
+  <div class="matchgrid">
+    <section class="step picstep">
+      <div class="row">
+        <select id="source" aria-label="OBS source"></select>
+        <button id="grab">Grab picture</button>
+        <label class="check nomargin"><input type="checkbox" id="keep"> Keep grabbing</label>
+        <span id="grabState" class="muted nomargin"></span>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <span class="muted nomargin">Draw a box on the card:</span>
+        <div class="seg" id="drawWhich" role="group" aria-label="Which box to draw">
+          <button data-which="ref" class="on">Canon</button>
+          <button data-which="ptz">PTZ</button>
+        </div>
+      </div>
+      <div class="canvaswrap"><canvas id="pic" width="1280" height="720"></canvas><p id="picHint" class="muted">Press Grab picture.</p></div>
+    </section>
+
+    <div class="side">
+      <section class="step">
+        <h2>Compare</h2>
+        <div class="swatches">
+          <div><div id="swRef" class="sw"></div><span class="ref">Canon</span></div>
+          <div><div id="swPtz" class="sw"></div><span class="ptz">PTZ</span></div>
+        </div>
+        <table class="cmp">
+          <tr><td>Warmth</td><td id="cWarm">–</td></tr>
+          <tr><td>Tint</td><td id="cTint">–</td></tr>
+          <tr><td>Brightness</td><td id="cLum">–</td></tr>
+          <tr><td>Difference</td><td id="cScore">–</td></tr>
+        </table>
+        <label class="check"><input type="checkbox" id="hold"> Hold the Canon numbers (for grabbing one camera at a time)</label>
+        <div class="row">
+          <button id="match" class="go">Match</button>
+          <button id="stopMatch" class="ghost" hidden>Stop</button>
+          <span id="matchState" class="muted nomargin"></span>
+        </div>
+        <p class="muted small">Match switches the PTZ to Kelvin white balance and adjusts its Kelvin, red/blue fine tuning and brightness, checking a new picture after each change (about a minute).</p>
+      </section>
+
+      <section class="step">
+        <h2>PTZ picture</h2>
+        <label class="field">White balance
+          <select id="wb">
+            <option value="var">Kelvin (VAR)</option><option value="auto">Auto</option><option value="indoor">Indoor (3200K)</option>
+            <option value="outdoor">Outdoor (5600K)</option><option value="onepush">One Push</option><option value="manual">Manual</option>
+          </select></label>
+        <div class="slider"><span>Kelvin</span><input id="kelvin" type="range" min="2500" max="8000" step="100"><b id="kelvinV"></b></div>
+        <div class="slider"><span>Red</span><input id="rTune" type="range" min="-10" max="10" step="1"><b id="rTuneV"></b></div>
+        <div class="slider"><span>Blue</span><input id="bTune" type="range" min="-10" max="10" step="1"><b id="bTuneV"></b></div>
+        <div class="slider"><span>Saturation</span><input id="saturation" type="range" min="0" max="14" step="1"><b id="saturationV"></b></div>
+        <div class="slider"><span>Hue</span><input id="hue" type="range" min="0" max="14" step="1"><b id="hueV"></b></div>
+        <div class="slider"><span>Brightness</span><input id="brightness" type="range" min="0" max="14" step="1"><b id="brightnessV"></b></div>
+        <p class="muted small">Kelvin and Red/Blue only apply in Kelvin (VAR) mode. Brightness works with the camera's auto exposure.</p>
+      </section>
+
+      <section class="step">
+        <h2>Looks</h2>
+        <form id="lookForm" class="row">
+          <input id="lookName" placeholder="Name, e.g. Sunday morning" maxlength="40" autocomplete="off">
+          <button>Save look</button>
+        </form>
+        <ul id="looks" class="looks"></ul>
+        <p class="muted small">A look saves the PTZ's picture settings, to put back with one press when the lights change.</p>
+      </section>
+
+      <details class="step" id="obsBox">
+        <summary>OBS connection</summary>
+        <p id="obsState" class="muted"></p>
+        <div class="row">
+          <input id="obsHost" placeholder="127.0.0.1" aria-label="OBS address">
+          <input id="obsPort" placeholder="4455" inputmode="numeric" aria-label="OBS port" style="max-width:90px">
+        </div>
+        <input id="obsPw" type="password" placeholder="OBS WebSocket password" autocomplete="off" style="margin-top:8px">
+        <div class="row" style="margin-top:8px"><button id="obsSave" class="ghost">Connect</button></div>
+        <p class="muted small">In OBS: Tools → WebSocket Server Settings → Enable WebSocket server; "Show Connect Info" shows the password. The password is kept in the production Mac's Keychain. Camera Control only reads stills from OBS; it never switches scenes or touches the stream.</p>
+      </details>
+    </div>
+  </div>
+</main>
+
+<script src="match.js" type="module"></script>
+</body>
+</html>

@@ -143,6 +143,41 @@ export class Visca extends EventEmitter {
   tally(on) { return this.send([0x81, 0x0a, 0x02, 0x02, on ? 0x02 : 0x03, 0xff]); }
 
   /** Closes the camera's on-screen menu (so it never shows on the program output). */
+  // ---------- picture settings (for Match Color) ----------
+  // PTZOptics VISCA list; all read back from the Move 4K on Dec 4. Values are the camera's own
+  // steps: kelvin 0..55 = 2500..8000 K in 100 K steps, tunings 0..20 = -10..+10, saturation
+  // 0..14 = 60..200 %, hue 0..14 = -14..+14°, brightness 0..14.
+  static WB = { auto: 0x00, indoor: 0x01, outdoor: 0x02, onepush: 0x03, manual: 0x05, var: 0x20 };
+
+  async color() {
+    const one = async (b) => { const m = await this.inquire([0x81, 0x09, 0x04, b, 0xff], 4); return m ? m[2] : null; };
+    const word = async (b) => { const m = await this.inquire([0x81, 0x09, 0x04, b, 0xff], 7); return m ? ((m[4] & 0x0f) << 4) | (m[5] & 0x0f) : null; };
+    const wb = await one(0x35);
+    const k = await one(0x20);
+    const c = {
+      wb: Object.keys(Visca.WB).find((n) => Visca.WB[n] === wb) ?? null,
+      kelvin: k == null ? null : 2500 + k * 100,
+      rTune: (await word(0x12)) ?? null, bTune: (await word(0x13)) ?? null,
+      saturation: await word(0x49), hue: await word(0x4f), brightness: await word(0xa1),
+    };
+    if (c.rTune != null) c.rTune -= 10;
+    if (c.bTune != null) c.bTune -= 10;
+    return c;
+  }
+
+  /** Any of { wb, kelvin, rTune, bTune, saturation, hue, brightness }. */
+  setColor(c) {
+    const lim = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v))));
+    if (c.wb != null && c.wb in Visca.WB) this.send([0x81, 0x01, 0x04, 0x35, Visca.WB[c.wb], 0xff]);
+    if (c.kelvin != null) { const k = lim((c.kelvin - 2500) / 100, 0, 55); this.send([0x81, 0x01, 0x04, 0x20, k >> 4, k & 0x0f, 0xff]); }
+    if (c.rTune != null) this.send([0x81, 0x0a, 0x01, 0x12, lim(c.rTune, -10, 10) + 10, 0xff]);
+    if (c.bTune != null) this.send([0x81, 0x0a, 0x01, 0x13, lim(c.bTune, -10, 10) + 10, 0xff]);
+    if (c.saturation != null) this.send([0x81, 0x01, 0x04, 0x49, 0, 0, 0, lim(c.saturation, 0, 14), 0xff]);
+    if (c.hue != null) this.send([0x81, 0x01, 0x04, 0x4f, 0, 0, 0, lim(c.hue, 0, 14), 0xff]);
+    if (c.brightness != null) { const b = lim(c.brightness, 0, 14); this.send([0x81, 0x01, 0x04, 0xa1, 0, 0, b >> 4, b & 0x0f, 0xff]); }
+    return true;
+  }
+
   menuOff() { return this.send([0x81, 0x01, 0x06, 0x06, 0x03, 0xff]); }
   focusOnce() { return this.send([0x81, 0x01, 0x04, 0x18, 0x01, 0xff]); }
 }

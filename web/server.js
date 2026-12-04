@@ -13,6 +13,7 @@ import { VideoFeed, findFfmpeg } from "./lib/video.js";
 import { Vendor } from "./lib/vendor.js";
 import { Atem } from "./lib/atem.js";
 import { NdiTally } from "./lib/ndi-tally.js";
+import { Obs } from "./lib/obs.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG = process.env.CAMERA_CONTROL_CONFIG || path.join(here, "config.json");
@@ -245,6 +246,7 @@ const publicCam = (l) => ({
   hasLogin: !!l.login?.user, video: !!l.video, calibration: l.cam.calibration ?? null,
   atemInput: l.cam.atemInput ?? null, live: onLive(l), preview: onPreview(l), tally: l.cam.tally !== false,
   liveGuard: l.cam.liveGuard !== false,
+  looks: (l.cam.looks ?? []).map((x) => ({ name: x.name, color: x.color, at: x.at })),
 });
 
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".wasm": "application/wasm", ".task": "application/octet-stream" };
@@ -404,6 +406,58 @@ const routes = {
   },
 
   // Setup. The camera password goes in this Mac's Keychain and is never sent back.
+  // ---------- Match Color: stills from OBS, and the PTZ's picture settings ----------
+  // OBS runs on the production Mac and already gets the ATEM's output, so it can hand us a
+  // still with a Canon camera in it (the multiview has every camera at once). Read-only.
+  "GET /api/obs": async () => {
+    const o = config.obs ?? {};
+    const out = { host: o.host ?? "127.0.0.1", port: o.port ?? 4455, source: o.source ?? "", hasPassword: !!(await getPassword("obs")), state: obs.state, sources: null };
+    if (await obsUp()) { try { out.sources = await obs.sources(); } catch (e) { out.error = e.message; } }
+    out.state = obs.state; out.version = obs.version;
+    return out;
+  },
+  "POST /api/obs/setup": async (_, b) => {
+    const o = (config.obs ??= {});
+    if (b.host !== undefined) o.host = String(b.host).trim() || "127.0.0.1";
+    if (b.port !== undefined) o.port = Math.max(1, Math.min(65535, Number(b.port) || 4455));
+    if (b.source !== undefined) o.source = String(b.source).slice(0, 200);
+    if (typeof b.password === "string" && b.password) await setPassword("obs", b.password);
+    if (b.forgetPassword) await deletePassword("obs");
+    saveConfig();
+    obs.close();
+    return { ok: await obsUp(), state: obs.state };
+  },
+  "GET /api/cam/:id/color": async (l) => ({ ok: true, color: await l.visca.color() }),
+  "POST /api/cam/:id/color": async (l, b) => {
+    l.visca.setColor(b);
+    await new Promise((r) => setTimeout(r, 250));
+    return { ok: true, color: await l.visca.color() };
+  },
+  // Looks: a named set of picture settings, to put back later ("Sunday morning").
+  "POST /api/cam/:id/look/save": async (l, b) => {
+    const name = String(b.name ?? "").trim().slice(0, 40);
+    if (!name) return { ok: false, error: "Name the look." };
+    const color = b.color && typeof b.color === "object" ? b.color : await l.visca.color();
+    const keep = {};
+    for (const k of ["wb", "kelvin", "rTune", "bTune", "saturation", "hue", "brightness"]) if (color[k] != null) keep[k] = color[k];
+    l.cam.looks = (l.cam.looks ?? []).filter((x) => x.name.toLowerCase() !== name.toLowerCase());
+    l.cam.looks.push({ name, color: keep, at: new Date().toISOString() });
+    saveConfig();
+    return { ok: true };
+  },
+  "POST /api/cam/:id/look/apply": async (l, b) => {
+    const look = (l.cam.looks ?? []).find((x) => x.name === b.name);
+    if (!look) return { ok: false, error: "No such look." };
+    l.visca.setColor(look.color);
+    note(`${l.cam.name}: look "${look.name}"`);
+    return { ok: true };
+  },
+  "POST /api/cam/:id/look/delete": (l, b) => {
+    l.cam.looks = (l.cam.looks ?? []).filter((x) => x.name !== b.name);
+    saveConfig();
+    return { ok: true };
+  },
+
   "GET /api/setup": () => ({ atemHost: config.atem?.host ?? "", cameras: config.cameras.map((c) => ({ id: c.id, name: c.name, host: c.host, viscaPort: c.viscaPort ?? 5678, user: c.user ?? "", hasPassword: !!live.get(c.id)?.login?.pass, atemInput: c.atemInput ?? "", tally: c.tally !== false })) }),
   "POST /api/setup": async (_, b) => {
     const old = new Map(config.cameras.map((c) => [c.id, c]));
@@ -441,7 +495,8 @@ const routes = {
 // The Live rule (CLAUDE.md): nothing moves a camera that's on program unless the operator
 // says so (allowLive: true, which the page asks for with a confirm), or has turned the Live
 // warning off for that camera (liveGuard: false, the checkbox under the joystick).
-const MOVES = new Set(["drive", "zoom", "home", "goto", "zoom-end", "shot/recall"]);
+// Changing a Live camera's colour shows too, so it follows the same rule.
+const MOVES = new Set(["drive", "zoom", "home", "goto", "zoom-end", "shot/recall", "color", "look/apply"]);
 for (const key of Object.keys(routes)) {
   const what = key.replace("POST /api/cam/:id/", "");
   const moves = key.startsWith("POST /api/cam/:id/") && (MOVES.has(what) || what === "tracking");
@@ -454,6 +509,12 @@ for (const key of Object.keys(routes)) {
     }
     return fn(l, b);
   };
+}
+
+const obs = new Obs(note);
+async function obsUp() {
+  const o = config.obs ?? {};
+  return obs.connect(o.host || "127.0.0.1", o.port || 4455, (await getPassword("obs")) || "");
 }
 
 async function snapshot(l, res) {
@@ -503,6 +564,13 @@ const server = http.createServer(async (req, res) => {
       if (req.method === "POST" && url.pathname === "/api/logout") { access.signOut(given); return send(res, 200, { ok: true }); }
       if (parts[1] === "cam" && parts[3] === "snapshot" && req.method === "GET") {
         const l = camOr404(parts[2], res); if (l) await snapshot(l, res); return;
+      }
+      if (parts[1] === "obs" && parts[2] === "still" && req.method === "GET") {
+        const source = url.searchParams.get("source") || config.obs?.source;
+        if (!source) return send(res, 400, { error: "Pick the OBS source first." });
+        if (!(await obsUp())) return send(res, 502, { error: `OBS: ${obs.state}` });
+        try { return send(res, 200, await obs.still(source, Math.max(320, Math.min(3840, Number(url.searchParams.get("width")) || 1920))), "image/jpeg"); }
+        catch (e) { return send(res, 502, { error: e.message }); }
       }
       if (parts[1] === "cam" && parts[3] === "video" && req.method === "GET") {
         const l = camOr404(parts[2], res); if (!l) return;

@@ -8,7 +8,7 @@ import crypto from "node:crypto";
 const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
 
 export async function fakeCamera({ user = "admin", pass = "secret" } = {}) {
-  const cam = { commands: [], http: [], pan: 0, tilt: 0, zoom: 0, sockets: new Set(),
+  const cam = { color: { wb: 0x03, k: 0x31, 0x12: 8, 0x13: 13, 0x49: 4, 0x4f: 7, 0xa1: 8 }, commands: [], http: [], pan: 0, tilt: 0, zoom: 0, sockets: new Set(),
     track: { trackMode: "off", boundingBoxes: "select-target", trackingZoomLevel: "mediumshot", verticalComposition: "top", tiltLock: "off", lossPosition: "home", lossTime: 6 } };
   const nib = (v) => { v &= 0xffff; return [12, 8, 4, 0].map((s) => (v >> s) & 0x0f); };
 
@@ -24,7 +24,16 @@ export async function fakeCamera({ user = "admin", pass = "secret" } = {}) {
         const m = [...buf.subarray(0, end + 1)];
         buf = buf.subarray(end + 1);
         cam.commands.push(m);
-        if (m[1] === 0x09 && m[2] === 0x06 && m[3] === 0x12) s.write(Buffer.from([0x90, 0x50, ...nib(cam.pan), ...nib(cam.tilt), 0xff]));
+        const col = cam.color;
+        if (m[1] === 0x09 && m[2] === 0x04 && m[3] === 0x35) s.write(Buffer.from([0x90, 0x50, col.wb, 0xff]));
+        else if (m[1] === 0x09 && m[2] === 0x04 && m[3] === 0x20) s.write(Buffer.from([0x90, 0x50, col.k, 0xff]));
+        else if (m[1] === 0x09 && m[2] === 0x04 && [0x12, 0x13, 0x49, 0x4f, 0xa1].includes(m[3])) { const v = col[m[3]]; s.write(Buffer.from([0x90, 0x50, 0, 0, v >> 4, v & 15, 0xff])); }
+        else if (m[1] === 0x01 && m[2] === 0x04 && m[3] === 0x35) col.wb = m[4];
+        else if (m[1] === 0x01 && m[2] === 0x04 && m[3] === 0x20) col.k = (m[4] << 4) | m[5];
+        else if (m[1] === 0x0a && m[2] === 0x01 && (m[3] === 0x12 || m[3] === 0x13)) col[m[3]] = m[4];
+        else if (m[1] === 0x01 && m[2] === 0x04 && (m[3] === 0x49 || m[3] === 0x4f)) col[m[3]] = m[7];
+        else if (m[1] === 0x01 && m[2] === 0x04 && m[3] === 0xa1) col[0xa1] = (m[6] << 4) | m[7];
+        else if (m[1] === 0x09 && m[2] === 0x06 && m[3] === 0x12) s.write(Buffer.from([0x90, 0x50, ...nib(cam.pan), ...nib(cam.tilt), 0xff]));
         else if (m[1] === 0x09 && m[2] === 0x04 && m[3] === 0x47) s.write(Buffer.from([0x90, 0x50, ...nib(cam.zoom), 0xff]));
         else if (m[1] === 0x01) { s.write(Buffer.from([0x90, 0x41, 0xff])); s.write(Buffer.from([0x90, 0x51, 0xff])); }
       }

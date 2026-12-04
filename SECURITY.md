@@ -34,6 +34,11 @@ release notes if you'd like.
   while. A new password signs out every other browser. Anyone with the key, the password or a
   signed-in browser can move the cameras, so share them only with operators, and keep the Mac on the production network, never forwarded from
   the internet. The page and API are plain HTTP on the local network.
+- **OBS link is read-only.** Match Color connects to OBS's own WebSocket server (obs-websocket,
+  `127.0.0.1:4455` by default) to list its sources and take stills (`GetSourceScreenshot`).
+  `web/lib/obs.js` sends only GetVersion, GetInputList, GetSceneList and GetSourceScreenshot and
+  refuses anything else, so it can't switch scenes or touch the stream. The OBS password is kept
+  in the Keychain ("Camera Control (web)", account `obs`), never in `config.json` or the page.
 - **ATEM link is listen-only.** The web app connects to the switcher (UDP 9910) only to read
   tally; it sends the protocol's hello and acknowledgements, never a switcher command. A test
   checks this.

@@ -9,6 +9,6 @@
     "test": "node --test test/*.test.js",
     "password": "node scripts/set-password.js"
   },
-  "engines": { "node": ">=20" },
+  "engines": { "node": ">=22" },
   "license": "Apache-2.0"
 }

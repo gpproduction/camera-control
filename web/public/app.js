@@ -264,6 +264,10 @@ document.addEventListener("cc:state", () => { if (document.activeElement !== dia
 $("#focus").onclick = () => camApi("focus", {});
 $("#home").onclick = async () => { if (cam()?.tracking) await tracking(false); camApi("home", {}); };
 $("#moveTrack").onclick = () => tracking(!cam()?.tracking);
+$("#matchOpen").onclick = () => {
+  const w = window.open(`match.html?cam=${encodeURIComponent(cam()?.id || "")}`, "matchcolor", "width=1300,height=900");
+  w?.focus();
+};
 $("#scanOpen").onclick = () => {
   const w = window.open(`scan.html?cam=${encodeURIComponent(cam()?.id || "")}`, "stagescan", "width=1060,height=820");
   w?.focus();
