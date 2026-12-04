@@ -69,3 +69,4 @@ h3 { font-size: 13px; color: var(--muted); margin: 16px 0 8px; font-weight: 600;
 .onair.pv { background: var(--go); color: #fff; }
 .field { display: grid; gap: 4px; font-size: 13px; color: var(--muted); margin-bottom: 12px; }
 .check { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.tiltlock { margin-top: 10px; }

@@ -137,7 +137,13 @@ $("#trackOn").onclick = () => tracking(true);
 async function loadTrackSize() {
   const r = await camApi("track-settings").catch(() => null);
   for (const b of document.querySelectorAll("#trackSize button")) b.classList.toggle("on", r?.ok && b.dataset.size === r.settings.trackingZoomLevel);
+  if (r?.ok) $("#tiltLock").checked = r.settings.tiltLock === "on";
 }
+$("#tiltLock").onchange = async (e) => {
+  const r = await camApi("track-settings", { tiltLock: e.target.checked ? "on" : "off" });
+  if (!r.ok) alert(`The camera didn't take Tilt Lock.\n\n${r.error}`);
+  loadTrackSize();
+};
 for (const b of document.querySelectorAll("#trackSize button")) b.onclick = async () => {
   const r = await camApi("track-settings", { trackingZoomLevel: b.dataset.size });
   if (!r.ok) return alert(`The camera didn't take the new shot size.\n\n${r.error}`);
