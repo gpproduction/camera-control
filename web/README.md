@@ -79,6 +79,8 @@ Camera Control. It reads the camera's RTSP stream (`rtsp://<camera>:554/1`, no l
   appear as photos: tap a person the camera found, then their photo, and it moves on to the
   next. **Save shots and names** gives each shot the person's name and photo. On the main page
   their photos sit at the top of Shots: **tap a photo to send the camera there**, or Follow.
+- **Resize:** drag the bar between the picture and the controls up or down (double-click it to
+  reset). Each browser remembers its own size.
 - **Shots panel:** people (from Stage Scan) are tiles with their Planning Center photo or a
   silhouette: tap to go there, **Follow** under it; a blinking green light marks who's being
   followed. Places are picture tiles (the camera's view there, taken when saved or first

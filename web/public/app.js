@@ -323,6 +323,37 @@ $("#focus").onclick = () => camApi("focus", {});
 $("#home").onclick = async () => { if (cam()?.tracking) await tracking(false); camApi("home", {}); };
 
 
+// ---------- the bar between the picture and the controls ----------
+// Drag it up or down to give more room to one or the other; remembered in this browser.
+// Double-click (or Home on the keyboard) puts it back. Arrow keys nudge it.
+{
+  const bar = $("#split"), main = document.querySelector("main.operate"), frame = document.querySelector(".operate .frame");
+  const min = 140, max = () => Math.max(min, window.innerHeight - 68 - 120);
+  const set = (h) => {
+    if (h == null) { main.style.removeProperty("--monH"); try { localStorage.removeItem("monH"); } catch {} return; }
+    h = Math.round(Math.max(min, Math.min(max(), h)));
+    main.style.setProperty("--monH", `${h}px`);
+    try { localStorage.setItem("monH", String(h)); } catch {}
+  };
+  try { const h = Number(localStorage.getItem("monH")); if (h) set(h); } catch {}
+  let start = null;
+  bar.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); bar.setPointerCapture(e.pointerId);
+    start = { y: e.clientY, h: frame.getBoundingClientRect().height };
+    bar.classList.add("dragging"); document.body.classList.add("resizing");
+  });
+  bar.addEventListener("pointermove", (e) => { if (start) set(start.h + (e.clientY - start.y)); });
+  const end = () => { start = null; bar.classList.remove("dragging"); document.body.classList.remove("resizing"); };
+  bar.addEventListener("pointerup", end); bar.addEventListener("pointercancel", end);
+  bar.addEventListener("dblclick", () => set(null));
+  bar.addEventListener("keydown", (e) => {
+    const h = frame.getBoundingClientRect().height;
+    if (e.key === "ArrowUp") { e.preventDefault(); e.stopPropagation(); set(h - 30); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); e.stopPropagation(); set(h + 30); }
+    else if (e.key === "Home") { e.preventDefault(); set(null); }
+  });
+}
+
 // ---------- shots ----------
 
 let lastGo = null;

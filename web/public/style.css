@@ -77,7 +77,7 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
 /* ---------- Operate: monitor, camera strip, control deck ---------- */
 main.operate { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 16px; }
 .operate .monitor { display: flex; justify-content: center; }
-.operate .monitor .frame { width: min(100%, calc((100vh - 60px - 330px) * 16 / 9)); min-width: min(100%, 520px); }
+.operate .monitor .frame { width: min(100%, calc(var(--monH, calc(100vh - 68px - 360px)) * 16 / 9)); min-width: min(100%, 240px); }
 .caption { position: absolute; left: 14px; bottom: 12px; font-weight: 700; font-size: 15px; text-shadow: 0 1px 3px #000; }
 .camstrip { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
 .camtile { display: inline-flex; align-items: center; gap: 7px; background: var(--panel); border: 2px solid var(--line); border-radius: 10px; padding: 10px 16px; font-weight: 700; }
@@ -85,7 +85,7 @@ main.operate { display: flex; flex-direction: column; gap: 12px; padding: 14px 1
 .camtile.live { border-color: var(--program); } .camtile.pv { border-color: var(--preview); }
 .camtile b { font-size: 10px; letter-spacing: .08em; padding: 1px 5px; border-radius: 4px; background: var(--program); color: #fff; }
 .camtile.pv b { background: var(--preview); color: #0c1f0b; }
-.deck { display: grid; grid-template-columns: minmax(280px, 1.15fr) auto minmax(260px, .9fr); gap: 14px; align-items: start; border-top: 1px solid var(--line); padding-top: 14px; }
+.deck { display: grid; grid-template-columns: minmax(280px, 1.15fr) auto minmax(260px, .9fr); gap: 14px; align-items: start; }
 @media (max-width: 1100px) { .deck { grid-template-columns: 1fr 1fr; } .shotsdeck { grid-column: span 2; } }
 @media (max-width: 700px) { .deck { grid-template-columns: 1fr; } .shotsdeck { grid-column: auto; } }
 .deckpanel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
@@ -386,3 +386,11 @@ dialog.pickwho canvas { width: 100%; height: auto; display: block; border-radius
 .leftcol .step { margin: 0; }
 .lookstep .looks { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); display: grid; }
 #trackOn.trackbtn { flex-direction: column; gap: 2px; }
+
+/* The bar between the picture and the controls: drag to resize. */
+.split { height: 14px; margin: -4px 0; cursor: row-resize; display: grid; place-items: center; touch-action: none; position: relative; }
+.split::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--line); }
+.split span { position: relative; width: 56px; height: 6px; border-radius: 3px; background: var(--line-strong); transition: background .15s; }
+.split:hover span, .split.dragging span, .split:focus-visible span { background: var(--accent); }
+.split:focus-visible { outline: none; }
+body.resizing { cursor: row-resize; user-select: none; }
