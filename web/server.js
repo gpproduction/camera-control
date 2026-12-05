@@ -860,7 +860,7 @@ const routes = {
   "GET /api/switcher": () => {
     if (!config.atem?.host) return { ok: false, error: "Set the ATEM's address in Setup → ATEM." };
     if (config.atem.control === false) return { ok: false, error: "Switching is turned off in Setup → ATEM." };
-    return { ok: true, ...(atem?.panel() ?? { online: false }) };
+    return { ok: true, buttons: config.atem.buttons ?? null, ...(atem?.panel() ?? { online: false }) };
   },
   "POST /api/switcher": (_, b, req) => {
     if (isLocked(req)) {
@@ -920,7 +920,7 @@ const routes = {
     return { ok: true, operator: operatorPublic(req) };
   },
 
-  "GET /api/setup": () => ({ powerSchedule: powerSchedule(), hyperdeckHost: config.hyperdeck?.host ?? "", hyperdeckOnline: hyperdeck.online, atemHost: config.atem?.host ?? "", atemControl: config.atem?.control !== false, cameras: config.cameras.map((c) => ({ id: c.id, name: c.name, host: c.host, viscaPort: c.viscaPort ?? 5678, user: c.user ?? "", hasPassword: !!live.get(c.id)?.login?.pass, atemInput: c.atemInput ?? "", tally: c.tally !== false })) }),
+  "GET /api/setup": () => ({ powerSchedule: powerSchedule(), atemButtons: config.atem?.buttons ?? null, atemInputs: atem?.panel().inputs.filter((i) => i.bus && i.id >= 1 && i.id <= 999).map((i) => ({ id: i.id, short: i.short, long: i.long })) ?? [], hyperdeckHost: config.hyperdeck?.host ?? "", hyperdeckOnline: hyperdeck.online, atemHost: config.atem?.host ?? "", atemControl: config.atem?.control !== false, cameras: config.cameras.map((c) => ({ id: c.id, name: c.name, host: c.host, viscaPort: c.viscaPort ?? 5678, user: c.user ?? "", hasPassword: !!live.get(c.id)?.login?.pass, atemInput: c.atemInput ?? "", tally: c.tally !== false })) }),
   // Sleep / wake schedule (Setup → Cameras), by this Mac's clock: { rules: [{ action: "wake" |
   // "sleep", day: 0–6 (Sunday = 0) or -1 every day, time: "07:00" }] }. Default: wake Sundays 7:00.
   "POST /api/power-schedule": (_, b) => {
@@ -937,6 +937,14 @@ const routes = {
   },
   // Each Setup section saves its own part: cameras, or the ATEM address.
   "POST /api/setup": async (_, b) => {
+    if (Array.isArray(b.atemButtons) && !Array.isArray(b.cameras)) {
+      // The order of the input buttons on the Switcher page (as ATEM Software Control's button
+      // mapping): input ids, null for a blank. Empty list = the ATEM's own order.
+      const list = b.atemButtons.slice(0, 20).map((v) => (v === null || v === "" ? null : Math.round(Number(v)))).map((v) => (v != null && v >= 1 && v <= 999 ? v : null));
+      config.atem = { ...(config.atem ?? {}), buttons: list.some((v) => v != null) ? list : undefined };
+      saveConfig();
+      return { ok: true, buttons: config.atem.buttons ?? null };
+    }
     if ((b.atemHost !== undefined || b.atemControl !== undefined) && !Array.isArray(b.cameras)) {
       if (b.atemHost !== undefined) {
         const atemHost = String(b.atemHost ?? "").trim();

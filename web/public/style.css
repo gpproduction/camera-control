@@ -334,8 +334,8 @@ dialog.spotdlg h3 { margin: 0; }
 .who small { display: none; }
 .who.on .av { box-shadow: 0 0 0 2px var(--text); }
 .who.used { opacity: .4; }
-.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.two input, .two button { grid-column: span 2; }
+form.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+form.two input, form.two button { grid-column: span 2; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { display: inline-flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 10px; border-radius: 999px; background: var(--raised); font-size: 12px; }
 .chip input[type=checkbox] { width: 28px; height: 16px; } .chip input[type=checkbox]::before { width: 12px; height: 12px; } .chip input[type=checkbox]:checked::before { transform: translateX(12px); }
@@ -581,3 +581,7 @@ body.deny-hyperdeck .op-hyperdeck { display: none !important; }
 .abusgrid { grid-template-columns: repeat(var(--cols), minmax(0, 60px)) 14px minmax(0, 60px) 14px repeat(2, minmax(0, 60px)); grid-auto-rows: auto; gap: 18px 6px; justify-content: start; }
 .abusgrid .ab { aspect-ratio: 1 / 1; height: auto; }
 .abusgrid .ab.dead { background: #141416; box-shadow: inset 0 0 0 1px rgba(255,255,255,.04); }
+.atem .tbar .knob { cursor: grab; touch-action: none; } .atem .tbar { cursor: default; }
+.btnmap { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.btnmap .field span { font-size: 11px; color: var(--subtle); }
+.btnmap select { width: 100%; }

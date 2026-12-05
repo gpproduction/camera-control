@@ -22,6 +22,13 @@ async function poll() {
   finally { busy = false; }
 }
 
+/** The input buttons in the order set in Setup → ATEM (as ATEM Software Control's button mapping;
+ *  null = a blank), else the ATEM's own order. */
+function order() {
+  const ext = sw.inputs.filter((i) => i.bus && i.id >= 1 && i.id <= 999);
+  if (!sw.buttons?.length) return ext;
+  return sw.buttons.map((id) => (id == null ? null : ext.find((i) => i.id === id) ?? null));
+}
 function render() {
   document.dispatchEvent(new Event("sw:render"));
   const off = !sw?.ok || !sw.online;
@@ -34,7 +41,7 @@ function render() {
   const name = (id) => sw.inputs.find((i) => i.id === id);
   // Like ATEM Software Control: the inputs on the left (two rows of ten), then black / bars,
   // then colours / media players.
-  const ext = sw.inputs.filter((i) => i.bus && i.id >= 1 && i.id <= 999);
+  const ext = order();
   const cols = Math.max(10, Math.ceil(ext.length / 2));
   const rows = [ext.slice(0, cols), ext.slice(cols, cols * 2)];
   const special = [[name(0), name(2001), name(2002)], [name(1000), name(3010), name(3020)]];
@@ -109,16 +116,26 @@ document.addEventListener("keydown", (e) => {
   if (e.target.closest("input, select, textarea") || !sw?.online) return;
   if (e.key === " ") { e.preventDefault(); send("cut"); }
   else if (e.key === "Enter") { e.preventDefault(); send("auto"); }
-  else if (/^[1-9]$/.test(e.key)) { const i = sw.inputs.filter((x) => x.bus && x.id >= 1 && x.id <= 999)[Number(e.key) - 1]; if (i) send(e.shiftKey ? "program" : "preview", { source: i.id }); }
+  else if (/^[1-9]$/.test(e.key)) { const i = order()[Number(e.key) - 1]; if (i) send(e.shiftKey ? "program" : "preview", { source: i.id }); }
 });
 
 // The T-bar: drag the knob; its rest end flips after each transition, like the real lever.
 let atTop = false, dragging = false, wasIn = false, lastPos = 0;
 function placeKnob(f) { const t = $("#tbar"), k = $("#tbarKnob"); k.style.top = `${(1 - f) * (t.clientHeight - k.offsetHeight)}px`; }
-$("#tbar").addEventListener("pointerdown", (e) => { dragging = true; $("#tbar").setPointerCapture(e.pointerId); moveBar(e); });
-$("#tbar").addEventListener("pointermove", (e) => { if (dragging) moveBar(e); });
+// Only a press on the handle moves it (not a hover, and not a click elsewhere in the bar), and it
+// moves only while the button is held: a stray mouse can't run a transition.
+$("#tbarKnob").addEventListener("pointerdown", (e) => {
+  e.preventDefault(); e.stopPropagation();
+  dragging = true; $("#tbarKnob").setPointerCapture(e.pointerId);
+});
+$("#tbarKnob").addEventListener("pointermove", (e) => {
+  if (!dragging) return;
+  if (e.pointerType === "mouse" && !(e.buttons & 1)) { endBar(); return; }
+  moveBar(e);
+});
 const endBar = () => { dragging = false; };
-$("#tbar").addEventListener("pointerup", endBar); $("#tbar").addEventListener("pointercancel", endBar);
+for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) $("#tbarKnob").addEventListener(ev, endBar);
+window.addEventListener("blur", endBar);
 let lastSent = 0;
 function moveBar(e) {
   const t = $("#tbar").getBoundingClientRect(), kh = $("#tbarKnob").offsetHeight;

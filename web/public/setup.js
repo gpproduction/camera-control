@@ -133,9 +133,21 @@ async function loadAtem() {
   $("#atemHost").value = s.atemHost || "";
   $("#atemControl").checked = s.atemControl !== false;
   $("#hdHost").value = s.hyperdeckHost || "";
+  renderBtnMap(s.atemButtons ?? s.atemInputs.map((i) => i.id), s.atemInputs);
   $("#hdState").textContent = !s.hyperdeckHost ? "Not set up." : s.hyperdeckOnline ? "Connected." : "Not answering.";
   atemState();
 }
+function renderBtnMap(list, inputs) {
+  const slots = Math.max(10, list.length);
+  $("#btnMap").innerHTML = Array.from({ length: slots }, (_, k) => `<label class="field nomargin"><span>${k + 1}</span><select data-slot="${k}"><option value="">(blank)</option>${inputs.map((i) => `<option value="${i.id}" ${list[k] === i.id ? "selected" : ""}>${esc(i.short)} · ${esc(i.long)}</option>`).join("")}</select></label>`).join("");
+  if (!inputs.length) $("#btnMap").innerHTML = '<p class="muted">Connect the ATEM to set the order.</p>';
+}
+$("#btnMapSave").onclick = async () => {
+  const list = [...document.querySelectorAll("#btnMap select")].map((x) => (x.value ? Number(x.value) : null));
+  const r = await api("/api/setup", { atemButtons: list });
+  $("#btnMapMsg").textContent = r.ok ? "Saved." : r.error;
+};
+$("#btnMapReset").onclick = async () => { await api("/api/setup", { atemButtons: [] }); $("#btnMapMsg").textContent = "Back to the ATEM's order."; loadAtem(); };
 $("#hdSave").onclick = async () => {
   const r = await api("/api/hyperdeck/setup", { host: $("#hdHost").value.trim() });
   $("#hdState").textContent = r.ok ? "Saved. Connecting…" : r.error;
