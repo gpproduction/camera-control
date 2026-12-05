@@ -139,6 +139,19 @@
         </div>
         <p id="accessMsg" class="muted" hidden></p>
       </div>
+      <div class="panel" id="httpsBox">
+        <p class="label">Secure address (https)</p>
+        <p id="httpsNote" class="muted"></p>
+        <ol id="httpsSteps" class="steps">
+          <li><a id="caLink" class="pillbtn" href="/camera-control-ca.crt" download>Download Camera Control's certificate</a></li>
+          <li><b>Trust it once on this computer.</b>
+            <span class="sub"><b>Mac:</b> open the downloaded file. Keychain Access adds it; double-click <i id="caName">Camera Control</i> there → <b>Trust</b> → <b>When using this certificate: Always Trust</b>, close the window and enter your Mac password.</span>
+            <span class="sub"><b>Windows:</b> open the file → <b>Install Certificate</b> → <b>Place all certificates in the following store</b> → <b>Trusted Root Certification Authorities</b>.</span>
+            <span class="sub"><b>iPhone / iPad:</b> open this page in Safari, tap the link and Allow. Then Settings → <b>Profile Downloaded</b> → Install, and Settings → General → About → <b>Certificate Trust Settings</b> → turn it on.</span></li>
+          <li><b>Quit and reopen Chrome</b>, then open <a id="httpsLink" href="#"></a> and sign in with the access password. Operator mode and the Chrome app are per address: lock this browser again there, and install the app from the new address (remove the old one).</li>
+        </ol>
+        <p id="httpsFp" class="help"></p>
+      </div>
       <button id="signOut" class="pillbtn">Sign out of this browser</button>
       <p class="help">Setting a new password signs out every other browser. If no one can get in, run <code>npm run password</code> in Terminal on the production Mac.</p>
     </section>

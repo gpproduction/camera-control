@@ -3,6 +3,7 @@
 // serves the operator page in public/. No npm packages needed: `node server.js`.
 
 import http from "node:http";
+import https from "node:https";
 import fs from "node:fs";
 import crypto from "node:crypto";
 import path from "node:path";
@@ -19,6 +20,7 @@ import { Obs } from "./lib/obs.js";
 import { Pco, okPhoto } from "./lib/pco.js";
 import { Backstage } from "./lib/backstage.js";
 import { HyperDeck, findHyperDecks } from "./lib/hyperdeck.js";
+import { ensureCerts } from "./lib/tls.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG = process.env.CAMERA_CONTROL_CONFIG || path.join(here, "config.json");
@@ -27,6 +29,13 @@ const PORT = Number(process.env.PORT || 8080);
 // network (HOST=0.0.0.0), every API request must carry the access key.
 const HOST = process.env.HOST || "127.0.0.1";
 const LAN = !["127.0.0.1", "localhost", "::1"].includes(HOST);
+// https beside http (lib/tls.js): same pages and API, on HTTPS_PORT, with this Mac's own certificate.
+const HTTPS_PORT = Number(process.env.HTTPS_PORT || 8443);
+let tls = null, tlsError = null;
+if (!process.env.CAMERA_CONTROL_NO_HTTPS) {
+  try { tls = ensureCerts(process.env.CAMERA_CONTROL_CERTS || path.join(here, "certs")); }
+  catch (e) { tlsError = e.message; }
+}
 const ACCESS_DIR = process.env.CAMERA_CONTROL_ACCESS_DIR || here; // tests use their own
 const KEY = LAN ? accessKey(path.join(ACCESS_DIR, ".access-key")) : null;
 // Operators can sign in with a password instead of the key (set in Setup, or `npm run password`).
@@ -333,7 +342,7 @@ const publicCam = (l) => ({
   looks: (l.cam.looks ?? []).map((x) => ({ name: x.name, color: x.color, at: x.at })),
 });
 
-const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json", ".wasm": "application/wasm", ".task": "application/octet-stream", ".ttf": "font/ttf", ".txt": "text/plain; charset=utf-8" };
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".crt": "application/x-x509-ca-cert", ".webmanifest": "application/manifest+json", ".wasm": "application/wasm", ".task": "application/octet-stream", ".ttf": "font/ttf", ".txt": "text/plain; charset=utf-8" };
 
 const routes = {
   "GET /api/state": (_, __, req) => ({ cameras: [...live.values()].map(publicCam), log: log.slice(0, 30),
@@ -341,6 +350,7 @@ const routes = {
     ndiTally: ndiTally ? { state: ndiTally.state, sources: Object.fromEntries(ndiTally.sources) } : null,
     speed: config.ptzSpeed ?? 1,
     access: { network: !!KEY, password: access.hasPassword() },
+    https: tls ? { port: HTTPS_PORT, ips: tls.ips, names: tls.names, until: tls.until, fingerprint: tls.fingerprint } : { error: tlsError },
     // For the Setup sidebar's status dots.
     obs: { state: obs.state, set: !!config.obs },
     pco: { set: pcoSet },
@@ -1182,10 +1192,17 @@ async function changePassword(req, res, given) {
   send(res, 200, { ok: true, token });
 }
 
-const server = http.createServer(async (req, res) => {
+async function handle(req, res) {
   const url = new URL(req.url, "http://x");
   const parts = url.pathname.split("/").filter(Boolean);
   try {
+    // The certificate authority booth computers trust once for https (lib/tls.js). Public: it's
+    // a certificate, not a secret (its key never leaves certs/).
+    if (req.method === "GET" && url.pathname === "/camera-control-ca.crt") {
+      if (!tls?.ca) return send(res, 404, "https isn't set up on this Mac.", "text/plain");
+      res.writeHead(200, { "Content-Type": "application/x-x509-ca-cert", "Content-Disposition": 'attachment; filename="Camera Control CA.crt"' });
+      return res.end(tls.ca);
+    }
     if (parts[0] === "api") {
       const given = req.headers["x-access-key"] || url.searchParams.get("key");
       // Signing in with the password is the one call allowed without the key.
@@ -1250,7 +1267,10 @@ const server = http.createServer(async (req, res) => {
     note(`Error on ${req.method} ${url.pathname}: ${e.message}`);
     send(res, 500, { error: e.message });
   }
-});
+}
+const server = http.createServer(handle);
+
+
 
 // Read each camera's own tracking on/off every 3 s, so the page's tracking light is true even
 // when tracking was turned on or off elsewhere (the IR remote, the camera's web page, a
@@ -1296,6 +1316,12 @@ setTimeout(pollTracking, 500).unref();
 // Never leave a camera moving when the server stops.
 let stopping = false;
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { if (stopping) return; stopping = true; atem?.close(); ndiTally?.close(); for (const l of live.values()) { l.visca.stop(); l.visca.zoom(0); if (l.viscaTally) l.visca.tally(false); l.video?.close(); } setTimeout(() => process.exit(0), 200); });
+
+if (tls) {
+  const secure = https.createServer({ key: tls.key, cert: tls.cert }, handle);
+  secure.on("error", (e) => note(`https on port ${HTTPS_PORT} didn't start: ${e.message}`));
+  secure.listen(HTTPS_PORT, HOST, () => note(`Secure address: https://${LAN ? (tls.ips.find((a) => a !== "127.0.0.1") ?? "localhost") : "localhost"}:${HTTPS_PORT} (each computer trusts Camera Control's certificate once: Setup → Access)`));
+} else if (tlsError) note(`https is off: ${tlsError}`);
 
 server.listen(PORT, HOST, () => {
   note(`Camera Control running: open http://localhost:${PORT}`);

@@ -17,3 +17,4 @@ web/.access-sessions
 web/thumbs/
 web/glide-last.json
 web/camera-control.log
+web/certs/

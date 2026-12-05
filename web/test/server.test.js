@@ -26,7 +26,7 @@ before(async () => {
   atem = await fakeAtem();
   configFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cc-")), "config.json");
   fs.writeFileSync(configFile, JSON.stringify({ atem: { host: "127.0.0.1", port: atem.port }, cameras: [{ id: "cam1", name: "Cam 1", host: "127.0.0.1", atemInput: 3, viscaPort: cam.viscaPort, httpPort: cam.httpPort, login: { user: "admin", pass: "secret" }, shots: [] }] }));
-  server = spawn(process.execPath, [path.join(here, "..", "server.js")], { env: { ...process.env, PORT: String(PORT), CAMERA_CONTROL_CONFIG: configFile, CAMERA_CONTROL_NO_KEYCHAIN: "1", CAMERA_CONTROL_NO_VIDEO: "1", CAMERA_CONTROL_NO_DOWNLOAD: "1", CAMERA_CONTROL_NO_NDI: "1" }, stdio: "ignore" });
+  server = spawn(process.execPath, [path.join(here, "..", "server.js")], { env: { ...process.env, PORT: String(PORT), CAMERA_CONTROL_CONFIG: configFile, CAMERA_CONTROL_NO_KEYCHAIN: "1", CAMERA_CONTROL_NO_VIDEO: "1", CAMERA_CONTROL_NO_DOWNLOAD: "1", CAMERA_CONTROL_NO_NDI: "1", CAMERA_CONTROL_NO_HTTPS: "1" }, stdio: "ignore" });
   for (let i = 0; i < 50; i++) { try { if ((await get("/api/state")).cameras[0].online) break; } catch {} await wait(100); }
 });
 after(() => { server?.kill(); cam?.close(); atem?.close(); });
@@ -51,7 +51,7 @@ test("only answers this Mac by default; opened to the network it wants the acces
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc-lan-"));
   fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ cameras: [] }));
   const lan = spawn(process.execPath, [path.join(here, "..", "server.js")],
-    { env: { ...process.env, PORT: String(port), HOST: "0.0.0.0", CAMERA_CONTROL_ACCESS_DIR: dir, CAMERA_CONTROL_CONFIG: path.join(dir, "config.json"), CAMERA_CONTROL_NO_VIDEO: "1", CAMERA_CONTROL_NO_DOWNLOAD: "1", CAMERA_CONTROL_NO_NDI: "1" }, stdio: ["ignore", "pipe", "ignore"] });
+    { env: { ...process.env, PORT: String(port), HOST: "0.0.0.0", CAMERA_CONTROL_ACCESS_DIR: dir, CAMERA_CONTROL_CONFIG: path.join(dir, "config.json"), CAMERA_CONTROL_NO_VIDEO: "1", CAMERA_CONTROL_NO_DOWNLOAD: "1", CAMERA_CONTROL_NO_NDI: "1", CAMERA_CONTROL_NO_HTTPS: "1" }, stdio: ["ignore", "pipe", "ignore"] });
   let out = "";
   lan.stdout.on("data", (d) => (out += d));
   try {
@@ -235,4 +235,27 @@ test("the Live rule: a camera on program doesn't move unless the operator says s
   assert.equal((await post("/api/cam/cam1/goto", { pan: 10, tilt: 0, zoom: 0 })).live, true, "and back on");
   atem.program = 1; atem.sendTally();
   await wait(300);
+});
+
+// https (lib/tls.js): the authority and this Mac's certificate, trusted by a client that trusts the authority.
+test("https: makes a certificate authority and a server certificate that it signs", async () => {
+  const { ensureCerts } = await import("../lib/tls.js");
+  const os = await import("node:os"); const fs = await import("node:fs"); const https = await import("node:https"); const crypto = await import("node:crypto");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "certs-"));
+  const a = ensureCerts(dir);
+  const ca = new crypto.X509Certificate(a.ca), cert = new crypto.X509Certificate(a.cert);
+  assert.ok(ca.ca, "authority is a CA");
+  assert.ok(cert.verify(ca.publicKey), "signed by the authority");
+  assert.match(cert.subjectAltName, /IP Address:127\.0\.0\.1/);
+  assert.match(cert.subjectAltName, /DNS:localhost/);
+  const b = ensureCerts(dir); // nothing changed: same certificate
+  assert.equal(b.cert.toString(), a.cert.toString());
+  const caBefore = a.ca.toString();
+  const c = ensureCerts(dir, Date.now() + 790 * 86400_000); // near expiry: new certificate, same authority
+  assert.notEqual(c.cert.toString(), a.cert.toString()); assert.equal(c.ca.toString(), caBefore);
+  const srv = https.createServer({ key: c.key, cert: c.cert }, (q, r) => r.end("ok"));
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const body = await new Promise((res, rej) => https.get({ host: "127.0.0.1", port: srv.address().port, path: "/", ca: c.ca }, (r) => { let d = ""; r.on("data", (x) => d += x); r.on("end", () => res(d)); }).on("error", rej));
+  srv.close();
+  assert.equal(body, "ok");
 });

@@ -56,6 +56,14 @@ Operator switches `allow.macros / aux / hyperdeck`.
   **All verified on the real camera Dec 5** (nudge 20 pan / 19 tilt counts zoomed out, zoom 494,
   exposure steps, backlight on/off, focus near/far moved the lens, smooth go ~3 s for 160 counts).
 - **Prefixes**: names show their PCO prefix ("Pastor Josh"); where that would be cut off, "Pastor" becomes "Ps." (`fitPrefixes` in client.js, Dec 5).
+- **https (Dec 5, user's request: Chrome's "Not Secure" in the installed app's title bar)**: the server
+  also listens on **8443** (`HTTPS_PORT`) with a certificate from its own small authority made by
+  openssl on first start (`web/lib/tls.js`, `web/certs/`, gitignored): CA 10 years, the Mac's cert
+  800 days (Apple's 825-day limit), remade when an address is missing or it nears expiry; the CA
+  stays, so each booth computer trusts it only once (`/camera-control-ca.crt`, steps in Setup →
+  Access). Plain http on 8080 keeps working. localStorage is per address, so on https browsers sign in
+  again and lock operator mode again. Tested here (curl trusting the CA; untrusted refused); not yet
+  on the Mac's own openssl (LibreSSL) — if it fails, Setup → Access shows why and http still works.
 - **OBS chapter markers**: at each new Backstage item while OBS records (`CreateRecordChapter`,
   OBS 30.2+, Hybrid MP4). The only change Camera Control makes in OBS.
 - **Operator mode** (Setup → Operator mode): **per browser** (user, Dec 5). The page sends a

@@ -309,6 +309,18 @@ function loadAccess() {
     : acc.password ? "Other devices sign in with the access password."
     : "Set a password so operators can sign in on an iPad or laptop without the long access link.";
   $("#signOut").hidden = !acc.network;
+  // https (lib/tls.js): where it is, and how a computer trusts it once.
+  const hs = state?.https || {};
+  const secure = location.protocol === "https:";
+  const host = hs.ips?.includes(location.hostname) || hs.names?.includes(location.hostname) ? location.hostname : (hs.ips?.find((a) => a !== "127.0.0.1") ?? location.hostname);
+  const addr = hs.port ? `https://${host}:${hs.port}/` : "";
+  $("#httpsNote").textContent = !hs.port ? `https is off on the Mac${hs.error ? ` (${hs.error})` : ""}. Camera Control still works at this address.`
+    : secure ? "This browser is on the secure address. To set up another computer, open this page there (or the plain address) and follow these steps."
+    : "Chrome marks this plain address \"Not Secure\" (and shows it in the Chrome app's title bar). The secure address fixes that: each computer trusts Camera Control's certificate once.";
+  $("#httpsSteps").hidden = !hs.port;
+  $("#httpsLink").textContent = addr; $("#httpsLink").href = addr;
+  $("#caName").textContent = `Camera Control (${(hs.names?.[1]) ?? "Mac"})`;
+  $("#httpsFp").textContent = hs.fingerprint ? `Certificate fingerprint (SHA-256): ${hs.fingerprint}. Valid for ${(hs.ips ?? []).filter((a) => a !== "127.0.0.1").join(", ")}${hs.names ? ", " + hs.names.slice(1).join(", ") : ""}; renewed by itself before ${new Date(hs.until).toLocaleDateString()}.` : "";
   $("#accessPw").value = $("#accessPw2").value = ""; $("#accessMsg").hidden = true;
 }
 $("#accessSet").onclick = async () => {

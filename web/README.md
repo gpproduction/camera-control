@@ -58,6 +58,14 @@ Install ffmpeg on the production Mac so the page shows smooth live video instead
 pictures: install Homebrew from <https://brew.sh>, then `brew install ffmpeg`, then restart
 Camera Control. It reads the camera's RTSP stream (`rtsp://<camera>:554/1`, no login).
 
+### Secure address (https)
+
+Camera Control also serves **https://<this Mac's address>:8443** with a certificate it makes for
+itself on first start (in `web/certs/`). That removes Chrome's "Not Secure" label, including in the
+installed Chrome app. Each computer, iPad or phone trusts the certificate **once**: Setup → Access →
+Download Camera Control's certificate, and follow the steps there. The plain http address keeps
+working. Use another port with `HTTPS_PORT=…`, or turn https off with `CAMERA_CONTROL_NO_HTTPS=1`.
+
 ## Using it
 
 - **Track / Stop tracking** turns the camera's own auto tracking on or off.
