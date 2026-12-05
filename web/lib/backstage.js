@@ -9,13 +9,20 @@ import { EventEmitter } from "node:events";
 export const normalise = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 /** The plan item matching ProPresenter's live presentation (exact first, then containment),
- *  as Backstage's live.js matchItem does. */
-export function matchItem(items, presentation) {
+ *  as Backstage's live.js matchItem does. A title can be on a plan twice (Dec 4: "Communion" at
+ *  the top and in the service): then the first one after the item that was on (`afterId`), or
+ *  else the last one, wins. */
+export function matchItem(items, presentation, afterId = null) {
   const active = normalise(presentation);
   if (!active) return null;
   const c = (items || []).filter((i) => i.type !== "header").map((i) => ({ id: i.id, t: normalise(i.title) })).filter((i) => i.t);
-  return c.find((i) => i.t === active)?.id
-    ?? c.find((i) => Math.min(i.t.length, active.length) >= 4 && (active.includes(i.t) || i.t.includes(active)))?.id ?? null;
+  const pick = (list) => {
+    if (list.length <= 1) return list[0]?.id ?? null;
+    const at = c.findIndex((i) => i.id === afterId);
+    return (at >= 0 ? list.find((x) => c.indexOf(x) > at) : null)?.id ?? list.at(-1).id;
+  };
+  return pick(c.filter((i) => i.t === active))
+    ?? pick(c.filter((i) => Math.min(i.t.length, active.length) >= 4 && (active.includes(i.t) || i.t.includes(active))));
 }
 
 /** Who leads an item: Planning Center's Leader column (people), else Backstage's text column. */
@@ -28,9 +35,9 @@ export function leadersOf(item) {
 const brief = (i) => (i ? { id: i.id, title: i.title, type: i.type, leaders: leadersOf(i) } : null);
 
 /** The item on now (ProPresenter / Backstage's live timing) and the next real item after it. */
-export function whereWeAre(dash) {
+export function whereWeAre(dash, previousId = null) {
   const real = (dash?.plan?.items || []).filter((i) => i.type !== "header");
-  const nowId = dash?.live?.currentItemId || matchItem(real, dash?.propresenter?.activePresentation);
+  const nowId = dash?.live?.currentItemId || matchItem(real, dash?.propresenter?.activePresentation, previousId);
   const at = real.findIndex((i) => i.id === nowId);
   const now = at >= 0 ? real[at] : null;
   const next = at >= 0 ? real[at + 1] ?? null : null;
@@ -72,7 +79,8 @@ export class Backstage extends EventEmitter {
       if (this.state !== "connected") this.note(`Backstage at ${url}: connected`);
       this.state = "connected";
       const was = this.where;
-      this.where = whereWeAre(dash);
+      this.where = whereWeAre(dash, was.now?.id ?? this.lastNow ?? null);
+      if (this.where.now) this.lastNow = this.where.now.id;
       if (was.now?.id !== this.where.now?.id || was.next?.id !== this.where.next?.id) this.emit("change", this.where, was);
     } catch (e) {
       if (url !== this.url) return;

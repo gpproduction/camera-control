@@ -60,6 +60,10 @@ test("where we are: the item ProPresenter shows, the next real item, and who lea
   assert.equal(w.next.leaders[0].personId, "1");
   assert.equal(matchItem(dash.plan.items, "Joy to the World (Christmas)"), "i2", "a presentation name containing the item's title matches");
   assert.equal(whereWeAre({ ...dash, live: { currentItemId: "i3" } }).next, null, "nothing after the last item");
+  // A title twice on the plan (real plan, Dec 4: "Communion" first and again mid-service).
+  const twice = [{ id: "a", title: "Communion" }, { id: "b", title: "Song" }, { id: "c", title: "Communion" }, { id: "d", title: "Message" }];
+  assert.equal(matchItem(twice, "Communion", "b"), "c", "the one after the item that was on");
+  assert.equal(matchItem(twice, "Communion"), "c", "else the later one");
 });
 
 test("Backstage: Up next in the state, follows ProPresenter, and OBS gets a chapter per item while recording", async () => {
