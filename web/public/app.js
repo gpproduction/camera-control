@@ -352,7 +352,6 @@ $("#speedReset").onclick = async () => { dial.value = 1; showSpeed(1); const r =
 document.addEventListener("cc:state", () => { if (document.activeElement !== dial) { dial.value = speed(); showSpeed(speed()); } });
 
 $("#focus").onclick = () => camApi("focus", {});
-$("#home").onclick = async () => { if (cam()?.tracking) await tracking(false); camApi("home", {}); };
 
 
 // ---------- the bar between the picture and the controls ----------

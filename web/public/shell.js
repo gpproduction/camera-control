@@ -30,8 +30,8 @@ export function topBar(current) {
     </nav>
     <span id="linkPill" class="linkpill">…</span>
     <span class="grow"></span>
-    <div id="onAir" class="onairbox" hidden title="From the ATEM: what's on program (Live) and preview (Next)"></div>
     <div id="upNext" class="upnext" hidden title="From Backstage (ProPresenter and the Planning Center plan)"></div>
+    <div id="onAir" class="onairbox" hidden title="From the ATEM: what's on program and preview"></div>
     <div id="camTally" class="camtally"></div>`;
   document.body.prepend(bar);
   return bar;
@@ -49,7 +49,7 @@ export function showStatus(state) {
   pill.className = "linkpill " + (down.length || atemDown ? "warn" : "ok");
   // What the ATEM has on program and preview, by its input names (it only listens).
   const a = state.atem, air = document.querySelector("#onAir");
-  const airHtml = a?.online && a.program ? `<span class="air live"><b>LIVE</b>${esc(a.program.name)}</span>${a.preview ? `<span class="air pv"><b>NEXT</b>${esc(a.preview.name)}</span>` : ""}` : "";
+  const airHtml = a?.online && a.program ? `<span class="air live"><b>PROGRAM</b>${esc(a.program.name)}</span>${a.preview ? `<span class="air pv"><b>PREVIEW</b>${esc(a.preview.name)}</span>` : ""}` : "";
   if (air.dataset.html !== airHtml) { air.innerHTML = airHtml; air.dataset.html = airHtml; }
   air.hidden = !airHtml;
   // Up next in the service (Backstage): "Up Next: Sermon – Pastor Josh".

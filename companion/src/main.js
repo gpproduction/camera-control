@@ -141,11 +141,6 @@ class CameraControlInstance extends InstanceBase {
         this.hold(k.id, "zoom", { v: (o.dir === "out" ? -1 : 1) * Math.min(1, Math.max(0.05, Number(o.speed) || 0.5)), allowLive: o.allowLive });
       } },
       zoom_stop: { name: "Zoom (stop, on release)", options: [camOpt], callback: async ({ options: o }) => { const k = c(o); if (k) await this.release(k.id, "zoom", { v: 0 }); } },
-      home: { name: "Home", options: [camOpt, liveOpt], callback: async ({ options: o }) => {
-        const k = c(o); if (!k) return;
-        if (k.tracking) await this.send(`/api/cam/${k.id}/tracking`, { on: false, allowLive: o.allowLive });
-        await this.send(`/api/cam/${k.id}/home`, { allowLive: o.allowLive });
-      } },
       focus: { name: "Focus once (autofocus)", options: [camOpt], callback: async ({ options: o }) => { const k = c(o); if (k) await this.send(`/api/cam/${k.id}/focus`, {}); } },
       look: { name: "Apply a colour Look (Match Color)", options: [camOpt, { type: "dropdown", id: "look", label: "Look", choices: pick(looks, "(save a Look in Match Color)"), default: looks[0] ?? "", allowCustom: true }, liveOpt], callback: async ({ options: o }) => {
         const k = c(o); if (k) await this.send(`/api/cam/${k.id}/look/apply`, { name: o.look, allowLive: o.allowLive });
@@ -232,7 +227,6 @@ class CameraControlInstance extends InstanceBase {
         steps: [{ down: [{ actionId: "move_start", options: { cam: k.id, dir: d, speed: 0.5, allowLive: false } }], up: [{ actionId: "move_stop", options: { cam: k.id } }] }], feedbacks: [] };
       for (const z of ["in", "out"]) p[`zoom_${k.id}_${z}`] = { type: "button", category: cat("Move"), name: `${tag}Zoom ${z}`, style: style(z === "in" ? "ZOOM\\n+" : "ZOOM\\n−"),
         steps: [{ down: [{ actionId: "zoom_start", options: { cam: k.id, dir: z, speed: 0.5, allowLive: false } }], up: [{ actionId: "zoom_stop", options: { cam: k.id } }] }], feedbacks: [] };
-      p[`home_${k.id}`] = { type: "button", category: cat("Move"), name: `${tag}Home`, style: style("HOME"), steps: [{ down: [{ actionId: "home", options: { cam: k.id, allowLive: false } }], up: [] }], feedbacks: [] };
       p[`focus_${k.id}`] = { type: "button", category: cat("Move"), name: `${tag}Focus`, style: style("FOCUS"), steps: [{ down: [{ actionId: "focus", options: { cam: k.id } }], up: [] }], feedbacks: [] };
       // Tally / status.
       p[`tally_${k.id}`] = { type: "button", category: cat("Status"), name: `${tag}Camera tally`, style: style(`${k.name}\\n$(${lab}:c${n}_tally)`),

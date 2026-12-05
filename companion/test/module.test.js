@@ -81,7 +81,7 @@ test("refuses to move a camera on Live unless the button allows it", async () =>
   atem.program = 3; atem.sendTally();
   assert.ok(await until(() => fb("live", { cam: "cam1" })));
   m.logs.length = 0;
-  await act("home", { cam: "cam1", allowLive: false });
+  await act("go", { cam: "cam1", shot: "Pulpit", allowLive: false });
   assert.ok(m.logs.some((l) => /Move even if Live/.test(l)), m.logs.join("\n"));
   assert.equal(m.vars.c1_tally, "LIVE");
   assert.equal(m.vars.atem_live, "Camera 3");
