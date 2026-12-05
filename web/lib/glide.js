@@ -15,13 +15,14 @@
 const PAN_STEPS = 0x18, TILT_STEPS = 0x14, ZOOM_STEPS = 7;
 
 /** First guesses at counts per second for each speed step, before any are measured.
- *  (Dec 4, real Move 4K: tilt step 1 ≈ 30 counts/s, zoom step 0 ≈ 1100–1600 counts/s.) */
+ *  (Measured on the real Move 4K, Dec 4: pan step 1 ≈ 22.5 counts/s, step 3 ≈ 37; tilt step 1
+ *  ≈ 21; zoom step 0 ≈ 815. Right raises pan, up raises tilt.) */
 export function defaultRates() {
   const curve = (low, top, n, first = 1) => Object.fromEntries(Array.from({ length: n - first + 1 }, (_, i) => {
     const s = i + first; return [s, +(low * (top / low) ** (i / (n - first))).toFixed(2)];
   }));
   // flip: whether "right" / "up" lowers this camera's counts (found on the first move).
-  return { pan: curve(30, 860, PAN_STEPS), tilt: curve(30, 420, TILT_STEPS), zoom: curve(1100, 5000, ZOOM_STEPS, 0), flip: { pan: false, tilt: false } };
+  return { pan: curve(22, 860, PAN_STEPS), tilt: curve(21, 420, TILT_STEPS), zoom: curve(800, 5000, ZOOM_STEPS, 0), flip: { pan: false, tilt: false } };
 }
 
 const stepsOf = (r) => Object.keys(r).map(Number).sort((a, b) => a - b);

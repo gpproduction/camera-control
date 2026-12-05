@@ -93,13 +93,16 @@ One camera today; more may be added, so keep camera config a list.
     **Tilt Lock On** (pan only, height set by hand) framed best in testing.
   - Its motion is much smoother than Churchfront's tracker on this camera.
 - **Moving shots** (`web/lib/glide.js`, Dec 4): position 1 → 2 over a set time (2 s–10 min,
-  changeable mid-move). VISCA absolute moves have one speed and zoom has none, so it drives pan,
-  tilt and zoom at the camera's speed steps, reads position ~6×/s and picks each axis's step to
-  stay on a straight-line schedule; the real counts/s per step are learnt and kept per camera
-  (`glideRates` in config, incl. whether pan/tilt count the other way). Slowest = step 1; an axis
-  that needs to be slower just finishes early (no stop-start). Lands with a slow absolute move.
-  Joystick, zoom, Home, tracking or another shot stops it. Tested on the pretend camera only;
-  **not yet on the real camera** (the first run learns its speeds, so do a test run off-air).
+  changeable mid-move). VISCA absolute moves have one speed and zoom has none. **Measured on the
+  real camera:** pan step 1 ≈ 22.5 counts/s (≈1.6°/s), step 3 ≈ 37; tilt step 1 ≈ 21; zoom step 0
+  ≈ 815 counts/s; right/up raise pan/tilt. So most slow pans and zooms are *slower than the
+  slowest step* (first version finished early, user saw it). Now each axis either drives at the
+  step that keeps it on schedule (rates learnt, `glideRates` in config) or, when slower than the
+  slowest step, **creeps**: absolute pan/tilt (speed step just above need) / direct zoom to where
+  it should be 0.4 s ahead, every 150 ms. **Verified on the real camera Dec 4:** 50-count pan +
+  600-count zoom over 10 s took 10.1 s and moved linearly; 400-count pan (drive) over 10 s took
+  10.1 s. Not yet judged by eye on the program output (creep could show tiny steps when zoomed
+  in). Last run's samples: `web/glide-last.json`.
 - After a camera reboot, the Swift app lost control until restarted. The web app's
   VISCA connection must reconnect on its own.
 
