@@ -51,6 +51,16 @@
         <label class="check spread"><span>Allow the Switcher tab to switch the ATEM (program, preview, cut, auto, keys, macros)</span><input type="checkbox" id="atemControl"></label>
       </div>
       <div class="row end"><span id="atemMsg" class="muted nomargin"></span><button id="saveAtem" class="primary">Save</button></div>
+      <div class="panel" style="margin-top:18px">
+        <p class="label">HyperDeck recorder</p>
+        <div class="row">
+          <label class="field grow nomargin">Address<input id="hdHost" placeholder="e.g. 192.168.1.10" autocomplete="off"></label>
+          <button id="hdFind" class="pillbtn" style="align-self:flex-end">Find it</button>
+          <button id="hdSave" class="primary" style="align-self:flex-end">Save</button>
+        </div>
+        <p id="hdState" class="muted"></p>
+        <p class="help">The HyperDeck the ATEM records to. The Switcher page shows its clips and lets you record, play and go between clips, like ATEM Software Control's HyperDeck panel.</p>
+      </div>
     </section>
 
     <!-- Planning Center -->

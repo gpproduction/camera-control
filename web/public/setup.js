@@ -132,8 +132,21 @@ async function loadAtem() {
   const s = await api("/api/setup");
   $("#atemHost").value = s.atemHost || "";
   $("#atemControl").checked = s.atemControl !== false;
+  $("#hdHost").value = s.hyperdeckHost || "";
+  $("#hdState").textContent = !s.hyperdeckHost ? "Not set up." : s.hyperdeckOnline ? "Connected." : "Not answering.";
   atemState();
 }
+$("#hdSave").onclick = async () => {
+  const r = await api("/api/hyperdeck/setup", { host: $("#hdHost").value.trim() });
+  $("#hdState").textContent = r.ok ? "Saved. Connecting…" : r.error;
+  setTimeout(loadAtem, 2000);
+};
+$("#hdFind").onclick = async () => {
+  $("#hdState").textContent = "Looking on the network…";
+  const r = await api("/api/hyperdeck/find", {});
+  if (r.found?.length) { $("#hdHost").value = r.found[0].host; $("#hdState").textContent = `Found ${r.found.map((f) => `${f.model} at ${f.host}`).join(", ")}. Press Save.`; }
+  else $("#hdState").textContent = "No HyperDeck answered. Is it on and on this network?";
+};
 function atemState() {
   const a = state?.atem;
   $("#atemState").textContent = !a ? "Not set up." : a.online ? `Connected${a.product ? ` to ${a.product}` : ""}.` : "Not answering. Check the address, and that the ATEM is on the same network.";
@@ -232,6 +245,7 @@ const OP_LABELS = {
   switcher: "Switcher tab",
   macros: "Switcher: macros",
   aux: "Switcher: aux outputs",
+  hyperdeck: "Switcher: HyperDeck recorder",
   saveShots: "Saving shots",
   deleteShots: "Deleting shots",
   liveWarning: "Turning the Live warning off",

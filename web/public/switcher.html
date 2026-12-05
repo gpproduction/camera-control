@@ -32,7 +32,7 @@
         <div class="apanel">
           <div id="styles" class="arow"></div>
           <div class="arow">
-            <span class="aspacer"></span>
+            <button class="ab two" id="prevTrans" title="Preview Transition: the T-bar and AUTO run on the preview output only">PREV TRANS</button>
             <button class="ab" id="cut">CUT</button>
             <button class="ab" id="auto">AUTO</button>
             <div class="arate"><small>Rate</small><div class="arow"><button class="iconbtn" id="rateDown" title="Shorter mix">−</button><button class="rateval" id="rate" title="Click to type a mix rate">0:15</button><button class="iconbtn" id="rateUp" title="Longer mix">+</button></div></div>
@@ -56,6 +56,24 @@
       <span class="label">Macros</span>
       <div id="macros" class="macrogrid"></div>
       <button id="stopMacro" class="pillbtn" hidden>Stop the macro</button>
+    </section>
+    <section class="swcard op-hyperdeck hdcard" id="hdCard" hidden>
+      <div class="hdhead"><span class="label nomargin">HyperDeck</span><span id="hdModel" class="sub"></span><span class="grow"></span><span id="hdStatus" class="pill"></span></div>
+      <b id="hdClip" class="hdclip">No clip selected</b>
+      <div class="hdstats">
+        <div><small>Clip length</small><b id="hdLen">0:00:00</b></div>
+        <div><small>Time elapsed</small><b id="hdEl">0:00:00</b></div>
+        <div><small>Time remaining</small><b id="hdRem">0:00:00</b></div>
+      </div>
+      <div class="hdbtns">
+        <button class="hdb rec" id="hdRec" title="Record (press again to stop)" aria-label="Record"><i></i></button>
+        <button class="hdb" id="hdPrev" title="Previous clip" aria-label="Previous clip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14M18 6l-8 6 8 6z"/></svg></button>
+        <button class="hdb" id="hdPlay" title="Play / stop" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="hdPlayIcon" d="M8 5l11 7-11 7z"/></svg></button>
+        <button class="hdb" id="hdNext" title="Next clip" aria-label="Next clip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5v14M6 6l8 6-8 6z"/></svg></button>
+        <button class="hdb" id="hdLoop" title="Loop playback" aria-label="Loop" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/></svg></button>
+      </div>
+      <div class="hdlist"><span class="sub" id="hdCount"></span><div id="hdClips"></div></div>
+      <p id="hdRecTime" class="sub"></p>
     </section>
     <section class="swcard op-aux" id="auxCard" hidden>
       <span class="label">Aux outputs</span>

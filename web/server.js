@@ -18,6 +18,7 @@ import { NdiTally } from "./lib/ndi-tally.js";
 import { Obs } from "./lib/obs.js";
 import { Pco, okPhoto } from "./lib/pco.js";
 import { Backstage } from "./lib/backstage.js";
+import { HyperDeck, findHyperDecks } from "./lib/hyperdeck.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG = process.env.CAMERA_CONTROL_CONFIG || path.join(here, "config.json");
@@ -771,6 +772,29 @@ const routes = {
     return { ok: backstage.state === "connected" || !url, state: backstage.state };
   },
   // Looks for Backstage on this network (it answers /api/health with a bootId), ports 8080/8090.
+  // The HyperDeck the ATEM records to (Switcher page): transport and clips over its own protocol.
+  "GET /api/hyperdeck": () => hyperdeck.summary() ? { ok: true, ...hyperdeck.summary() } : { ok: false, setup: true, error: "No HyperDeck set up (Setup → ATEM)." },
+  "POST /api/hyperdeck": async (_, b) => {
+    if (!hyperdeck.host) return { ok: false, error: "No HyperDeck set up (Setup → ATEM)." };
+    if (!hyperdeck.online) return { ok: false, error: "The HyperDeck isn't answering." };
+    const cmd = String(b.cmd || "");
+    if (!["record", "stop", "play", "prev", "next", "clip", "loop"].includes(cmd)) return { ok: false, error: "Unknown HyperDeck command." };
+    const code = await hyperdeck.run(cmd, b.arg);
+    if (cmd === "record" || cmd === "stop") note(`HyperDeck: ${cmd}`);
+    return { ok: code === 200, error: code === 200 ? null : code ? `The HyperDeck answered ${code}.` : "The HyperDeck didn't answer.", ...hyperdeck.summary() };
+  },
+  "POST /api/hyperdeck/setup": (_, b) => {
+    const host = String(b.host ?? "").trim();
+    if (host && !/^[A-Za-z0-9.\-]+$/.test(host)) return { ok: false, error: "Use an address like 192.168.1.10" };
+    config.hyperdeck = host ? { host } : undefined;
+    saveConfig(); hyperdeck.set(host);
+    return { ok: true };
+  },
+  "POST /api/hyperdeck/find": async () => {
+    const mine = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === "IPv4" && !i.internal).map((i) => i.address.split(".").slice(0, 3).join("."));
+    const found = (await Promise.all([...new Set(mine)].map((p) => findHyperDecks(p)))).flat();
+    return { ok: true, found };
+  },
   "POST /api/backstage/find": async () => {
     const mine = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === "IPv4" && !i.internal).map((i) => i.address);
     const found = [];
@@ -852,7 +876,7 @@ const routes = {
       program: () => atem.setProgram(n(b.source), me), preview: () => atem.setPreview(n(b.source), me),
       cut: () => atem.cut(me), auto: () => atem.auto(me), ftb: () => atem.fadeToBlack(me),
       position: () => atem.setPosition(Number(b.value), me), style: () => atem.setStyle(n(b.value), me),
-      next: () => atem.setNextSelection(n(b.value), me), rate: () => atem.setMixRate(n(b.value), me),
+      next: () => atem.setNextSelection(n(b.value), me), prevTrans: () => atem.setPreviewTransition(!!b.on, me), rate: () => atem.setMixRate(n(b.value), me),
       key: () => atem.setKeyOnAir(n(b.keyer), !!b.on, me), dsk: () => atem.setDSKOnAir(n(b.dsk), !!b.on),
       dskTie: () => atem.setDSKTie(n(b.dsk), !!b.on), dskAuto: () => atem.dskAuto(n(b.dsk)),
       aux: () => atem.setAux(n(b.aux), n(b.source)), macro: () => atem.runMacro(n(b.macro)), stopMacro: () => atem.stopMacro(),
@@ -896,7 +920,7 @@ const routes = {
     return { ok: true, operator: operatorPublic(req) };
   },
 
-  "GET /api/setup": () => ({ powerSchedule: powerSchedule(), atemHost: config.atem?.host ?? "", atemControl: config.atem?.control !== false, cameras: config.cameras.map((c) => ({ id: c.id, name: c.name, host: c.host, viscaPort: c.viscaPort ?? 5678, user: c.user ?? "", hasPassword: !!live.get(c.id)?.login?.pass, atemInput: c.atemInput ?? "", tally: c.tally !== false })) }),
+  "GET /api/setup": () => ({ powerSchedule: powerSchedule(), hyperdeckHost: config.hyperdeck?.host ?? "", hyperdeckOnline: hyperdeck.online, atemHost: config.atem?.host ?? "", atemControl: config.atem?.control !== false, cameras: config.cameras.map((c) => ({ id: c.id, name: c.name, host: c.host, viscaPort: c.viscaPort ?? 5678, user: c.user ?? "", hasPassword: !!live.get(c.id)?.login?.pass, atemInput: c.atemInput ?? "", tally: c.tally !== false })) }),
   // Sleep / wake schedule (Setup → Cameras), by this Mac's clock: { rules: [{ action: "wake" |
   // "sleep", day: 0–6 (Sunday = 0) or -1 every day, time: "07:00" }] }. Default: wake Sundays 7:00.
   "POST /api/power-schedule": (_, b) => {
@@ -985,6 +1009,8 @@ async function pcoClient() {
 pcoClient().catch(() => {});
 
 // ---------- Backstage, this week's people, OBS chapters ----------
+const hyperdeck = new HyperDeck(note);
+hyperdeck.set(config.hyperdeck?.host);
 const backstage = new Backstage(note);
 backstage.set(config.backstage?.url);
 function serviceSummary() {
@@ -1062,7 +1088,7 @@ backstage.on("change", async (where, was) => {
 });
 
 // ---------- operator mode (per browser) ----------
-const OPERATOR_DEFAULTS = { scan: false, phone: true, match: false, switcher: true, macros: true, aux: true, saveShots: true, deleteShots: false, liveWarning: false,
+const OPERATOR_DEFAULTS = { scan: false, phone: true, match: false, switcher: true, macros: true, aux: true, hyperdeck: true, saveShots: true, deleteShots: false, liveWarning: false,
   nudge: true, goSpeed: true, manualFocus: false, brightness: false, framing: true };
 const deviceOf = (req) => { const d = String(req?.headers?.["x-device"] ?? ""); return /^[A-Za-z0-9-]{8,64}$/.test(d) ? d : null; };
 /** The locked entries this request belongs to: its device id, or its sign-in. */
@@ -1083,7 +1109,7 @@ const operatorPublic = (req) => {
 function operatorBlocks(method, key, req) {
   if (method !== "POST" || !isLocked(req)) return null;
   const a = operatorPublic(req).allow;
-  const setup = ["POST /api/setup", "POST /api/obs/setup", "POST /api/pco/setup", "POST /api/backstage/setup", "POST /api/backstage/find", "POST /api/week/settings", "POST /api/access-password",
+  const setup = ["POST /api/setup", "POST /api/obs/setup", "POST /api/pco/setup", "POST /api/backstage/setup", "POST /api/backstage/find", "POST /api/hyperdeck/setup", "POST /api/hyperdeck/find", "POST /api/week/settings", "POST /api/access-password",
     "POST /api/cam/:id/calibration", "POST /api/cam/:id/tally-test", "POST /api/cam/:id/power", "POST /api/power-schedule", "POST /api/cam/:id/track-settings/advanced"];
   if (setup.includes(key)) return "Setup is locked in operator mode.";
   if (!a.saveShots && ["POST /api/cam/:id/shot/save", "POST /api/cam/:id/shot/put", "POST /api/cam/:id/shot/standin"].includes(key)) return "Saving shots is off in operator mode.";
@@ -1091,6 +1117,7 @@ function operatorBlocks(method, key, req) {
   if (!a.liveWarning && key === "POST /api/cam/:id/live-guard") return "The Live warning can't be changed in operator mode.";
   if (!a.match && ["POST /api/cam/:id/color", "POST /api/cam/:id/look/save", "POST /api/cam/:id/look/delete"].includes(key)) return "Match Color is off in operator mode.";
   if (!a.switcher && key === "POST /api/switcher") return "The switcher is off in operator mode.";
+  if (!a.hyperdeck && key === "POST /api/hyperdeck") return "The HyperDeck is off in operator mode.";
   if (!a.nudge && key === "POST /api/cam/:id/nudge") return "Nudge buttons are off in operator mode.";
   if (!a.goSpeed && key === "POST /api/cam/:id/go-speed") return "Go speed is off in operator mode.";
   if (!a.manualFocus && ["POST /api/cam/:id/focus-mode", "POST /api/cam/:id/focus-move"].includes(key)) return "Manual focus is off in operator mode.";

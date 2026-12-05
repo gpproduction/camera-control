@@ -23,6 +23,7 @@ async function poll() {
 }
 
 function render() {
+  document.dispatchEvent(new Event("sw:render"));
   const off = !sw?.ok || !sw.online;
   $("#swOff").hidden = !off;
   $("#swOff").textContent = !sw ? "Camera Control isn't answering." : !sw.ok ? sw.error : "The ATEM isn't answering. Check Setup → ATEM.";
@@ -131,8 +132,49 @@ async function status() {
     const st = await api("/api/state");
     showStatus(st); renderFlow(st);
     const op = st.operator;
-    for (const k of ["macros", "aux"]) document.body.classList.toggle(`deny-${k}`, !!op?.on && op.allow?.[k] === false);
+    for (const k of ["macros", "aux", "hyperdeck"]) document.body.classList.toggle(`deny-${k}`, !!op?.on && op.allow?.[k] === false);
   } catch { showStatus(null); }
 }
 status(); setInterval(status, 2000);
 poll(); setInterval(poll, 200);
+
+// Preview Transition (PREV TRANS), as on the ATEM.
+$("#prevTrans").onclick = () => send("prevTrans", { on: !sw?.me?.[me]?.prevTrans });
+document.addEventListener("sw:render", () => $("#prevTrans").classList.toggle("lit-amb", !!sw?.me?.[me]?.prevTrans));
+
+// ---------- HyperDeck (the recorder the ATEM records to), like ATEM Software Control's panel ----------
+let hd = null;
+const hms = (s) => { if (s == null) return "0:00:00"; s = Math.max(0, Math.floor(s)); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
+async function hdPoll() {
+  try { hd = await api("/api/hyperdeck"); } catch { hd = null; }
+  $("#hdCard").hidden = !hd?.ok;
+  if (!hd?.ok) return;
+  const rec = hd.status === "record", playing = hd.status === "play" && hd.speed !== 0;
+  $("#hdModel").textContent = hd.model || "";
+  $("#hdStatus").textContent = !hd.online ? "Not answering" : rec ? "● Recording" : playing ? "Playing" : hd.status === "stopped" ? "Stopped" : hd.status ? hd.status[0].toUpperCase() + hd.status.slice(1) : "";
+  $("#hdStatus").className = "pill " + (rec ? "live" : playing ? "on" : "");
+  $("#hdClip").textContent = hd.clip?.name ?? "No clip selected";
+  $("#hdLen").textContent = hms(hd.clip?.length); $("#hdEl").textContent = hms(hd.clip?.elapsed); $("#hdRem").textContent = hms(hd.clip?.remaining);
+  $("#hdRec").classList.toggle("on", rec);
+  $("#hdPlayIcon").setAttribute("d", playing ? "M7 5h4v14H7zM13 5h4v14h-4z" : "M8 5l11 7-11 7z");
+  $("#hdPlay").setAttribute("aria-label", playing ? "Stop" : "Play");
+  $("#hdLoop").classList.toggle("on", !!hd.loop); $("#hdLoop").setAttribute("aria-pressed", String(!!hd.loop));
+  $("#hdCount").textContent = `${hd.clips.length} clip${hd.clips.length === 1 ? "" : "s"}`;
+  const html = hd.clips.map((c) => `<button class="hdrow ${c.id === hd.clip?.id ? "on" : ""}" data-clip="${c.id}"><span>${c.id} - ${esc(c.name)}</span><b>${hms(c.length)}</b></button>`).join("");
+  set($("#hdClips"), html);
+  $("#hdRecTime").textContent = hd.recordTime ? `About ${hms(hd.recordTime)} of recording space left` : "";
+}
+const hdSend = async (cmd, arg) => { const r = await api("/api/hyperdeck", { cmd, arg }); if (!r.ok && r.error) note(r.error); hdPoll(); };
+$("#hdRec").onclick = () => {
+  if (hd?.status === "record") { if (confirm("Stop recording on the HyperDeck?")) hdSend("stop"); }
+  else hdSend("record");
+};
+$("#hdPlay").onclick = () => {
+  if (hd?.status === "record") return note("It's recording. Stop recording first.");
+  hdSend(hd?.status === "play" && hd.speed !== 0 ? "stop" : "play", 100);
+};
+$("#hdPrev").onclick = () => hdSend("prev");
+$("#hdNext").onclick = () => hdSend("next");
+$("#hdLoop").onclick = () => hdSend("loop", !hd?.loop);
+$("#hdClips").addEventListener("click", (e) => { const b = e.target.closest("[data-clip]"); if (b) hdSend("clip", Number(b.dataset.clip)); });
+hdPoll(); setInterval(hdPoll, 1000);

@@ -22,7 +22,7 @@ export const isAuxSource = (id) => isBusSource(id) || (id >= 7000 && id < 7100) 
 
 function freshState() {
   return { product: "", version: "", inputs: new Map(), program: {}, preview: {}, position: {}, inTransition: {}, style: {}, nextSelection: {}, mixRate: {},
-    keyOnAir: {}, dskOnAir: {}, dskInTransition: {}, dskTie: {}, dskRate: {}, ftbBlack: {}, ftbInTransition: {}, ftbRate: {}, aux: {}, macros: new Map(), macroRunning: null };
+    keyOnAir: {}, prevTrans: {}, dskOnAir: {}, dskInTransition: {}, dskTie: {}, dskRate: {}, ftbBlack: {}, ftbInTransition: {}, ftbRate: {}, aux: {}, macros: new Map(), macroRunning: null };
 }
 
 export class Atem extends EventEmitter {
@@ -142,6 +142,7 @@ export class Atem extends EventEmitter {
         case "PrvI": if (d.length >= 4) s.preview[d[0]] = u16(2); break;
         case "TrPs": if (d.length >= 6) { s.inTransition[d[0]] = d[1] !== 0; s.position[d[0]] = d[1] !== 0 ? u16(4) / 10000 : 0; } break;
         case "TrSS": if (d.length >= 5) { s.style[d[0]] = d[3]; s.nextSelection[d[0]] = d[4]; } break;
+        case "TrPr": if (d.length >= 2) s.prevTrans[d[0]] = d[1] !== 0; break;
         case "TMxP": if (d.length >= 2) s.mixRate[d[0]] = d[1]; break;
         case "KeOn": if (d.length >= 3) (s.keyOnAir[d[0]] ??= {})[d[1]] = d[2] !== 0; break;
         case "DskS": if (d.length >= 3) { s.dskOnAir[d[0]] = d[1] !== 0; s.dskInTransition[d[0]] = d[2] !== 0; } break;
@@ -186,6 +187,8 @@ export class Atem extends EventEmitter {
   /** 0 to 1 from the start of the transition (the T-bar). */
   setPosition(v, me = 0) { return this.send("CTPs", [clampByte(me), 0, ...hl(Math.round(Math.min(1, Math.max(0, Number(v) || 0)) * 10000))]); }
   /** 0 mix, 1 dip, 2 wipe, 3 DVE, 4 sting. */
+  /** Preview Transition (PREV TRANS): the T-bar and AUTO run the transition on the preview output only. */
+  setPreviewTransition(on, me = 0) { return this.send("CTPr", [clampByte(me), on ? 1 : 0, 0, 0]); }
   setStyle(style, me = 0) { return this.send("CTTp", [1, clampByte(me), clampByte(style), 0]); }
   /** Bit 0 background, bit 1 key 1, bit 2 key 2… */
   setNextSelection(mask, me = 0) { return this.send("CTTp", [2, clampByte(me), 0, Math.max(1, clampByte(mask))]); }
@@ -218,7 +221,7 @@ export class Atem extends EventEmitter {
     const meCount = Math.max(1, ...Object.keys(s.program).map((k) => Number(k) + 1));
     const me = Array.from({ length: meCount }, (_, i) => ({
       program: s.program[i] ?? null, preview: s.preview[i] ?? null, inTransition: !!s.inTransition[i], position: s.position[i] ?? 0,
-      style: s.style[i] ?? 0, nextSelection: s.nextSelection[i] ?? 1, mixRate: s.mixRate[i] ?? 30,
+      style: s.style[i] ?? 0, prevTrans: !!s.prevTrans?.[i], nextSelection: s.nextSelection[i] ?? 1, mixRate: s.mixRate[i] ?? 30,
       keys: Object.keys(s.keyOnAir[i] ?? {}).map(Number).sort((a, b) => a - b).map((k) => !!s.keyOnAir[i][k]),
       ftbBlack: !!s.ftbBlack[i], ftbInTransition: !!s.ftbInTransition[i], ftbRate: s.ftbRate[i] ?? 30,
     }));
