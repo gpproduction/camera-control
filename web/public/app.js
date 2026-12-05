@@ -495,7 +495,7 @@ $("#faces").onclick = async (e) => {
  *  their spot until they're followed there once, when their look is learnt. */
 function useSpot(p) {
   const c = cam(); if (!c) return;
-  const places = c.shots.filter((s) => !s.person && !s.look && !s.scanned && s.kind !== "two" && s.kind !== "move" && (s.position));
+  const places = c.shots.filter((s) => !s.person && !s.look && !s.scanned && s.kind !== "two" && s.kind !== "move" && (s.position || s.preset != null));
   const d = $("#spotDlg");
   $("#spotTitle").textContent = `${p.name} has no shot yet`;
   $("#spotList").innerHTML = places.length

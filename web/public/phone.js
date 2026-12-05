@@ -176,7 +176,7 @@ $("#refresh").onclick = async () => { say("Getting this week's people…"); cons
 
 function useSpot(p) {
   const c = cam(); if (!c || !p) return;
-  const places = c.shots.filter((s) => !s.person && !s.look && !s.scanned && s.kind !== "two" && s.kind !== "move" && s.position);
+  const places = c.shots.filter((s) => !s.person && !s.look && !s.scanned && s.kind !== "two" && s.kind !== "move" && (s.position || s.preset != null));
   $("#spotTitle").textContent = p.name;
   $("#spotList").innerHTML = places.length ? places.map((s) => `<button class="pillbtn" data-pick="${esc(s.name)}">${esc(s.name)}</button>`).join("")
     : `<p class="muted">Save a shot of their spot first (e.g. aim at the podium and save it as Podium on the main page).</p>`;

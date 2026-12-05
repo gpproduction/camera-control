@@ -45,7 +45,7 @@ before(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc-svc-"));
   fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ atem: { host: "127.0.0.1", port: atem.port }, obs: { host: "127.0.0.1", port: obs.port },
     cameras: [{ id: "cam1", name: "Cam 1", host: "127.0.0.1", atemInput: 3, viscaPort: cam.viscaPort, httpPort: cam.httpPort, login: { user: "admin", pass: "secret" },
-      shots: [{ name: "Podium", preset: 10, position: { pan: 40, tilt: -5, zoom: 6000 } }] }] }));
+      shots: [{ name: "Podium", preset: 10, position: { pan: 40, tilt: -5, zoom: 6000 } }, { name: "Pulpit", preset: 12 }] }] }));
   srv = spawn(process.execPath, [path.join(here, "..", "server.js")], { env: { ...process.env, PORT: String(PORT), CAMERA_CONTROL_PCO_URL: pco.url, CAMERA_CONTROL_CONFIG: path.join(dir, "config.json"),
     CAMERA_CONTROL_ACCESS_DIR: dir, CAMERA_CONTROL_NO_KEYCHAIN: "1", CAMERA_CONTROL_NO_VIDEO: "1", CAMERA_CONTROL_NO_DOWNLOAD: "1", CAMERA_CONTROL_NO_NDI: "1" }, stdio: "ignore" });
   await until(async () => (await get("/api/state")).cameras[0].online);
@@ -99,6 +99,9 @@ test("this week's people: on-stage positions plus item leaders (the pastor), las
   assert.equal(shot.standIn, "Podium"); assert.deepEqual(shot.position, { pan: 40, tilt: -5, zoom: 6000 });
   await post("/api/cam/cam1/shot/recall", { name: "Josh Preacher" }); await wait(200);
   assert.deepEqual([cam.pan, cam.tilt, cam.zoom], [40, -5, 6000]);
+  // A spot saved before shots kept positions has only a preset: that works as a spot too.
+  const st2 = await post("/api/cam/cam1/shot/standin", { personId: "2", name: "Ben Sample", spot: "Pulpit" });
+  assert.equal(st2.ok, true, st2.error); assert.equal(st2.shot.preset, 12);
   const lk = await post("/api/cam/cam1/shot/look", { name: "Josh Preacher", look: { top: Array(16).fill(1 / 16), hair: Array(16).fill(1 / 16) } });
   assert.equal(lk.ok, true);
   shot = (await get("/api/state")).cameras[0].shots.find((x) => x.person?.id === "7");

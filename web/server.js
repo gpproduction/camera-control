@@ -697,13 +697,15 @@ const routes = {
   // (e.g. Podium) until they've been seen there. Follow then follows whoever is at that spot,
   // and the first time it does, it remembers what they look like (shot/look).
   "POST /api/cam/:id/shot/standin": (l, b) => {
-    const spot = l.cam.shots.find((x) => x.name === b.spot && (x.position || x.at));
+    const spot = l.cam.shots.find((x) => x.name === b.spot && (x.position || x.at || x.preset != null));
     if (!spot) return { ok: false, error: `No shot called "${b.spot}".` };
     const name = String(b.name || "").trim().slice(0, 40);
     const personId = String(b.personId ?? "").replace(/\D/g, "").slice(0, 20);
     if (!name || !personId) return { ok: false, error: "Who is it for?" };
+    // A spot saved before shots kept their position has only its camera preset: the stand-in
+    // uses the same preset (recalled once, then kept as a position, like any preset-only shot).
     const p = spot.position ?? spot.at;
-    const shot = { name, position: { pan: int16(p.pan), tilt: int16(p.tilt), zoom: Math.max(0, Math.round(Number(p.zoom) || 0)) }, standIn: spot.name,
+    const shot = { name, ...(p ? { position: { pan: int16(p.pan), tilt: int16(p.tilt), zoom: Math.max(0, Math.round(Number(p.zoom) || 0)) } } : { preset: spot.preset }), standIn: spot.name,
       person: { id: personId, position: String(b.positions ?? "").slice(0, 60), ...(okPhoto(b.photo) ? { photo: b.photo } : {}) } };
     l.cam.shots = l.cam.shots.filter((x) => x.person?.id !== personId && x.name.toLowerCase() !== name.toLowerCase()).concat(shot);
     saveConfig();
