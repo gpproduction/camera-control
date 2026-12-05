@@ -3,11 +3,12 @@
 // camera's tally (LIVE / NEXT from the ATEM). Each page calls topBar("operate" | …).
 
 import { api, esc, getKey } from "./client.js";
+import { mountFlow, renderFlow } from "./flow.js";
 
 let page = null;
 
 const PAGES = [
-  { id: "operate", title: "Operate", href: "index.html", icon: "M3 6h18M3 12h18M3 18h18", help: "Move, frame and follow" },
+  { id: "operate", title: "Camera Control", href: "index.html", icon: "M3 6h18M3 12h18M3 18h18", help: "Move, frame and follow" },
   { id: "scan", title: "Stage Scan", href: "scan.html", icon: "M4 4h16v12H4zM8 20h8M12 16v4", help: "Find everyone on stage and save a shot of each" },
   { id: "switcher", title: "Switcher", href: "switcher.html", icon: "M3 7h18v10H3zM7 11h2M11 11h2M15 11h2M7 14h10", help: "Switch the ATEM: program, preview, cut, auto" },
   { id: "match", title: "Match Color", href: "match.html", icon: "M12 3a9 9 0 1 0 0 18 4 4 0 0 1 0-8 4 4 0 0 0 0-8", help: "Make the PTZ look like the Canon cameras" },
@@ -21,9 +22,7 @@ export function topBar(current) {
   const bar = document.createElement("header");
   bar.className = "topbar";
   bar.innerHTML = `
-    <a class="brand" href="index.html${q}" title="Camera Control">
-      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="14" height="12" rx="3"/><path d="M16 10l6-3v10l-6-3"/></svg>
-    </a>
+    <button id="flowToggle" class="brand sqbtn" title="Service order (from Backstage): show or hide" aria-label="Service order" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
     <nav class="tabs">${PAGES.map((p) => `
       <a href="${p.href}${q}" class="${p.id === current ? "on" : ""}" title="${esc(p.help)}" ${p.id === current ? 'aria-current="page"' : ""}>${esc(p.title)}</a>`).join("")}
     </nav>
@@ -33,6 +32,7 @@ export function topBar(current) {
     <div id="onAir" class="onairbox" hidden title="From the ATEM: what's on program and preview"></div>
     <div id="camTally" class="camtally"></div>`;
   document.body.prepend(bar);
+  if (current !== "phone") mountFlow();
   return bar;
 }
 
@@ -40,7 +40,7 @@ export function topBar(current) {
 export function showStatus(state) {
   const pill = document.querySelector("#linkPill");
   if (!pill) return;
-  if (state) operatorTabs(state);
+  if (state) { operatorTabs(state); renderFlow(state); }
   if (!state) { pill.textContent = "Offline"; pill.className = "linkpill bad"; return; }
   const down = state.cameras.filter((c) => !c.online).map((c) => c.name);
   const atemDown = state.atem && !state.atem.online;
@@ -64,7 +64,7 @@ export function showStatus(state) {
   // has the big picture, so there it's just the tally. Click one to go to Operate.
   const box = document.querySelector("#camTally");
   const html = state.cameras.map((c) => `
-    <a class="mon ${c.live ? "live" : c.preview ? "pv" : ""}" href="index.html?cam=${encodeURIComponent(c.id)}" title="${esc(c.name)}: go to Operate">
+    <a class="mon ${c.live ? "live" : c.preview ? "pv" : ""}" href="index.html?cam=${encodeURIComponent(c.id)}" title="${esc(c.name)}: go to Camera Control">
       <img data-cam="${esc(c.id)}" alt="">
       ${c.live ? '<b class="tag">PROGRAM</b>' : c.preview ? '<b class="tag">PREVIEW</b>' : ""}${c.tracking ? '<i class="lamp"></i>' : ""}
       <span>${esc(c.name)}</span></a>`).join("");

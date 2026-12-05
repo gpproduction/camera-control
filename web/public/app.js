@@ -3,7 +3,7 @@ import { findAndFollow, followKeeping, closeUp, personNearMiddle, looks, detecto
 import { SHOT_SIZES } from "./shotmath.js";
 import * as M from "./shotmath.js";
 import { topBar, showStatus } from "./shell.js";
-import { renderFlow, itemNote } from "./flow.js";
+import { itemNote } from "./flow.js";
 
 topBar("operate");
 
@@ -41,7 +41,7 @@ function render() {
   // Operator mode can hide each of the extra camera controls (Setup → Operator mode).
   const op = state.operator;
   for (const k of ["nudge", "goSpeed", "manualFocus", "brightness", "framing"]) document.body.classList.toggle(`deny-${k}`, !!op?.on && op.allow?.[k] === false);
-  renderFlow(state); renderTimer();
+  renderTimer();
   $(".frame").classList.toggle("tracking", c.tracking === true);
   // Flashing light while the camera's own tracking is on.
   const on = c.tracking === true;

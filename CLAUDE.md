@@ -44,7 +44,7 @@ Operator switches `allow.macros / aux / hyperdeck`.
   the "Camera Control – design mockups" design canvas). Floating charcoal panels, grey controls, an
   off-white button for the main action, checkboxes drawn as switches, colour only for meaning (red
   Program, green Preview/on, amber Up next/missing). No blue. Every button brightens on hover and
-  shrinks a touch on press. Operate and Switcher: optional **Service Flow** column (`public/flow.js`; toggle top-left, per
+  shrinks a touch on press. Optional **Service Order** drawer on every page (`public/flow.js`; the top-left button opens it, per
   browser, `localStorage.flow`, width dragged, `flowW`), people tiles as before (box, cue over the photo, Follow/Find pills), Shots as
   picture tiles under a veil that lifts on hover, Camera Controls column, Backstage item timer.
 - **Extra camera controls (Dec 5)**, each switchable for locked browsers in Setup → Operator mode

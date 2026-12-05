@@ -5,13 +5,12 @@
 
 import { api, esc, $ } from "./client.js";
 import { topBar, showStatus } from "./shell.js";
-import { renderFlow } from "./flow.js";
 
 topBar("switcher");
 const me = 0;
 let sw = null, busy = false;
 const send = (cmd, extra = {}) => api("/api/switcher", { cmd, me, ...extra }).then((r) => { if (!r.ok && r.error) note(r.error); poll(); return r; });
-const note = (t) => { $("#swNote").textContent = t; clearTimeout(note.t); note.t = setTimeout(() => { $("#swNote").textContent = ""; }, 4000); };
+const note = (t) => { $("#swNote").textContent = t; $("#swNote").classList.add("show"); clearTimeout(note.t); note.t = setTimeout(() => { $("#swNote").classList.remove("show"); }, 4000); };
 const set = (el, html) => { if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } };
 const rate = (f) => `${Math.floor(f / 30)}:${String(f % 30).padStart(2, "0")}`;
 
@@ -147,7 +146,7 @@ function moveBar(e) {
 async function status() {
   try {
     const st = await api("/api/state");
-    showStatus(st); renderFlow(st);
+    showStatus(st);
     const op = st.operator;
     for (const k of ["macros", "aux", "hyperdeck"]) document.body.classList.toggle(`deny-${k}`, !!op?.on && op.allow?.[k] === false);
   } catch { showStatus(null); }

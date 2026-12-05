@@ -253,7 +253,7 @@ $("#bsFind").onclick = async () => {
 // Operator mode: each locked browser has its own settings, by section (one computer may run the
 // switcher and another the camera).
 const OP_SECTIONS = [
-  { tab: "operate", title: "Operate", sub: "Camera control: the picture, shots, tracking and the joystick", items: {
+  { tab: "operate", title: "Camera Control", sub: "The picture, shots, tracking and the joystick", items: {
     saveShots: ["Save shots", "New shots and stand-in spots"], deleteShots: ["Delete shots", ""], liveWarning: ["Turn \"Lock when live\" off", ""],
     nudge: ["Nudge buttons", "Small taps to reframe"], goSpeed: ["Go speed", "Fast or Smooth moves to a shot"], manualFocus: ["Manual focus", "Auto / Manual, Near and Far"],
     brightness: ["Brightness and backlight", "Exposure − / + and backlight"], framing: ["Tracking framing", "Left, Center or Right"] } },
@@ -284,7 +284,7 @@ function loadOperator() {
   $("#opOn").disabled = !state?.access?.password;
   $("#opLead").textContent = o.on
     ? "Operator mode is on in this browser: Setup is locked here. Enter the access password to turn it off."
-    : "A simpler, locked-down Camera Control for volunteers, turned on per browser, each with its own settings: the switcher's computer can have only the Switcher, the camera's only Operate. Setup can't be changed in a locked browser. It's turned off there with the access password, or from here.";
+    : "A simpler, locked-down Camera Control for volunteers, turned on per browser, each with its own settings: the switcher's computer can have only the Switcher, the camera's only Camera Control. Setup can't be changed in a locked browser. It's turned off there with the access password, or from here.";
 }
 $("#opOn").onclick = async () => {
   if (!confirm("Turn operator mode on for this browser? Setup will be locked here until someone enters the access password.")) return;
