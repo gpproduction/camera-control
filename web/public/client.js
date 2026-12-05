@@ -10,8 +10,16 @@ if (fromLink) { key = fromLink; try { localStorage.setItem("key", key); } catch 
 export const getKey = () => key;
 
 // This browser's own id, so operator mode can lock one device (the operator's iPad) and not others.
+// crypto.randomUUID only exists on https / localhost, and the booth opens the page over plain
+// http (192.168.1.27), so the id is made from getRandomValues, which works everywhere.
+const newId = () => {
+  const b = new Uint8Array(16);
+  try { crypto.getRandomValues(b); } catch { for (let i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256); }
+  return [...b].map((x) => x.toString(16).padStart(2, "0")).join("").replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
+};
 let device = null;
-try { device = localStorage.getItem("device"); if (!device) { device = crypto.randomUUID(); localStorage.setItem("device", device); } } catch {}
+try { device = localStorage.getItem("device"); } catch {}
+if (!device) { device = newId(); try { localStorage.setItem("device", device); } catch {} }
 export const getDevice = () => device;
 
 export function setKey(k) { key = k; try { k ? localStorage.setItem("key", k) : localStorage.removeItem("key"); } catch {} }
