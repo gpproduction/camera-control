@@ -30,6 +30,8 @@ const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.HOST || "127.0.0.1";
 const LAN = !["127.0.0.1", "localhost", "::1"].includes(HOST);
 // https beside http (lib/tls.js): same pages and API, on HTTPS_PORT, with this Mac's own certificate.
+// Changes at every start: open pages reload themselves when it does (after an Update).
+const BOOT = `${Date.now().toString(36)}-${crypto.randomBytes(3).toString("hex")}`;
 const HTTPS_PORT = Number(process.env.HTTPS_PORT || 8443);
 let tls = null, tlsError = null;
 if (!process.env.CAMERA_CONTROL_NO_HTTPS) {
@@ -345,7 +347,7 @@ const publicCam = (l) => ({
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".crt": "application/x-x509-ca-cert", ".webmanifest": "application/manifest+json", ".wasm": "application/wasm", ".task": "application/octet-stream", ".ttf": "font/ttf", ".txt": "text/plain; charset=utf-8" };
 
 const routes = {
-  "GET /api/state": (_, __, req) => ({ cameras: [...live.values()].map(publicCam), log: log.slice(0, 30),
+  "GET /api/state": (_, __, req) => ({ boot: BOOT, cameras: [...live.values()].map(publicCam), log: log.slice(0, 30),
     atem: config.atem?.host ? { host: config.atem.host, online: !!atem?.online, product: atem?.product || "", ...(atem?.online ? atem.onAir() : {}) } : null,
     ndiTally: ndiTally ? { state: ndiTally.state, sources: Object.fromEntries(ndiTally.sources) } : null,
     speed: config.ptzSpeed ?? 1,

@@ -6,6 +6,7 @@
 
 import * as M from "./shotmath.js";
 import * as F from "./finder.js";
+import { checkBoot } from "./shell.js";
 import { api, camCaller, esc, getKey, shortName, fullName, $ } from "./client.js";
 
 let state = { cameras: [] };
@@ -22,6 +23,7 @@ const say = (t, warn = false) => { $("#msg").hidden = !t; $("#msg").textContent 
 
 async function refresh() {
   try { state = await api("/api/state"); } catch { say("Camera Control isn't answering.", true); return; }
+  checkBoot(state);
   render();
 }
 

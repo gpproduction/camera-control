@@ -37,7 +37,22 @@ export function topBar(current) {
 }
 
 /** Updates the bar from /api/state (pages that already poll it pass theirs in). */
+// After an Update the server restarts with a new boot id: every open page reloads itself to get
+// the new version (waiting while someone is typing in a box, up to 30 s).
+let boot = null, reloading = false;
+function reloadWhenIdle(since = Date.now()) {
+  const typing = document.activeElement?.matches?.("input:not([type=checkbox]):not([type=range]), textarea, select");
+  if (typing && Date.now() - since < 30000) return setTimeout(() => reloadWhenIdle(since), 1000);
+  location.reload();
+}
+export function checkBoot(state) {
+  if (!state?.boot || reloading) return;
+  if (boot && state.boot !== boot) { reloading = true; setTimeout(reloadWhenIdle, 1500); }
+  boot = state.boot;
+}
+
 export function showStatus(state) {
+  checkBoot(state);
   const pill = document.querySelector("#linkPill");
   if (!pill) return;
   if (state) { operatorTabs(state); renderFlow(state); }

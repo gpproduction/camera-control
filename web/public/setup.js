@@ -319,8 +319,11 @@ function loadAccess() {
     : "Chrome marks this plain address \"Not Secure\" (and shows it in the Chrome app's title bar). The secure address fixes that: each computer trusts Camera Control's certificate once.";
   $("#httpsSteps").hidden = !hs.port;
   $("#httpsLink").textContent = addr; $("#httpsLink").href = addr;
-  $("#caCmd").textContent = `curl -s ${location.protocol}//${location.host}/camera-control-ca.crt -o /tmp/cc-ca.crt && security add-trusted-cert -r trustRoot -k ~/Library/Keychains/login.keychain-db /tmp/cc-ca.crt`;
-  $("#caName").textContent = `Camera Control (${(hs.names?.[1]) ?? "Mac"})`;
+  // A plain address for the download: Chrome blocks downloads from http pages, so it's done in Terminal.
+  const caUrl = `http://${host}:${location.protocol === "http:" ? (location.port || 80) : 8080}/camera-control-ca.crt`;
+  $("#caCmd").textContent = `curl -fsS ${caUrl} -o /tmp/cc-ca.crt && security add-trusted-cert -r trustRoot -k ~/Library/Keychains/login.keychain-db /tmp/cc-ca.crt`;
+  $("#caWin").textContent = `curl.exe -o "$HOME\\Downloads\\Camera Control CA.crt" ${caUrl}`;
+  $("#caUrl").textContent = caUrl;
   $("#httpsFp").textContent = hs.fingerprint ? `Certificate fingerprint (SHA-256): ${hs.fingerprint}. Valid for ${(hs.ips ?? []).filter((a) => a !== "127.0.0.1").join(", ")}${hs.names ? ", " + hs.names.slice(1).join(", ") : ""}; renewed by itself before ${new Date(hs.until).toLocaleDateString()}.` : "";
   $("#accessPw").value = $("#accessPw2").value = ""; $("#accessMsg").hidden = true;
 }

@@ -64,6 +64,12 @@ Operator switches `allow.macros / aux / hyperdeck`.
   Access). Plain http on 8080 keeps working. localStorage is per address, so on https browsers sign in
   again and lock operator mode again. Tested here (curl trusting the CA; untrusted refused); not yet
   on the Mac's own openssl (LibreSSL) — if it fails, Setup → Access shows why and http still works.
+  **Works on the Mac** (Dec 5: certs made, 8443 answers). Chrome blocks the .crt download from the http
+  page, and Keychain double-click import failed (-25294), so Setup → Access gives a Terminal one-liner
+  (`curl … && security add-trusted-cert -r trustRoot -k ~/Library/Keychains/login.keychain-db`).
+- **Pages reload themselves after an Update** (user, Dec 5): `/api/state` carries `boot` (new at every
+  server start); `checkBoot` in shell.js reloads when it changes (waits while typing; Stage Scan and the
+  phone page don't poll while busy).
 - **OBS chapter markers**: at each new Backstage item while OBS records (`CreateRecordChapter`,
   OBS 30.2+, Hybrid MP4). The only change Camera Control makes in OBS.
 - **Operator mode** (Setup → Operator mode): **per browser** (user, Dec 5). The page sends a
