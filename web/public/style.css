@@ -524,3 +524,10 @@ fieldset.access input { flex: 1; min-width: 140px; }
 .fnote { font-size: 11px; line-height: 1.35; color: var(--subtle); white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .fitem.now .fnote { color: var(--muted); }
 .tnote { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.4; color: var(--muted); white-space: pre-line; }
+.fitem .ft { flex: 0 1 auto; }
+.fkey { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; background: var(--ctl-hi); color: var(--text); font-size: 10px; font-weight: 700; flex: none; }
+.fnote { display: flex; align-items: center; gap: 6px; color: var(--gold); font-size: 12px; font-weight: 600; -webkit-line-clamp: unset; }
+.fnote b { padding: 1px 5px; border-radius: 4px; background: var(--gold); color: #1a1a1c; font-size: 9px; letter-spacing: .06em; }
+.fitem.now .fnote { color: var(--gold); }
+.tnote { color: var(--gold); font-weight: 600; }
+.fitem .fw { flex: 0 3 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

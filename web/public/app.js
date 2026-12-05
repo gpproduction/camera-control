@@ -680,12 +680,12 @@ function renderFlow() {
   const who = (it) => (it.leaders ?? []).map((l) => (l.prefix ? `${l.prefix} ${l.short}` : l.short)).join(", ");
   const html = (sv.items ?? []).map((it) => it.type === "header"
     ? `<div class="fhead"><i></i><span>${esc(it.title)}</span><i></i></div>`
-    : `<div class="fitem ${it.id === sv.now?.id ? "now" : ""}"><div class="fmain"><span class="ft">${esc(it.title)}</span><span class="fw">${esc(shortList(who(it)))}</span>${it.id === sv.now?.id ? '<b class="ftag now">ON NOW</b>' : it.id === sv.next?.id ? '<b class="ftag next">NEXT</b>' : ""}</div>${itemNote(it) ? `<div class="fnote">${esc(itemNote(it))}</div>` : ""}</div>`).join("")
+    : `<div class="fitem ${it.id === sv.now?.id ? "now" : ""}"><div class="fmain"><span class="ft">${esc(it.title)}</span>${it.key ? `<b class="fkey" title="Key">${esc(it.key)}</b>` : ""}<span class="grow"></span><span class="fw">${esc(shortList(who(it)))}</span>${it.id === sv.now?.id ? '<b class="ftag now">ON NOW</b>' : it.id === sv.next?.id ? '<b class="ftag next">NEXT</b>' : ""}</div>${it.note ? `<div class="fnote"><b>NOTE</b>${esc(it.note)}</div>` : ""}</div>`).join("")
     || '<p class="sub">No plan items.</p>';
   if ($("#flowList").dataset.html !== html) { $("#flowList").innerHTML = html; $("#flowList").dataset.html = html; }
 }
-/** What Backstage shows under an item: a song's key and note, or the item's description. */
-const itemNote = (it) => [it.type === "song" && it.key ? `Key ${it.key}` : "", it.note || ""].filter(Boolean).join(" · ");
+/** As Backstage: only a song's note shows (its key sits by the title). */
+const itemNote = (it) => (it?.type === "song" ? it.note || "" : "");
 const shortList = (t) => (t.length > 22 ? t.slice(0, 21) + "…" : t);
 
 const mmss = (sec) => { const a = Math.abs(Math.round(sec)); return `${Math.floor(a / 60)}:${String(a % 60).padStart(2, "0")}`; };
