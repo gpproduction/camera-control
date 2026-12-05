@@ -12,6 +12,7 @@
 // The duration can change while it runs: the rest of the move speeds up or slows down.
 // Every run's samples are handed to onDone so the server can keep the last one for tuning.
 
+export const RATES_VERSION = 2; // speeds kept by an older version are thrown away
 const PAN_STEPS = 0x18, TILT_STEPS = 0x14, ZOOM_STEPS = 7;
 
 /** First guesses at counts per second for each speed step, before any are measured.
@@ -22,7 +23,7 @@ export function defaultRates() {
     const s = i + first; return [s, +(low * (top / low) ** (i / (n - first))).toFixed(2)];
   }));
   // flip: whether "right" / "up" lowers this camera's counts (found on the first move).
-  return { pan: curve(22, 860, PAN_STEPS), tilt: curve(21, 420, TILT_STEPS), zoom: curve(800, 5000, ZOOM_STEPS, 0), flip: { pan: false, tilt: false } };
+  return { pan: curve(22, 860, PAN_STEPS), tilt: curve(21, 420, TILT_STEPS), zoom: curve(800, 5000, ZOOM_STEPS, 0), flip: { pan: false, tilt: false }, v: RATES_VERSION };
 }
 
 const stepsOf = (r) => Object.keys(r).map(Number).sort((a, b) => a - b);

@@ -16,7 +16,7 @@ import { Atem } from "./lib/atem.js";
 import { NdiTally } from "./lib/ndi-tally.js";
 import { Obs } from "./lib/obs.js";
 import { Pco, okPhoto } from "./lib/pco.js";
-import { glide, defaultRates } from "./lib/glide.js";
+import { glide, defaultRates, RATES_VERSION } from "./lib/glide.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG = process.env.CAMERA_CONTROL_CONFIG || path.join(here, "config.json");
@@ -412,7 +412,8 @@ const routes = {
       if (!near) { await moveTo(l, start, true); await new Promise((r) => setTimeout(r, 500)); }
       if (ctl.signal.aborted) return;
       run.stage = "moving";
-      const rates = (l.cam.glideRates ??= defaultRates());
+      if (l.cam.glideRates?.v !== RATES_VERSION) l.cam.glideRates = defaultRates();
+      const rates = l.cam.glideRates;
       const r = await glide(l.visca, { from: start, to: end, seconds: () => s.seconds, signal: ctl.signal, rates, onProgress: (f) => { run.progress = f; },
         // The last run's samples, beside config.json, for tuning (glide-last.json).
         onDone: (rec) => { try { fs.writeFileSync(path.join(path.dirname(CONFIG), "glide-last.json"), JSON.stringify({ shot: s.name, seconds: s.seconds, ...rec, rates })); } catch {} } });
