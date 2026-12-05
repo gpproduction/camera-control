@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switcher · Camera Control</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#111112">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="switchwin">
+<p id="swNote" class="toast" role="status"></p>
+
+<div class="swwrap">
+<main class="switchpage">
+  <p id="swOff" class="warn" hidden></p>
+  <!-- Laid out like ATEM Software Control's switcher page. -->
+  <div id="swPanel" class="atem" hidden>
+    <div class="abuses">
+      <div class="ablock"><span class="alabel program">Program</span><div class="apanel"><div id="busProgram" class="abus"></div></div></div>
+      <div class="ablock"><span class="alabel preview">Preview</span><div class="apanel"><div id="busPreview" class="abus"></div></div></div>
+    </div>
+
+    <div class="atrans">
+      <div class="ablock"><span class="alabel">Next Transition</span>
+        <div class="apanel"><div id="nextTrans" class="agrid"></div></div>
+      </div>
+      <div class="ablock"><span class="alabel">Transition Style</span>
+        <div class="apanel">
+          <div id="styles" class="arow"></div>
+          <div class="arow">
+            <button class="ab two" id="prevTrans" title="Preview Transition: the T-bar and AUTO run on the preview output only">PREV TRANS</button>
+            <button class="ab" id="cut">CUT</button>
+            <button class="ab" id="auto">AUTO</button>
+            <div class="arate"><small>Rate</small><div class="arow"><button class="iconbtn" id="rateDown" title="Shorter mix">−</button><button class="rateval" id="rate" title="Click to type a mix rate">0:15</button><button class="iconbtn" id="rateUp" title="Longer mix">+</button></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="atbar"><div class="tbar" id="tbar" title="Drag like the T-bar"><div class="scale"></div><div class="slot"></div><div class="knob" id="tbarKnob"></div></div></div>
+
+    <div class="aright">
+      <div class="ablock" id="dskBlock"><span class="alabel" id="dskLabels"></span><div class="apanel"><div id="dsks" class="adsks"></div></div></div>
+      <div class="ablock aftb"><span class="alabel">Fade to Black</span>
+        <div class="apanel"><div class="arow"><div class="arate"><small>Rate</small><span class="rateval" id="ftbRate">1:00</span></div><button class="ab" id="ftb">FTB</button></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="swbottom">
+    <section class="swcard op-macros" id="macrosCard" hidden>
+      <span class="label">Macros</span>
+      <div id="macros" class="macrogrid"></div>
+      <button id="stopMacro" class="pillbtn" hidden>Stop the macro</button>
+    </section>
+    <section class="swcard op-hyperdeck hdcard" id="hdCard" hidden>
+      <div class="hdhead"><span class="label nomargin">HyperDeck</span><span id="hdModel" class="sub"></span><span class="grow"></span><span id="hdStatus" class="pill"></span></div>
+      <b id="hdClip" class="hdclip">No clip selected</b>
+      <div class="hdstats">
+        <div><small id="hdLenLabel">Clip length</small><b id="hdLen">0:00:00</b></div>
+        <div><small>Time elapsed</small><b id="hdEl">0:00:00</b></div>
+        <div><small id="hdRemLabel">Time remaining</small><b id="hdRem">0:00:00</b></div>
+      </div>
+      <div class="hdbtns">
+        <button class="hdb rec" id="hdRec" title="Record (press again to stop)" aria-label="Record"><i></i></button>
+        <button class="hdb" id="hdPrev" title="Previous clip" aria-label="Previous clip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14M18 6l-8 6 8 6z"/></svg></button>
+        <button class="hdb" id="hdPlay" title="Play / stop" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="hdPlayIcon" d="M8 5l11 7-11 7z"/></svg></button>
+        <button class="hdb" id="hdNext" title="Next clip" aria-label="Next clip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5v14M6 6l8 6-8 6z"/></svg></button>
+        <button class="hdb" id="hdLoop" title="Loop playback" aria-label="Loop" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/></svg></button>
+      </div>
+      <div class="hdlist"><span class="sub" id="hdCount"></span><div id="hdClips"></div></div>
+      <p id="hdRecTime" class="sub"></p>
+    </section>
+    <section class="swcard op-aux" id="auxCard" hidden>
+      <span class="label">Aux outputs</span>
+      <div id="aux" class="auxgrid"></div>
+    </section>
+  </div>
+</main>
+</div>
+<script src="switcher.js" type="module"></script>
+</body>
+</html>

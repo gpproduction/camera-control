@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup · Camera Control</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#111112">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="setuppage">
+<div class="setupwrap">
+  <aside class="sidebar" aria-label="Setup sections">
+    <h1>Setup</h1>
+    <nav id="sections">
+      <a href="#cameras" data-s="cameras"><i class="dot" id="dot-cameras"></i>Cameras</a>
+      <a href="#atem" data-s="atem"><i class="dot" id="dot-atem"></i>ATEM switcher</a>
+      <a href="#pco" data-s="pco"><i class="dot" id="dot-pco"></i>Planning Center</a>
+      <a href="#backstage" data-s="backstage"><i class="dot" id="dot-backstage"></i>Backstage</a>
+      <a href="#obs" data-s="obs"><i class="dot" id="dot-obs"></i>OBS</a>
+      <a href="#access" data-s="access"><i class="dot" id="dot-access"></i>Access</a>
+      <a href="#operator" data-s="operator"><i class="dot" id="dot-operator"></i>Operator mode</a>
+      <a href="#status" data-s="status"><i class="dot" id="dot-status"></i>Status</a>
+    </nav>
+  </aside>
+
+  <main class="setupmain">
+    <!-- Cameras -->
+    <section data-s="cameras" hidden>
+      <h2 class="pagehead">Cameras</h2>
+      <p class="lead">The PTZ cameras, the ATEM input each one feeds, and the login for its web page.</p>
+      <div class="panel">
+        <div class="camhead"><span>Name</span><span>Address</span><span>VISCA port</span><span>ATEM input</span><span>Tally</span><span>Power</span><span></span></div>
+        <div id="camRows"></div>
+        <button type="button" id="addCam" class="pillbtn">+ Add a camera</button>
+      </div>
+      <div class="row end"><span id="camMsg" class="muted nomargin"></span><button id="saveCams" class="primary">Save cameras</button></div>
+      <div class="panel schedpanel">
+        <span class="label">Sleep / wake schedule</span><p class="muted small nomargin">Saved as you change it.</p>
+        <div id="schedRows"></div>
+        <div class="row"><button type="button" id="addSched" class="pillbtn">+ Add a time</button><span id="schedMsg" class="muted nomargin"></span></div>
+      </div>
+      <p class="help">PTZOptics cameras take VISCA over TCP on port 5678. The login is the camera's web page login; the password goes in this Mac's Keychain and is never sent to a browser. Leave the password empty to keep the saved one. The ATEM input lets the tally light show Live and Next, and stops a camera that's Live from moving without asking. <b>Sleep</b> puts a camera in standby (picture off, so it isn't hunting for focus in a dark room overnight); <b>Wake</b> starts it again, which takes about 20 seconds. The schedule sleeps or wakes every camera at those times, by this Mac's clock, while Camera Control is running. It never puts a camera on Program to sleep.</p>
+    </section>
+
+    <!-- ATEM -->
+    <section data-s="atem" hidden>
+      <h2 class="pagehead">ATEM switcher</h2>
+      <p class="lead">Where the switcher is. It lights the tally, protects the camera that's on Live, and (if you allow it) the Switcher tab switches it like a hardware panel.</p>
+      <div class="panel">
+        <label class="field">Address<input id="atemHost" placeholder="e.g. 192.168.1.15" autocomplete="off"></label>
+        <p id="atemState" class="muted"></p>
+        <label class="check spread"><span>Allow the Switcher tab to switch the ATEM (program, preview, cut, auto, keys, macros)</span><input type="checkbox" id="atemControl"></label>
+      </div>
+      <div class="row end"><span id="atemMsg" class="muted nomargin"></span><button id="saveAtem" class="primary">Save</button></div>
+      <div class="panel" style="margin-top:18px">
+        <p class="label">Switcher button order</p>
+        <div id="btnMap" class="btnmap"></div>
+        <div class="row" style="margin-top:10px"><button id="btnMapReset" class="pillbtn">Use the ATEM's own order</button><span class="grow"></span><span id="btnMapMsg" class="muted nomargin"></span><button id="btnMapSave" class="primary">Save order</button></div>
+        <p class="help">The input buttons on the Switcher page, left to right, as in ATEM Software Control's Button Mapping. Pick "(blank)" for an empty button.</p>
+      </div>
+      <div class="panel" style="margin-top:18px">
+        <p class="label">HyperDeck recorder</p>
+        <div class="row">
+          <label class="field grow nomargin">Address<input id="hdHost" placeholder="e.g. 192.168.1.10" autocomplete="off"></label>
+          <button id="hdFind" class="pillbtn" style="align-self:flex-end">Find it</button>
+          <button id="hdSave" class="primary" style="align-self:flex-end">Save</button>
+        </div>
+        <p id="hdState" class="muted"></p>
+        <p class="help">The HyperDeck the ATEM records to. The Switcher page shows its clips and lets you record, play and go between clips, like ATEM Software Control's HyperDeck panel.</p>
+      </div>
+    </section>
+
+    <!-- Planning Center -->
+    <section data-s="pco" hidden>
+      <h2 class="pagehead">Planning Center</h2>
+      <p class="lead">Stage Scan shows who's serving on the next plan, with their photos, so you can tap a vocalist to name their shot.</p>
+      <div class="panel">
+        <p id="pcoState" class="muted"></p>
+        <label class="field">Service type <select id="pcoType"></select></label>
+        <p class="label">On-stage positions: this week's people on the Camera Control page, the phone page and Stage Scan</p>
+        <div id="pcoPositions" class="chips"></div>
+        <label class="check spread"><span>Also anyone leading an item on the plan (from Backstage, e.g. the speaking pastor)</span><input type="checkbox" id="pcoLeaders"></label>
+      </div>
+      <div class="panel">
+        <p class="label">Personal Access Token</p>
+        <div class="row">
+          <input id="pcoId" placeholder="Application ID" autocomplete="off">
+          <input id="pcoSecret" type="password" placeholder="Secret" autocomplete="off">
+          <button id="pcoSave" class="primary">Connect</button>
+        </div>
+        <p class="help">Make one at api.planningcenteronline.com/oauth/applications (bottom of the page: Personal Access Tokens). It's kept in the production Mac's Keychain. Camera Control only reads who's scheduled; it never changes anything in Planning Center.</p>
+      </div>
+    </section>
+
+    <!-- OBS -->
+    <section data-s="obs" hidden>
+      <h2 class="pagehead">OBS</h2>
+      <p class="lead">Match Color takes stills from OBS (which already has the ATEM's feed) to compare the PTZ with the Canon cameras.</p>
+      <div class="panel">
+        <p id="obsState" class="muted"></p>
+        <div class="row">
+          <label class="field grow">Address<input id="obsHost" placeholder="127.0.0.1" autocomplete="off"></label>
+          <label class="field" style="max-width:110px">Port<input id="obsPort" placeholder="4455" inputmode="numeric"></label>
+        </div>
+        <label class="field">Password<input id="obsPw" type="password" placeholder="OBS WebSocket password" autocomplete="off"></label>
+        <label class="field">Source with the ATEM feed<select id="obsSource"></select></label>
+        <label class="check spread"><span>Add a chapter to the recording at each new service item (from Backstage; OBS 30.2+, recording format Hybrid MP4)</span><input type="checkbox" id="obsChapters"></label>
+      </div>
+      <div class="row end"><span id="obsMsg" class="muted nomargin"></span><button id="obsSave" class="primary">Connect</button></div>
+      <p class="help">In OBS: Tools → WebSocket Server Settings → Enable WebSocket server; "Show Connect Info" shows the password. It's kept in the Keychain. Camera Control only reads stills from OBS; it never switches scenes or touches the stream.</p>
+    </section>
+
+    <!-- Backstage -->
+    <section data-s="backstage" hidden>
+      <h2 class="pagehead">Backstage</h2>
+      <p class="lead">GrowPoint Backstage follows ProPresenter through the Planning Center plan. With it, Camera Control knows the item on now and up next, and who leads it: "Up next" shows in the top bar and on that person's shot.</p>
+      <div class="panel">
+        <p id="bsState" class="muted"></p>
+        <div class="row">
+          <label class="field grow">Backstage address<input id="bsUrl" placeholder="http://192.168.1.20:8080" autocomplete="off"></label>
+          <button id="bsFind" class="pillbtn">Find it</button>
+        </div>
+        <div id="bsFound" class="row"></div>
+      </div>
+      <div class="row end"><span id="bsMsg" class="muted nomargin"></span><button id="bsSave" class="primary">Connect</button></div>
+      <p class="help">The same address you open Backstage's dashboard with, without /dashboard. Camera Control only reads Backstage's dashboard state; it never changes anything there.</p>
+    </section>
+
+    <!-- Access -->
+    <section data-s="access" hidden>
+      <h2 class="pagehead">Access</h2>
+      <p class="lead" id="accessNote"></p>
+      <div class="panel">
+        <p class="label">Access password</p>
+        <div class="row">
+          <input id="accessPw" type="password" placeholder="New password (6+ characters)" autocomplete="new-password">
+          <input id="accessPw2" type="password" placeholder="Again" autocomplete="new-password">
+          <button id="accessSet" class="primary">Set password</button>
+        </div>
+        <p id="accessMsg" class="muted" hidden></p>
+      </div>
+      <div class="panel" id="httpsBox">
+        <p class="label">Secure address (https)</p>
+        <p id="httpsNote" class="muted"></p>
+        <ol id="httpsSteps" class="steps">
+          <li><b>On each Mac, open Terminal</b> (Applications → Utilities → Terminal), paste this and press Return. Enter that Mac's password (or Touch ID) when asked. It downloads Camera Control's certificate and trusts it. Click the command to copy it.
+            <code id="caCmd" class="copy"></code>
+            <span class="sub">Nothing is printed when it works. If it says "SecTrustSettingsSetTrustSettings" was cancelled, run it again and approve the password prompt.</span></li>
+          <li><b>Quit and reopen Chrome</b> (Cmd-Q), then open <a id="httpsLink" href="#"></a> and sign in with the access password. Operator mode and the Chrome app are per address: lock this browser again there, and install the app from the new address (remove the old one).</li>
+        </ol>
+        <p class="help"><b>Not a Mac?</b> Windows: in PowerShell run <code id="caWin" class="copy"></code> then open the file → Install Certificate → Trusted Root Certification Authorities. iPhone / iPad: open <span id="caUrl"></span> in Safari, Allow, then Settings → Profile Downloaded → Install, and Settings → General → About → Certificate Trust Settings → turn it on.</p>
+        <p id="httpsFp" class="help"></p>
+      </div>
+      <button id="signOut" class="pillbtn">Sign out of this browser</button>
+      <p class="help">Setting a new password signs out every other browser. If no one can get in, run <code>npm run password</code> in Terminal on the production Mac.</p>
+    </section>
+
+    <!-- Operator mode -->
+    <section data-s="operator" hidden>
+      <h2 class="pagehead">Operator mode</h2>
+      <p class="lead" id="opLead"></p>
+      <div id="opThisBox">
+        <p class="label">This browser, once it's locked</p>
+        <div id="opThis" class="opsections"></div>
+        <div class="panel" id="opOnBox" style="margin-top:12px">
+          <div class="row">
+            <input id="opName" placeholder="Name this browser, e.g. Switcher Mac" maxlength="40" autocomplete="off" class="grow">
+            <button id="opOn" class="primary">Turn operator mode on for this browser</button>
+          </div>
+          <p id="opNeedPw" class="warn" hidden>Set an access password first (Access): it's what turns operator mode off.</p>
+        </div>
+      </div>
+      <div id="opListBox" hidden style="margin-top:24px">
+        <p class="label">Browsers in operator mode</p>
+        <div id="opList"></div>
+      </div>
+      <div class="panel" id="opOffBox" hidden>
+        <p class="label">Operator mode is on in this browser</p>
+        <div class="row">
+          <input id="opPw" type="password" placeholder="Access password" autocomplete="current-password">
+          <button id="opOff" class="primary">Turn operator mode off</button>
+        </div>
+        <p id="opMsg" class="warn" hidden></p>
+      </div>
+    </section>
+
+    <!-- Status -->
+    <section data-s="status" hidden>
+      <h2 class="pagehead">Status</h2>
+      <p class="lead">What's connected, and tools for checking a camera.</p>
+      <div id="statusList" class="panel statuslist"></div>
+      <div class="panel">
+        <p class="label">Camera</p>
+        <div class="row">
+          <select id="statusCam" aria-label="Camera"></select>
+          <button id="check" class="pillbtn">Check camera</button>
+          <span class="muted nomargin">Test tally:</span>
+          <button class="pillbtn" data-tally="red">Red</button>
+          <button class="pillbtn" data-tally="green">Green</button>
+        </div>
+        <pre id="checkOut"></pre>
+      </div>
+      <div class="panel">
+        <p class="label">Log</p>
+        <pre id="log"></pre>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="setup.js" type="module"></script>
+</body>
+</html>
