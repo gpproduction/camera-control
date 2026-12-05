@@ -59,6 +59,7 @@ function camRow(c = {}) {
       <input name="viscaPort" placeholder="5678" value="${esc(c.viscaPort || 5678)}" aria-label="VISCA port" inputmode="numeric">
       <input name="atemInput" placeholder="1" inputmode="numeric" value="${esc(c.atemInput ?? "")}" aria-label="ATEM input">
       <label class="check nomargin"><input name="tally" type="checkbox" ${c.tally !== false ? "checked" : ""}> Light</label>
+      ${c.id ? `<button type="button" class="pillbtn powerbtn" data-power title="Sleep puts the camera in standby (picture off, lens stops hunting for focus); Wake starts it again.">…</button>` : "<span></span>"}
       <button type="button" class="iconbtn" data-remove title="Remove this camera" aria-label="Remove this camera">✕</button>
     </div>
     <div class="camline login">
@@ -66,6 +67,23 @@ function camRow(c = {}) {
       <input name="user" placeholder="admin" value="${esc(c.user || "")}" autocomplete="off" aria-label="Login">
       <input name="password" type="password" placeholder="${c.hasPassword ? "Saved (type to replace)" : "Password"}" autocomplete="new-password" aria-label="Password">
     </div>`;
+  const pb = d.querySelector("[data-power]");
+  if (pb) {
+    const show = (p, busy) => { pb.dataset.p = p || ""; pb.disabled = !!busy || !p; pb.textContent = busy || (p === "standby" ? "Wake" : p === "on" ? "Sleep" : "Sleep / Wake"); pb.classList.toggle("asleep", p === "standby");
+      d.querySelector(".dot").title = p === "standby" ? "Asleep" : d.querySelector(".dot").title; d.querySelector(".dot").classList.toggle("sleep", p === "standby"); };
+    show(null, "…");
+    api(`/api/cam/${encodeURIComponent(c.id)}/power`).then((r) => show(r.power)).catch(() => show(null));
+    pb.onclick = async () => {
+      const wake = pb.dataset.p === "standby";
+      let body = { on: wake };
+      if (!wake && !confirm(`Put ${c.name || "this camera"} to sleep? Its picture goes off until you wake it here (waking takes about 20 seconds).`)) return;
+      show(pb.dataset.p, wake ? "Waking…" : "Sleeping…");
+      let r = await api(`/api/cam/${encodeURIComponent(c.id)}/power`, body);
+      if (r.live && confirm(`${c.name} is on Program. Put it to sleep anyway?`)) r = await api(`/api/cam/${encodeURIComponent(c.id)}/power`, { ...body, allowLive: true });
+      show(r.power ?? pb.dataset.p);
+      if (!r.ok && r.error) alert(r.error);
+    };
+  }
   d.querySelector("[data-remove]").onclick = () => { if (!c.id || confirm(`Remove ${c.name || "this camera"}? Its saved shots go with it.`)) d.remove(); };
   return d;
 }
@@ -73,7 +91,29 @@ async function loadCams() {
   const s = await api("/api/setup");
   const rows = $("#camRows"); rows.innerHTML = "";
   (s.cameras.length ? s.cameras : [{}]).forEach((c) => rows.append(camRow(c)));
+  $("#schedRows").innerHTML = ""; (s.powerSchedule ?? []).forEach((r) => $("#schedRows").append(schedRow(r)));
 }
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+function schedRow(r = { action: "sleep", day: 0, time: "22:00" }) {
+  const d = document.createElement("div");
+  d.className = "schedrow";
+  d.innerHTML = `<select name="action" aria-label="Sleep or wake"><option value="wake">Wake</option><option value="sleep">Sleep</option></select>
+    <span class="muted nomargin">the cameras</span>
+    <select name="day" aria-label="Day"><option value="-1">every day</option>${DAYS.map((n, i) => `<option value="${i}">every ${n}</option>`).join("")}</select>
+    <span class="muted nomargin">at</span>
+    <input type="time" name="time" aria-label="Time">
+    <button type="button" class="iconbtn" data-x title="Remove this time" aria-label="Remove this time">✕</button>`;
+  d.querySelector("[name=action]").value = r.action; d.querySelector("[name=day]").value = String(r.day); d.querySelector("[name=time]").value = r.time;
+  d.addEventListener("change", saveSched);
+  d.querySelector("[data-x]").onclick = () => { d.remove(); saveSched(); };
+  return d;
+}
+async function saveSched() {
+  const rules = [...document.querySelectorAll(".schedrow")].map((d) => ({ action: d.querySelector("[name=action]").value, day: Number(d.querySelector("[name=day]").value), time: d.querySelector("[name=time]").value }));
+  const r = await api("/api/power-schedule", { rules });
+  $("#schedMsg").textContent = r.ok ? "Saved." : r.error; clearTimeout(saveSched.t); saveSched.t = setTimeout(() => { $("#schedMsg").textContent = ""; }, 2500);
+}
+$("#addSched").onclick = () => { $("#schedRows").append(schedRow()); saveSched(); };
 $("#addCam").onclick = () => $("#camRows").append(camRow());
 $("#saveCams").onclick = async () => {
   const cameras = [...document.querySelectorAll(".camrow")].map((d) => {

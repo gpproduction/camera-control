@@ -25,6 +25,8 @@ export async function fakeCamera({ user = "admin", pass = "secret", snapshot = n
         buf = buf.subarray(end + 1);
         cam.commands.push(m);
         const col = cam.color;
+        if (m[1] === 0x09 && m[2] === 0x04 && m[3] === 0x00) { s.write(Buffer.from([0x90, 0x50, cam.power === "standby" ? 0x03 : 0x02, 0xff])); continue; }
+        if (m[1] === 0x01 && m[2] === 0x04 && m[3] === 0x00) { cam.power = m[4] === 0x03 ? "standby" : "on"; s.write(Buffer.from([0x90, 0x41, 0xff])); continue; }
         if (m[1] === 0x09 && m[2] === 0x04 && m[3] === 0x35) s.write(Buffer.from([0x90, 0x50, col.wb, 0xff]));
         else if (m[1] === 0x09 && m[2] === 0x04 && m[3] === 0x20) s.write(Buffer.from([0x90, 0x50, col.k, 0xff]));
         else if (m[1] === 0x09 && m[2] === 0x04 && [0x12, 0x13, 0x49, 0x4f, 0xa1].includes(m[3])) { const v = col[m[3]]; s.write(Buffer.from([0x90, 0x50, 0, 0, v >> 4, v & 15, 0xff])); }

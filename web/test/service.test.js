@@ -156,3 +156,14 @@ test("Switcher: program, preview, cut and the T-bar reach the ATEM", async () =>
   await post("/api/setup", { atemControl: true });
   sw = await get("/api/switcher"); assert.equal(sw.ok, true);
 });
+
+test("sleep and wake: Setup's button and the schedule", async () => {
+  assert.deepEqual((await get("/api/setup")).powerSchedule, [{ action: "wake", day: 0, time: "07:00" }]);
+  assert.equal((await get("/api/cam/cam1/power")).power, "on");
+  const r = await post("/api/cam/cam1/power", { on: false, allowLive: true });
+  assert.equal(r.ok, true); assert.equal(r.power, "standby"); assert.equal(cam.power, "standby");
+  assert.equal((await post("/api/cam/cam1/power", { on: true })).power, "on");
+  const s = await post("/api/power-schedule", { rules: [{ action: "sleep", day: -1, time: "22:00" }, { action: "wake", day: 0, time: "7:00" }] });
+  assert.deepEqual(s.rules, [{ action: "sleep", day: -1, time: "22:00" }, { action: "wake", day: 0, time: "07:00" }]);
+  assert.equal((await post("/api/power-schedule", { rules: [{ action: "wake", day: 0, time: "25:00" }] })).ok, false);
+});

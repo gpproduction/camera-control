@@ -305,6 +305,7 @@ const publicCam = (l) => ({
   hasLogin: !!l.login?.user, video: !!l.video, calibration: l.cam.calibration ?? null,
   atemInput: l.cam.atemInput ?? null, live: onLive(l), preview: onPreview(l), tally: l.cam.tally !== false,
   liveGuard: l.cam.liveGuard !== false,
+  power: l.power ?? null,
   following: l.tracking ? l.following ?? null : null,
   closeMode: !!l.cam.trackPrefs?.close,
   lastShot: l.lastShot ?? null,
@@ -360,6 +361,27 @@ const routes = {
   "POST /api/cam/:id/home": (l) => { l.visca.home(); return { ok: true }; },
   "POST /api/cam/:id/focus": (l) => { l.visca.focusOnce(); return { ok: true }; },
   "GET /api/cam/:id/position": async (l) => ({ position: await l.visca.position() }),
+
+  // Sleep / wake (Setup → Cameras): the camera's standby, so it isn't hunting for focus in a
+  // dark room overnight. GET asks the camera; POST { on: false } sleeps, { on: true } wakes.
+  "GET /api/cam/:id/power": async (l) => { const p = await l.visca.powerState(); if (p) l.power = p; return { ok: !!p, power: p ?? l.power ?? null }; },
+  "POST /api/cam/:id/power": async (l, b) => {
+    const on = !!b.on;
+    if (!on && onLive(l) && !b.allowLive) return { ok: false, live: true, error: `${l.cam.name} is on Program. Take it off air first, or confirm.` };
+    if (!on && l.tracking) await setTracking(l, false).catch(() => {});
+    l.visca.power(on);
+    note(`${l.cam.name}: ${on ? "waking up" : "going to sleep"}`);
+    // Waking takes ~5–30 s: the camera restarts (dropping VISCA, which reconnects by itself),
+    // then goes home. Ask until it says so.
+    let p = null;
+    for (let i = 0; i < (on ? 80 : 10); i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      p = await l.visca.powerState();
+      if (p === (on ? "on" : "standby")) break;
+    }
+    if (p) l.power = p;
+    return { ok: p === (on ? "on" : "standby"), power: p ?? null, error: p === (on ? "on" : "standby") ? null : `${l.cam.name} hasn't said it's ${on ? "awake" : "asleep"} yet. Give it a moment and check again.` };
+  },
 
   "POST /api/cam/:id/tracking": async (l, b) => setTracking(l, !!b.on),
 
@@ -789,7 +811,21 @@ const routes = {
     return { ok: true, operator: operatorPublic(req) };
   },
 
-  "GET /api/setup": () => ({ atemHost: config.atem?.host ?? "", atemControl: config.atem?.control !== false, cameras: config.cameras.map((c) => ({ id: c.id, name: c.name, host: c.host, viscaPort: c.viscaPort ?? 5678, user: c.user ?? "", hasPassword: !!live.get(c.id)?.login?.pass, atemInput: c.atemInput ?? "", tally: c.tally !== false })) }),
+  "GET /api/setup": () => ({ powerSchedule: powerSchedule(), atemHost: config.atem?.host ?? "", atemControl: config.atem?.control !== false, cameras: config.cameras.map((c) => ({ id: c.id, name: c.name, host: c.host, viscaPort: c.viscaPort ?? 5678, user: c.user ?? "", hasPassword: !!live.get(c.id)?.login?.pass, atemInput: c.atemInput ?? "", tally: c.tally !== false })) }),
+  // Sleep / wake schedule (Setup → Cameras), by this Mac's clock: { rules: [{ action: "wake" |
+  // "sleep", day: 0–6 (Sunday = 0) or -1 every day, time: "07:00" }] }. Default: wake Sundays 7:00.
+  "POST /api/power-schedule": (_, b) => {
+    const rules = [];
+    for (const r of Array.isArray(b.rules) ? b.rules.slice(0, 20) : []) {
+      const t = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(r.time ?? ""));
+      if (!t) return { ok: false, error: "Use a time like 07:00." };
+      const day = Math.round(Number(r.day));
+      rules.push({ action: r.action === "sleep" ? "sleep" : "wake", day: day >= 0 && day <= 6 ? day : -1, time: `${t[1].padStart(2, "0")}:${t[2]}` });
+    }
+    config.powerSchedule = rules;
+    saveConfig();
+    return { ok: true, rules: powerSchedule() };
+  },
   // Each Setup section saves its own part: cameras, or the ATEM address.
   "POST /api/setup": async (_, b) => {
     if ((b.atemHost !== undefined || b.atemControl !== undefined) && !Array.isArray(b.cameras)) {
@@ -962,7 +998,7 @@ function operatorBlocks(method, key, req) {
   if (method !== "POST" || !isLocked(req)) return null;
   const a = operatorPublic(req).allow;
   const setup = ["POST /api/setup", "POST /api/obs/setup", "POST /api/pco/setup", "POST /api/backstage/setup", "POST /api/backstage/find", "POST /api/week/settings", "POST /api/access-password",
-    "POST /api/cam/:id/calibration", "POST /api/cam/:id/tally-test", "POST /api/cam/:id/track-settings/advanced"];
+    "POST /api/cam/:id/calibration", "POST /api/cam/:id/tally-test", "POST /api/cam/:id/power", "POST /api/power-schedule", "POST /api/cam/:id/track-settings/advanced"];
   if (setup.includes(key)) return "Setup is locked in operator mode.";
   if (!a.saveShots && ["POST /api/cam/:id/shot/save", "POST /api/cam/:id/shot/put", "POST /api/cam/:id/shot/standin"].includes(key)) return "Saving shots is off in operator mode.";
   if (!a.deleteShots && key === "POST /api/cam/:id/shot/delete") return "Deleting shots is off in operator mode.";
@@ -1098,6 +1134,27 @@ async function pollTracking() {
   }
 }
 setInterval(pollTracking, 3000).unref();
+
+// The sleep / wake schedule: at each rule's day and time (this Mac's clock), sleep or wake every
+// camera. A camera on Program isn't put to sleep.
+function powerSchedule() { return Array.isArray(config.powerSchedule) ? config.powerSchedule : [{ action: "wake", day: 0, time: "07:00" }]; }
+const ranAt = new Set();
+function checkSchedule(now = new Date()) {
+  const hm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  for (const r of powerSchedule()) {
+    const stamp = `${now.toDateString()} ${r.action} ${r.time}`;
+    if ((r.day !== -1 && now.getDay() !== r.day) || hm !== r.time || ranAt.has(stamp)) continue;
+    ranAt.add(stamp);
+    for (const l of live.values()) {
+      if (r.action === "sleep" && onLive(l)) { note(`${l.cam.name}: not put to sleep (schedule): it's on Program`); continue; }
+      if (r.action === "sleep" && l.tracking) setTracking(l, false).catch(() => {});
+      l.visca.power(r.action === "wake"); l.power = r.action === "wake" ? "on" : "standby";
+      note(`${l.cam.name}: ${r.action === "wake" ? "waking up" : "going to sleep"} (schedule)`);
+    }
+  }
+  if (ranAt.size > 200) ranAt.clear();
+}
+setInterval(checkSchedule, 20_000).unref();
 setTimeout(pollTracking, 500).unref();
 
 // Never leave a camera moving when the server stops.

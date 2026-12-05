@@ -198,6 +198,10 @@ export class Visca extends EventEmitter {
     return true;
   }
 
+  /** Standby (sleep) or on: 81 01 04 00 03/02 FF. The network stays up, so it can be woken. */
+  power(on) { return this.send([0x81, 0x01, 0x04, 0x00, on ? 0x02 : 0x03, 0xff]); }
+  /** "on", "standby" or null (no answer). */
+  async powerState() { const r = await this.inquire([0x81, 0x09, 0x04, 0x00, 0xff], 4); return r ? (r[2] === 0x02 ? "on" : "standby") : null; }
   menuOff() { return this.send([0x81, 0x01, 0x06, 0x06, 0x03, 0xff]); }
   focusOnce() { return this.send([0x81, 0x01, 0x04, 0x18, 0x01, 0xff]); }
 }

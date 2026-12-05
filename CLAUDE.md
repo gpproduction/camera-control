@@ -118,6 +118,11 @@ One camera today; more may be added, so keep camera config a list.
   - Vertical composition **Top** gives the least headroom; it still leaves a lot.
     **Tilt Lock On** (pan only, height set by hand) framed best in testing.
   - Its motion is much smoother than Churchfront's tracker on this camera.
+  - **Sleep / wake** (Setup → Cameras, Dec 5): VISCA standby `81 01 04 00 03 FF`, on `…02 FF`, inquiry
+    `81 09 04 00 FF` → `90 50 02/03 FF`. **Verified on the real camera:** standby answers in ~2 s and
+    keeps VISCA up; on wake the camera restarts (drops the TCP connection, back in ~5–30 s) and ends at
+    home (pan/tilt 0). Schedule `config.powerSchedule` (default wake Sundays 07:00, Mac's clock;
+    never sleeps a camera on Program). Not on Operate (user's request).
 - **Moving shots** (position 1 → 2 over a set time) were built Dec 4 and **removed from the app
   the same night at the user's request** ("not stable enough yet for my operators"). The work is
   on the `moving-shots` branch (`web/lib/glide.js`). Findings worth keeping, measured on the real

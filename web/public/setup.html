@@ -28,12 +28,17 @@
       <h2 class="pagehead">Cameras</h2>
       <p class="lead">The PTZ cameras, the ATEM input each one feeds, and the login for its web page.</p>
       <div class="panel">
-        <div class="camhead"><span>Name</span><span>Address</span><span>VISCA port</span><span>ATEM input</span><span>Tally</span><span></span></div>
+        <div class="camhead"><span>Name</span><span>Address</span><span>VISCA port</span><span>ATEM input</span><span>Tally</span><span>Power</span><span></span></div>
         <div id="camRows"></div>
         <button type="button" id="addCam" class="pillbtn">+ Add a camera</button>
       </div>
       <div class="row end"><span id="camMsg" class="muted nomargin"></span><button id="saveCams" class="primary">Save cameras</button></div>
-      <p class="help">PTZOptics cameras take VISCA over TCP on port 5678. The login is the camera's web page login; the password goes in this Mac's Keychain and is never sent to a browser. Leave the password empty to keep the saved one. The ATEM input lets the tally light show Live and Next, and stops a camera that's Live from moving without asking.</p>
+      <div class="panel schedpanel">
+        <span class="label">Sleep / wake schedule</span><p class="muted small nomargin">Saved as you change it.</p>
+        <div id="schedRows"></div>
+        <div class="row"><button type="button" id="addSched" class="pillbtn">+ Add a time</button><span id="schedMsg" class="muted nomargin"></span></div>
+      </div>
+      <p class="help">PTZOptics cameras take VISCA over TCP on port 5678. The login is the camera's web page login; the password goes in this Mac's Keychain and is never sent to a browser. Leave the password empty to keep the saved one. The ATEM input lets the tally light show Live and Next, and stops a camera that's Live from moving without asking. <b>Sleep</b> puts a camera in standby (picture off, so it isn't hunting for focus in a dark room overnight); <b>Wake</b> starts it again, which takes about 20 seconds. The schedule sleeps or wakes every camera at those times, by this Mac's clock, while Camera Control is running. It never puts a camera on Program to sleep.</p>
     </section>
 
     <!-- ATEM -->
