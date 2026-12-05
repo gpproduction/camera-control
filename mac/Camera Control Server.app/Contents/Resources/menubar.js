@@ -143,8 +143,10 @@ function check() {
       detail,
     };
   }
+  if (status.line !== lastLine) { say(`status: ${status.line}`); lastLine = status.line; }
   draw();
 }
+let lastLine = "";
 
 // ---------- menu bar ----------
 
@@ -211,7 +213,7 @@ ObjC.registerSubclass({
   name: "CCMenuTarget",
   superclass: "NSObject",
   methods: {
-    "tick:": { types: ["void", ["id"]], implementation: function () { check(); } },
+    "tick:": { types: ["void", ["id"]], implementation: function () { try { check(); } catch (e) { say(`check failed: ${e.message}`); } } },
     "open:": { types: ["void", ["id"]], implementation: function () { const k = accessKey(); sh(`/usr/bin/open ${q(`http://localhost:${PORT}/${k ? `#key=${k}` : ""}`)}`); } },
     "copyLink:": { types: ["void", ["id"]], implementation: function () {
       const url = `http://${ipAddress()}:${PORT}`;
@@ -229,6 +231,11 @@ ObjC.registerSubclass({
 });
 
 function run(argv) {
+  try { main(argv); }
+  catch (e) { say(`menu-bar app failed: ${e && e.message ? e.message : e} ${e && e.line ? `(line ${e.line})` : ""}`); alert("Camera Control Server stopped", String(e && e.message ? e.message : e)); }
+}
+
+function main(argv) {
   const macDir = ObjC.unwrap($(argv[0] || "").stringByStandardizingPath);
   REPO = exists(`${macDir}/../web/server.js`) ? ObjC.unwrap($(`${macDir}/..`).stringByStandardizingPath) : `${HOME}/Documents/camera-control`;
   WEB = `${REPO}/web`;
