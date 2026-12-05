@@ -1202,7 +1202,8 @@ async function handle(req, res) {
     // a certificate, not a secret (its key never leaves certs/).
     if (req.method === "GET" && url.pathname === "/camera-control-ca.crt") {
       if (!tls?.ca) return send(res, 404, "https isn't set up on this Mac.", "text/plain");
-      res.writeHead(200, { "Content-Type": "application/x-x509-ca-cert", "Content-Disposition": 'attachment; filename="Camera Control CA.crt"' });
+      // No Content-Disposition: iPad / iPhone Safari offers to install a bare x-x509-ca-cert as a profile.
+      res.writeHead(200, { "Content-Type": "application/x-x509-ca-cert", "Cache-Control": "no-store" });
       return res.end(tls.ca);
     }
     if (parts[0] === "api") {
