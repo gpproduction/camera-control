@@ -413,7 +413,9 @@ const routes = {
       if (ctl.signal.aborted) return;
       run.stage = "moving";
       const rates = (l.cam.glideRates ??= defaultRates());
-      const r = await glide(l.visca, { from: start, to: end, seconds: () => s.seconds, signal: ctl.signal, rates, onProgress: (f) => { run.progress = f; } });
+      const r = await glide(l.visca, { from: start, to: end, seconds: () => s.seconds, signal: ctl.signal, rates, onProgress: (f) => { run.progress = f; },
+        // The last run's samples, beside config.json, for tuning (glide-last.json).
+        onDone: (rec) => { try { fs.writeFileSync(path.join(path.dirname(CONFIG), "glide-last.json"), JSON.stringify({ shot: s.name, seconds: s.seconds, ...rec, rates })); } catch {} } });
       saveConfig(); // keep what it learnt about this camera's speeds
       if (r.ok) note(`${l.cam.name}: "${s.name}" done in ${Math.round(r.took)} s`);
       else if (!r.stopped) note(`${l.cam.name}: "${s.name}" stopped: ${r.error}`);

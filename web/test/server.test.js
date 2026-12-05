@@ -268,6 +268,22 @@ test("Moving shots: saves two positions, glides between them in about the time a
     const stopped = cam.pan; await wait(400);
     assert.ok(Math.abs(cam.pan - stopped) < 2, "stopped moving");
     assert.equal((await get("/api/state")).cameras[0].moving, null);
+    // Slower than the camera's slowest steps (a 40-count pan and a zoom over 6 s): it creeps,
+    // and still takes the whole time instead of finishing early.
+    await post("/api/cam/cam1/move/save", { name: "Creep", from: { pan: 0, tilt: 0, zoom: 1000 }, to: { pan: 40, tilt: 0, zoom: 1800 }, seconds: 6 });
+    const c0 = Date.now();
+    await post("/api/cam/cam1/move/run", { name: "Creep" });
+    for (let i = 0; i < 40 && !((await get("/api/state")).cameras[0].moving?.stage === "moving"); i++) await wait(100);
+    const g0 = Date.now();
+    await wait(3000);
+    assert.ok(cam.pan > 8 && cam.pan < 32, `pan half way at half time (${Math.round(cam.pan)})`);
+    assert.ok(cam.zoom > 1200 && cam.zoom < 1600, `zoom half way at half time (${Math.round(cam.zoom)})`);
+    for (let i = 0; i < 60 && (await get("/api/state")).cameras[0].moving; i++) await wait(200);
+    const glid = (Date.now() - g0) / 1000;
+    assert.ok(glid > 5.3 && glid < 8, `creep took the whole 6 s (${glid.toFixed(1)}, ${((Date.now() - c0) / 1000).toFixed(1)} with the cue)`);
+    await wait(300);
+    assert.ok(Math.abs(cam.pan - 40) <= 2 && Math.abs(cam.zoom - 1800) <= 20, "creep ended at position 2");
+    await post("/api/cam/cam1/shot/delete", { name: "Creep" });
     // It's a move like any other: refused on Live.
     atem.program = 3; atem.sendTally(); await wait(300);
     assert.equal((await post("/api/cam/cam1/move/run", { name: "Pan across" })).live, true);

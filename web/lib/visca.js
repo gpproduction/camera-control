@@ -128,6 +128,8 @@ export class Visca extends EventEmitter {
     const p = pan === 0 ? 0x03 : pan < 0 ? 0x01 : 0x02, t = tilt === 0 ? 0x03 : tilt > 0 ? 0x01 : 0x02;
     return this.send([0x81, 0x01, 0x06, 0x01, clamp(Math.abs(pan) || 1, 1, 0x18), clamp(Math.abs(tilt) || 1, 1, 0x14), p, t, 0xff]);
   }
+  /** Zoom straight to a position (the camera's own speed). */
+  zoomTo(z) { return this.send([0x81, 0x01, 0x04, 0x47, ...Visca.nibbles(Math.max(0, Math.min(0x7fff, Math.round(z)))), 0xff]); }
   /** Zoom at speed step 0..7, dir 1 in / -1 out / 0 stop. */
   zoomStep(dir, s) {
     if (!dir) return this.send([0x81, 0x01, 0x04, 0x07, 0x00, 0xff]);
