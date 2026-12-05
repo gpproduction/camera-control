@@ -170,7 +170,9 @@ async function hdPoll() {
   $("#hdModel").textContent = hd.model || "";
   $("#hdStatus").textContent = !hd.online ? "Not answering" : rec ? "● Recording" : playing ? "Playing" : hd.status === "stopped" ? "Stopped" : hd.status ? hd.status[0].toUpperCase() + hd.status.slice(1) : "";
   $("#hdStatus").className = "pill " + (rec ? "live" : playing ? "on" : "");
-  $("#hdClip").textContent = hd.clip?.name ?? "No clip selected";
+  $("#hdClip").textContent = hd.clip?.recording ? "Recording a new clip" : hd.clip?.name ?? "No clip selected";
+  $("#hdLenLabel").textContent = hd.clip?.recording ? "Recorded" : "Clip length";
+  $("#hdRemLabel").textContent = hd.clip?.recording ? "Space left" : "Time remaining";
   $("#hdLen").textContent = hms(hd.clip?.length); $("#hdEl").textContent = hms(hd.clip?.elapsed); $("#hdRem").textContent = hms(hd.clip?.remaining);
   $("#hdRec").classList.toggle("on", rec);
   $("#hdPlayIcon").setAttribute("d", playing ? "M7 5h4v14H7zM13 5h4v14h-4z" : "M8 5l11 7-11 7z");

@@ -137,7 +137,10 @@ export class HyperDeck extends EventEmitter {
     return {
       host: this.host, online: this.online, model: this.state.model,
       status: t.status ?? null, speed: Number(t.speed) || 0, loop: this.loop || t.loop === "true",
-      clip: clip ? { id: clip.id, name: clip.name, length: clip.duration, elapsed, remaining: elapsed != null && clip.duration != null ? Math.max(0, clip.duration - elapsed) : null } : null,
+      // While recording there's no clip yet: the deck's display timecode is how long it has been
+      // recording (verified Dec 5), and the slot's recording time is the space left.
+      clip: t.status === "record" ? { id: null, name: "Recording", recording: true, length: tc(t["display timecode"]), elapsed: tc(t["display timecode"]), remaining: Number(this.state.slot?.["recording time"]) || null }
+        : clip ? { id: clip.id, name: clip.name, length: clip.duration, elapsed, remaining: elapsed != null && clip.duration != null ? Math.max(0, clip.duration - elapsed) : null } : null,
       clips: clips.map((c) => ({ id: c.id, name: c.name, length: c.duration })),
       recordTime: Number(this.state.slot?.["recording time"]) || null,
     };
