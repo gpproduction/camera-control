@@ -148,14 +148,38 @@ function check() {
   if (status.line !== lastLine) { say(`status: ${status.line}`); lastLine = status.line; }
   draw();
 }
-let lastLine = "";
+let lastLine = "", shownLevel = null;
+
+/** The camera symbol drawn in a colour (green / orange / red), or null if it can't be made. */
+const images = {};
+function cameraImage(level) {
+  if (images[level]) return images[level];
+  try {
+    const colour = { green: $.NSColor.systemGreenColor, amber: $.NSColor.systemOrangeColor, red: $.NSColor.systemRedColor }[level];
+    const base = $.NSImage.imageWithSystemSymbolNameAccessibilityDescription("video.fill", "Camera Control");
+    if (base.isNil()) return null;
+    const cfg = $.NSImageSymbolConfiguration.configurationWithPaletteColors($([colour]))
+      .configurationByApplyingConfiguration($.NSImageSymbolConfiguration.configurationWithPointSizeWeight(15, 0));
+    const img = base.imageWithSymbolConfiguration(cfg);
+    if (img.isNil()) return null;
+    img.template = false;
+    images[level] = img;
+    keep.push(img);
+    return img;
+  } catch (e) { say(`couldn't colour the camera: ${e.message}`); return null; }
+}
 
 // ---------- menu bar ----------
 
 function draw() {
   if (!item) return;
-  // A coloured dot beside the camera (emoji: the bridge can't make attributed strings here).
-  item.button.title = { green: " 🟢", amber: " 🟠", red: " 🔴" }[status.level];
+  // The camera itself in the status colour.
+  if (status.level !== shownLevel) {
+    const img = cameraImage(status.level);
+    if (img) { item.button.image = img; item.button.title = ""; }
+    else item.button.title = { green: " 🟢", amber: " 🟠", red: " 🔴" }[status.level];
+    shownLevel = status.level;
+  }
   item.button.toolTip = `Camera Control: ${status.line}`;
   items.status.title = status.line;
   for (const it of items.detail) menu.removeItem(it);
@@ -260,7 +284,7 @@ function main() {
 
   item = $.NSStatusBar.systemStatusBar.statusItemWithLength(-1) /* variable length */;
   const img = $.NSImage.imageWithSystemSymbolNameAccessibilityDescription("video.fill", "Camera Control");
-  if (!img.isNil()) { img.template = true; item.button.image = img; item.button.imagePosition = 2; /* image left of the dot */ }
+  if (!img.isNil()) { img.template = true; item.button.image = img; item.button.imagePosition = 1; /* image only */ }
   else item.button.title = "CC";
 
   menu = $.NSMenu.alloc.init;
