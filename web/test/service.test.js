@@ -87,11 +87,13 @@ test("Backstage: Up next in the state, follows ProPresenter, and OBS gets a chap
 
 test("this week's people: on-stage positions plus item leaders (the pastor), last week's shots hidden", async () => {
   await post("/api/pco/setup", { appId: "app", secret: "sec" });
-  assert.ok(await until(async () => (await get("/api/state")).week?.people?.length >= 3, 8000));
+  assert.ok(await until(async () => (await get("/api/state")).week?.people?.find((p) => p.personId === "2")?.prefix, 8000));
   const wk = (await get("/api/state")).week;
   assert.deepEqual(wk.people.map((p) => p.name).sort(), ["Ann Example", "Ben Sample", "Josh Preacher"], "vocalists, plus the pastor who leads the sermon");
   const josh = wk.people.find((p) => p.personId === "7");
   assert.deepEqual(josh.leads, ["Sermon"]);
+  assert.equal(josh.prefix, "Pastor", "the pastor's prefix (from Backstage's leader)");
+  assert.equal(wk.people.find((p) => p.personId === "2").prefix, "Dr.", "prefixes from Planning Center");
   // The pastor isn't at soundcheck: he uses the Podium spot until he's seen there.
   const st = await post("/api/cam/cam1/shot/standin", { personId: "7", name: "Josh Preacher", photo: josh.photo, spot: "Podium" });
   assert.equal(st.ok, true, st.error);

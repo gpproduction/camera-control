@@ -66,7 +66,7 @@ class CameraControlInstance extends InstanceBase {
       this.state = await this.api.get("/api/state");
       const down = this.state.cameras.filter((x) => !x.online).map((x) => x.name);
       this.updateStatus(down.length ? InstanceStatus.UnknownWarning : InstanceStatus.Ok, down.length ? `${down.join(", ")} not answering` : undefined);
-      const shape = JSON.stringify(this.state.cameras.map((x) => [x.id, x.name, x.shots.map((s) => [s.name, isPerson(s), s.kind]), (x.looks ?? []).map((l) => l.name)]));
+      const shape = JSON.stringify([this.state.week?.people?.map((p) => p.prefix ?? ""), ...this.state.cameras.map((x) => [x.id, x.name, x.shots.map((s) => [s.name, isPerson(s), s.kind]), (x.looks ?? []).map((l) => l.name)])]);
       if (shape !== this.shape) { this.shape = shape; this.defineAll(); }
       this.updateVariables();
       this.checkFeedbacks();
@@ -80,6 +80,12 @@ class CameraControlInstance extends InstanceBase {
   }
 
   cams() { return this.state?.cameras ?? []; }
+  /** "Pastor Josh": Planning Center prefix + first name, from this week's people. */
+  short(s) {
+    const p = this.state?.week?.people?.find((x) => x.personId === String(s.person?.id ?? "")) ;
+    const first = String(s.name).trim().split(/\s+/)[0];
+    return p?.prefix ? `${p.prefix} ${first}` : first;
+  }
   cam(id) { const cs = this.cams(); return cs.find((x) => x.id === id) ?? cs[0]; }
   async send(path, body) {
     try { return await this.api.post(path, body); }
@@ -205,7 +211,7 @@ class CameraControlInstance extends InstanceBase {
       for (const s of k.shots.filter((x) => x.kind !== "move")) {
         const person = isPerson(s);
         p[`shot_${k.id}_${s.name}`] = person
-          ? { type: "button", category: cat("People"), name: `${tag}Follow ${s.name}`, style: style(s.kind === "two" ? s.name : s.name.split(" ")[0]),
+          ? { type: "button", category: cat("People"), name: `${tag}Follow ${s.name}`, style: style(s.kind === "two" ? s.name : this.short(s)),
               steps: [{ down: [{ actionId: "follow", options: { cam: k.id, shot: s.name, allowLive: false } }], up: [] }],
               feedbacks: [{ feedbackId: "following", options: { cam: k.id, shot: s.name }, style: { bgcolor: DARK_GREEN, color: WHITE } }] }
           : { type: "button", category: cat("Shots"), name: `${tag}Go to ${s.name}`, style: style(s.name),

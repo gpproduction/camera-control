@@ -84,3 +84,17 @@ export function camCaller(getCam) {
 
 export const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
 export const $ = (s) => document.querySelector(s);
+
+/** What to call someone on a button: "Pastor Josh" (their Planning Center prefix and first
+ *  name, or the nickname in quotes), from this week's people in the server's state. */
+export function shortName(state, name, personId) {
+  const p = state?.week?.people?.find((x) => personId != null && x.personId === String(personId)) ?? state?.week?.people?.find((x) => x.name === name);
+  const nick = /["\u201c\u201d]([^"\u201c\u201d]+)["\u201c\u201d]/.exec(String(name || ""))?.[1];
+  const first = nick ? nick.trim() : String(name || "").trim().split(/\s+/)[0];
+  return p?.prefix ? `${p.prefix} ${first}` : first;
+}
+/** Full name with the prefix: "Pastor Josh Smith". */
+export function fullName(state, name, personId) {
+  const p = state?.week?.people?.find((x) => personId != null && x.personId === String(personId)) ?? state?.week?.people?.find((x) => x.name === name);
+  return p?.prefix && !String(name).startsWith(p.prefix) ? `${p.prefix} ${name}` : String(name);
+}

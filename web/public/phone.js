@@ -6,7 +6,7 @@
 
 import * as M from "./shotmath.js";
 import * as F from "./finder.js";
-import { api, camCaller, esc, getKey, $ } from "./client.js";
+import { api, camCaller, esc, getKey, shortName, fullName, $ } from "./client.js";
 
 let state = { cameras: [] };
 const camId = new URLSearchParams(location.search).get("cam");
@@ -49,11 +49,11 @@ function render() {
   const need = wk.people.filter((p) => !shotOf(p) || shotOf(p).standIn);
   const ready = wk.people.filter((p) => shotOf(p) && !shotOf(p).standIn);
   const needHtml = need.map((p) => { const s = shotOf(p); return `
-    <li class="${finding?.personId === p.personId ? "on" : ""}">${av(p)}<div class="pwho"><b>${esc(p.name)}</b><small>${role(p)}${s?.standIn ? ` · using the ${esc(s.standIn)} spot` : ""}</small></div>
+    <li class="${finding?.personId === p.personId ? "on" : ""}">${av(p)}<div class="pwho"><b>${esc(fullName(state, p.name, p.personId))}</b><small>${role(p)}${s?.standIn ? ` · using the ${esc(s.standIn)} spot` : ""}</small></div>
       <button class="primary" data-find="${esc(p.personId)}">${finding?.personId === p.personId ? "Tap them ↑" : "Find"}</button>
       <button class="pillbtn" data-spot="${esc(p.personId)}" title="Not here: use a spot">Spot</button></li>`; }).join("") || `<li class="muted">Everyone has a shot.</li>`;
   const readyHtml = ready.map((p) => { const s = shotOf(p); return `
-    <li>${av(p)}<div class="pwho"><b>${esc(p.name)}</b><small>${role(p)}</small></div>
+    <li>${av(p)}<div class="pwho"><b>${esc(fullName(state, p.name, p.personId))}</b><small>${role(p)}</small></div>
       <button class="pillbtn" data-go="${esc(s.name)}">Go</button>
       <button class="pillbtn" data-find="${esc(p.personId)}" title="Find them again and replace the shot">Redo</button></li>`; }).join("") || `<li class="muted">No shots yet.</li>`;
   const set = (el, h) => { if (el.dataset.html !== h) { el.innerHTML = h; el.dataset.html = h; } };
@@ -116,7 +116,7 @@ function drawScan() {
     g.fillText(p.taken ? "✓" : String(i + 1), x + w / 2, y - r - lw * 3);
   }
   $("#scanBox").hidden = false;
-  $("#scanTitle").textContent = finding ? `Tap ${finding.name.split(" ")[0]}` : "Who's who";
+  $("#scanTitle").textContent = finding ? `Tap ${shortName(state, finding.name, finding.personId)}` : "Who's who";
   $("#scanHint").textContent = finding ? "Tap the box around them. The camera frames them close up and saves the shot." : "Tap Find next to a name below, then tap them here.";
 }
 
@@ -135,7 +135,7 @@ async function place(person, q) {
   busy = true; render();
   const sz = M.SHOT_SIZES.waist;
   try {
-    say(`Framing ${person.name.split(" ")[0]}…`);
+    say(`Framing ${shortName(state, person.name, person.personId)}…`);
     const f = await F.frameOn({ camId: c.id, cal: c.calibration, eye: q.eye, scale: q.scale, view: scan.view, sz, aspect: scan.aspect });
     const position = f.ok ? f.position : M.positionOf(c.calibration, M.shot({ eye: q.eye, scale: q.scale, from: scan.view, eyeLine: sz.eyeLine, wantScale: sz.scale, aspect: scan.aspect, limits: M.fovLimits(c.calibration) }));
     const look = f.ok ? F.looks(f.last.img, f.last.q) : F.looks(scan.img, q);
@@ -145,7 +145,7 @@ async function place(person, q) {
       person: { id: person.personId, photo: person.photo, position: [...person.positions, ...person.leads].join(", ") } });
     if (!r.ok) throw new Error(r.error);
     q.taken = true;
-    say(`${person.name.split(" ")[0]}'s shot is saved${f.ok ? "" : " (from the wide view only: check it)"}.`);
+    say(`${shortName(state, person.name, person.personId)}'s shot is saved${f.ok ? "" : " (from the wide view only: check it)"}.`);
     finding = null;
     // Back to the stage view for the next person.
     const st = stageShot();
@@ -177,7 +177,7 @@ $("#refresh").onclick = async () => { say("Getting this week's people…"); cons
 function useSpot(p) {
   const c = cam(); if (!c || !p) return;
   const places = c.shots.filter((s) => !s.person && !s.look && !s.scanned && s.kind !== "two" && s.kind !== "move" && (s.position || s.preset != null));
-  $("#spotTitle").textContent = p.name;
+  $("#spotTitle").textContent = fullName(state, p.name, p.personId);
   $("#spotList").innerHTML = places.length ? places.map((s) => `<button class="pillbtn" data-pick="${esc(s.name)}">${esc(s.name)}</button>`).join("")
     : `<p class="muted">Save a shot of their spot first (e.g. aim at the podium and save it as Podium on the main page).</p>`;
   $("#spotList").onclick = async (e) => {

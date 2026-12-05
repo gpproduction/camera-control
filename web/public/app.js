@@ -1,4 +1,4 @@
-import { api, camCaller, esc, getKey, $ } from "./client.js";
+import { api, camCaller, esc, getKey, shortName, fullName, $ } from "./client.js";
 import { findAndFollow, followKeeping, closeUp, personNearMiddle, looks, detector } from "./finder.js";
 import { SHOT_SIZES } from "./shotmath.js";
 import { topBar, showStatus } from "./shell.js";
@@ -39,7 +39,7 @@ function render() {
   $("#trackOn").classList.toggle("active", on);
   if (!closing) {
     $("#trackOn span").textContent = on ? "Stop tracking" : "Track";
-    $("#trackOn small").textContent = on ? (c.following ? `Following ${c.following.split(" ")[0]}` : "Camera's own tracking is on") : c.closeMode ? "Close: shoulders up" : "Camera's own tracking";
+    $("#trackOn small").textContent = on ? (c.following ? `Following ${shortName(state, c.following, c.shots.find((x) => x.name === c.following)?.person?.id)}` : "Camera's own tracking is on") : c.closeMode ? "Close: shoulders up" : "Camera's own tracking";
   }
   $(".frame").classList.toggle("live", !!c.live);
   if (document.activeElement !== $("#liveGuard")) $("#liveGuard").checked = c.liveGuard !== false;
@@ -80,7 +80,7 @@ function render() {
         ${s.name === following ? '<i class="lamp tracklamp" title="Being followed"></i>' : ""}
         ${cue(s) === "now" ? '<b class="cuetag now">ON NOW</b>' : cue(s) === "next" ? '<b class="cuetag next">UP NEXT</b>' : ""}
         ${s.standIn ? `<b class="spottag" title="Using the ${esc(s.standIn)} spot">${esc(s.standIn)}</b>` : ""}
-        <span class="nm">${esc(pair ? s.name : s.name.split(" ")[0])}</span>
+        <span class="nm">${esc(pair ? pair.map((x) => x ? shortName(state, x.name, x.person?.id) : "").filter(Boolean).join(" + ") || s.name : shortName(state, s.name, s.person?.id))}</span>
       </button>
       <button class="link" data-follow="${esc(s.name)}">${s.name === following ? "Following" : "Follow"}</button>
       <button class="del" data-del="${esc(s.name)}" aria-label="Delete ${esc(s.name)}" title="Delete">×</button>
@@ -92,7 +92,7 @@ function render() {
         <span class="av">${p.photo ? `<img src="${esc(p.photo)}" alt="" referrerpolicy="no-referrer">` : SILHOUETTE}</span>
         <b class="flag" aria-label="No shot yet">!</b>
         ${cue({ person: { id: p.personId }, name: p.name }) === "now" ? '<b class="cuetag now">ON NOW</b>' : cue({ person: { id: p.personId }, name: p.name }) === "next" ? '<b class="cuetag next">UP NEXT</b>' : ""}
-        <span class="nm">${esc(p.name.split(" ")[0])}</span>
+        <span class="nm">${esc(shortName(state, p.name, p.personId))}</span>
       </button>
       <span class="small muted">No shot</span>
     </div>`).join("");
@@ -496,7 +496,7 @@ function useSpot(p) {
   const c = cam(); if (!c) return;
   const places = c.shots.filter((s) => !s.person && !s.look && !s.scanned && s.kind !== "two" && s.kind !== "move" && (s.position || s.preset != null));
   const d = $("#spotDlg");
-  $("#spotTitle").textContent = `${p.name} has no shot yet`;
+  $("#spotTitle").textContent = `${fullName(state, p.name, p.personId)} has no shot yet`;
   $("#spotList").innerHTML = places.length
     ? places.map((s) => `<button class="pillbtn" data-spot="${esc(s.name)}">${esc(s.name)}</button>`).join("")
     : `<p class="muted">Save a shot of their spot first (aim at the podium, name it, Save shot).</p>`;

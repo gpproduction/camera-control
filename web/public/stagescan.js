@@ -7,7 +7,7 @@
 
 import * as M from "./shotmath.js";
 import * as F from "./finder.js";
-import { api, camCaller, esc, getKey, $ } from "./client.js";
+import { api, camCaller, esc, getKey, shortName, $ } from "./client.js";
 import { topBar, showStatus } from "./shell.js";
 
 topBar("scan");
@@ -235,7 +235,7 @@ function renderRoster() {
   $("#rosterTitle").textContent = pco?.plan ? `Serving ${pco.plan.dates}` : "";
   const used = new Set(found.map((f) => f.person?.personId).filter(Boolean));
   box.innerHTML = people.map((p, i) => `<button type="button" class="who ${used.has(p.personId) ? "used" : ""} ${pickedPerson === p ? "on" : ""}" data-i="${i}" title="${esc(p.positions.join(", "))}${p.confirmed ? "" : " (not confirmed yet)"}">
-      ${avatar(p)}<span>${esc(p.name.split(" ")[0])}</span><small>${esc(p.positions.join(", "))}</small></button>`).join("");
+      ${avatar(p)}<span>${esc(shortName(state, p.name, p.personId))}</span><small>${esc(p.positions.join(", "))}</small></button>`).join("");
   for (const b of box.querySelectorAll(".who")) b.onclick = () => choosePerson(people[b.dataset.i]);
 }
 

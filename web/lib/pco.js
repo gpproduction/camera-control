@@ -59,5 +59,21 @@ export class Pco {
   }
 }
 
+// Name prefixes ("Pastor") live on the Services Person, not on the plan's team members (as in
+// Backstage's pco.js). Looked up a few at a time and kept for 6 hours.
+const prefixCache = new Map(); // personId -> { at, prefix }
+Pco.prototype.prefixes = async function (ids) {
+  const want = [...new Set(ids.filter(Boolean).map(String))].filter((id) => !(prefixCache.get(id)?.at > Date.now() - 6 * 3600_000));
+  for (let i = 0; i < want.length; i += 5) {
+    await Promise.all(want.slice(i, i + 5).map(async (id) => {
+      try {
+        const j = await this.get(`/services/v2/people/${encodeURIComponent(id)}?fields[Person]=name_prefix`);
+        prefixCache.set(id, { at: Date.now(), prefix: String(j.data?.attributes?.name_prefix || "").trim() || null });
+      } catch { prefixCache.set(id, { at: Date.now() - 6 * 3600_000 + 600_000, prefix: null }); } // try again in 10 minutes
+    }));
+  }
+  return new Map(ids.filter(Boolean).map((id) => [String(id), prefixCache.get(String(id))?.prefix || null]));
+};
+
 /** Only Planning Center's own avatar addresses are kept on a shot (the page shows them). */
 export const okPhoto = (u) => typeof u === "string" && PHOTO.test(u) && u.length < 500;

@@ -862,9 +862,9 @@ function serviceSummary() {
 // This week's people: Planning Center's next plan, those in the on-stage positions (Setup →
 // Planning Center; Vocals by default) plus anyone leading an item (from Backstage, e.g. the
 // speaking pastor). Refreshed every 10 minutes.
-let week = { at: 0, plan: null, people: [], all: [], error: null };
+let week = { at: 0, plan: null, people: [], all: [], prefixes: new Map(), error: null };
 async function refreshWeek() {
-  const out = { at: Date.now(), plan: null, people: [], all: [], error: null };
+  const out = { at: Date.now(), plan: null, people: [], all: [], prefixes: new Map(), error: null };
   try {
     const pco = await pcoClient();
     if (pco) {
@@ -874,6 +874,9 @@ async function refreshWeek() {
       if (st) {
         out.plan = await pco.nextPlan(st);
         if (out.plan) out.all = await pco.people(st, out.plan.id);
+        // "Pastor Josh": prefixes for everyone on the plan and every item leader.
+        const ids = [...out.all.map((p) => p.personId), ...(backstage.summary()?.leaders ?? []).map((l) => l.personId)];
+        out.prefixes = await pco.prefixes(ids).catch(() => new Map());
       }
     }
   } catch (e) { out.error = e.message; }
@@ -884,14 +887,15 @@ function weekSummary() {
   const c = config.pco ?? {};
   const pos = c.positions ?? ["Vocals"];
   const people = new Map();
-  for (const p of week.all) if (!pos.length || p.positions.some((x) => pos.includes(x))) people.set(String(p.personId), { personId: String(p.personId), name: p.name, photo: p.photo, positions: p.positions, leads: [] });
+  const prefix = (id, fallback = null) => week.prefixes?.get(String(id)) || fallback || null;
+  for (const p of week.all) if (!pos.length || p.positions.some((x) => pos.includes(x))) people.set(String(p.personId), { personId: String(p.personId), name: p.name, prefix: prefix(p.personId), photo: p.photo, positions: p.positions, leads: [] });
   const bs = backstage.summary();
   if (c.includeLeaders !== false && bs?.leaders) {
     const byId = new Map(week.all.map((p) => [String(p.personId), p]));
     for (const item of backstage.dash?.plan?.items ?? []) for (const ld of (item.leaders ?? [])) {
       if (!ld.personId) continue;
       const id = String(ld.personId), known = byId.get(id);
-      const e = people.get(id) ?? { personId: id, name: known?.name ?? ld.name, photo: known?.photo ?? (okPhoto(ld.photo) ? ld.photo : null), positions: known?.positions ?? [], leads: [] };
+      const e = people.get(id) ?? { personId: id, name: known?.name ?? ld.name, prefix: prefix(id, ld.prefix), photo: known?.photo ?? (okPhoto(ld.photo) ? ld.photo : null), positions: known?.positions ?? [], leads: [] };
       if (!e.leads.includes(item.title)) e.leads.push(item.title);
       people.set(id, e);
     }

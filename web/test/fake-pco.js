@@ -18,6 +18,8 @@ export async function fakePco({ appId = "app", secret = "sec" } = {}) {
     if (u.pathname === "/services/v2/service_types/22/plans/900/team_members") return send(200, {
       data: [person(1, "Ann Example", "Vocals"), person(1, "Ann Example", "Keys"), person(2, "Ben Sample", "Vocals", "U", false), person(3, "Cy Test", "Drums"), person(4, "Dee Nope", "Vocals", "D")],
       included: [{ type: "Team", id: "t1", attributes: { name: "Worship Team" } }], links: {} });
+    const pm = /^\/services\/v2\/people\/(\d+)$/.exec(u.pathname);
+    if (pm) return send(200, { data: { type: "Person", id: pm[1], attributes: { name_prefix: pm[1] === "2" ? "Dr." : "" } } });
     send(404, {});
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
