@@ -270,7 +270,7 @@ function renderPeople() {
     li.append(pic);
     li.insertAdjacentHTML("beforeend", `
       <input placeholder="${pco?.configured ? "Tap a photo, or type a name" : "Name or role"}" maxlength="40" value="${esc(p.label)}">
-      <div class="row nowrap"><button class="ghost try">Try the shot</button>
+      <div class="row nowrap"><button class="sm try">Try the shot</button>
       ${p.person ? `<button class="link clear">Clear</button>` : ""}
       ${p.rough ? `<span class="rough" title="Only this person's outline was found, so how tight the shot is was estimated. Try the shot and adjust.">size is a guess</span>` : ""}</div>`);
     li.querySelector("input").oninput = (e) => {
@@ -284,6 +284,7 @@ function renderPeople() {
     ul.append(li);
   }
   $("#saveRow").hidden = !found.length;
+  $("#foundCount").textContent = found.length ? `${found.length} found` : "";
   $("#savePeople").disabled = !found.some((q) => q.label.trim());
   $("#peopleHint").textContent = found.length
     ? (pco?.configured && shown().length
@@ -352,13 +353,14 @@ function showScanPicture(bmp, people) {
   const lw = Math.max(2, cv.width / 500);
   for (const [i, p] of people.entries()) {
     const x = p.box.x * cv.width, y = p.box.y * cv.height, w = p.box.w * cv.width, h = p.box.h * cv.height;
-    g.strokeStyle = "#4ea1ff"; g.lineWidth = lw; g.strokeRect(x - lw * 2, y - lw * 2, w + lw * 4, h + lw * 4);
+    g.strokeStyle = "#f2f2f3"; g.lineWidth = lw; g.strokeRect(x - lw * 2, y - lw * 2, w + lw * 4, h + lw * 4);
     const r = lw * 7;
-    g.fillStyle = "#4ea1ff"; g.beginPath(); g.arc(x + w / 2, y - r - lw * 3, r, 0, 7); g.fill();
-    g.fillStyle = "#fff"; g.font = `bold ${Math.round(r * 1.3)}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillStyle = "#f2f2f3"; g.beginPath(); g.arc(x + w / 2, y - r - lw * 3, r, 0, 7); g.fill();
+    g.fillStyle = "#0e0e10"; g.font = `bold ${Math.round(r * 1.3)}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
     g.fillText(String(i + 1), x + w / 2, y - r - lw * 3);
   }
   $("#scanPicBox").hidden = false;
+  $("#scanEmpty").hidden = true;
 }
 $("#scanPic").onclick = (e) => {
   const r = e.target.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
@@ -401,7 +403,8 @@ function render() {
   renderTwo(c);
   const cast = c.shots.filter((s) => s.scanned && s.kind !== "two").map((s) => s.name);
   $("#castCard").hidden = !cast.length;
-  $("#cast b").textContent = cast.join(", ");
+  const castHtml = cast.map((n) => `<span class="pill">${esc(n)}</span>`).join(" ");
+  if ($("#cast").dataset.html !== castHtml) { $("#cast").innerHTML = castHtml; $("#cast").dataset.html = castHtml; $("#cast").className = "chips"; }
 }
 
 for (const b of document.querySelectorAll("#scanSize button")) b.onclick = () => {

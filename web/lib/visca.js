@@ -203,5 +203,16 @@ export class Visca extends EventEmitter {
   /** "on", "standby" or null (no answer). */
   async powerState() { const r = await this.inquire([0x81, 0x09, 0x04, 0x00, 0xff], 4); return r ? (r[2] === 0x02 ? "on" : "standby") : null; }
   menuOff() { return this.send([0x81, 0x01, 0x06, 0x06, 0x03, 0xff]); }
+  /** Small relative move in the camera's counts (81 01 06 03): + is right / up. */
+  nudge(dp, dt, speed = { pan: 0x04, tilt: 0x04 }) {
+    return this.send([0x81, 0x01, 0x06, 0x03, speed.pan, speed.tilt, ...Visca.nibbles(Math.round(dp)), ...Visca.nibbles(Math.round(dt)), 0xff]);
+  }
+  /** Focus by hand: dir "near" | "far" | "stop", at a slow variable speed (Manual focus only). */
+  focusMove(dir, s = 2) { return this.send([0x81, 0x01, 0x04, 0x08, dir === "near" ? 0x30 | s : dir === "far" ? 0x20 | s : 0x00, 0xff]); }
+  /** Exposure compensation 0..14 (7 = none), as the camera holds it; null if no answer. */
+  async exposure() { const r = await this.inquire([0x81, 0x09, 0x04, 0x4e, 0xff], 7); return r ? ((r[4] & 0x0f) << 4) | (r[5] & 0x0f) : null; }
+  setExposure(v) { const x = Math.max(0, Math.min(14, Math.round(v))); this.send([0x81, 0x01, 0x04, 0x3e, 0x02, 0xff]); return this.send([0x81, 0x01, 0x04, 0x4e, 0, 0, x >> 4, x & 0x0f, 0xff]); }
+  async backlight() { const r = await this.inquire([0x81, 0x09, 0x04, 0x33, 0xff], 4); return r ? r[2] === 0x02 : null; }
+  setBacklight(on) { return this.send([0x81, 0x01, 0x04, 0x33, on ? 0x02 : 0x03, 0xff]); }
   focusOnce() { return this.send([0x81, 0x01, 0x04, 0x18, 0x01, 0xff]); }
 }

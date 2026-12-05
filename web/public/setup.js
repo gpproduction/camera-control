@@ -58,7 +58,7 @@ function camRow(c = {}) {
       <input name="host" placeholder="192.168.1.190" value="${esc(c.host || "")}" aria-label="Address">
       <input name="viscaPort" placeholder="5678" value="${esc(c.viscaPort || 5678)}" aria-label="VISCA port" inputmode="numeric">
       <input name="atemInput" placeholder="1" inputmode="numeric" value="${esc(c.atemInput ?? "")}" aria-label="ATEM input">
-      <label class="check nomargin"><input name="tally" type="checkbox" ${c.tally !== false ? "checked" : ""}> Light</label>
+      <label class="check nomargin" title="Tally light"><input name="tally" type="checkbox" ${c.tally !== false ? "checked" : ""} aria-label="Tally light"></label>
       ${c.id ? `<button type="button" class="pillbtn powerbtn" data-power title="Sleep puts the camera in standby (picture off, lens stops hunting for focus); Wake starts it again.">…</button>` : "<span></span>"}
       <button type="button" class="iconbtn" data-remove title="Remove this camera" aria-label="Remove this camera">✕</button>
     </div>
@@ -234,10 +234,19 @@ const OP_LABELS = {
   deleteShots: "Deleting shots",
   liveWarning: "Turning the Live warning off",
 };
+const OP_CAM_LABELS = {
+  nudge: ["Nudge buttons", "Small taps to reframe: up, down, left, right, zoom"],
+  goSpeed: ["Go speed", "Fast or Smooth moves to a shot"],
+  manualFocus: ["Manual focus", "Auto / Manual, with Near and Far"],
+  brightness: ["Brightness and backlight", "Exposure − / + and the backlight switch"],
+  framing: ["Tracking framing", "Left, Center or Right in the picture"],
+};
 function loadOperator() {
   const o = state?.operator ?? { on: false, allow: {}, devices: [] };
-  $("#opAllow").innerHTML = Object.entries(OP_LABELS).map(([k, label]) => `<label class="check"><input type="checkbox" data-k="${k}" ${o.allow[k] ? "checked" : ""}> ${esc(label)}</label>`).join("");
-  for (const cb of $("#opAllow").querySelectorAll("input")) cb.onchange = () => api("/api/operator", { allow: { [cb.dataset.k]: cb.checked } }).then(refresh);
+  $("#opAllow").innerHTML = Object.entries(OP_LABELS).map(([k, label]) => `<label class="check"><span>${esc(label)}</span><input type="checkbox" data-k="${k}" ${o.allow[k] ? "checked" : ""}></label>`).join("");
+  $("#opCam").innerHTML = Object.entries(OP_CAM_LABELS).map(([k, [label, sub]]) => `<label class="check"><span>${esc(label)}<br><small class="sub">${esc(sub)}</small></span><input type="checkbox" data-k="${k}" ${o.allow[k] ? "checked" : ""}></label>`).join("");
+  for (const cb of document.querySelectorAll("#opAllow input, #opCam input")) cb.onchange = () => api("/api/operator", { allow: { [cb.dataset.k]: cb.checked } }).then(refresh);
+  $("#opCamBox").hidden = o.on;
   $("#opOnBox").hidden = o.on; $("#opOffBox").hidden = !o.on; $("#opAllowBox").hidden = o.on;
   $("#opListBox").hidden = o.on || !o.devices?.length;
   $("#opList").innerHTML = (o.devices ?? []).map((d) => `<div class="srow"><i class="dot warn"></i><b>${esc(d.name)}</b><span>since ${esc(new Date(d.at).toLocaleString())}</span><button class="pillbtn" data-unlock="${esc(d.id)}">Turn off</button></div>`).join("");

@@ -48,7 +48,7 @@
       <div class="panel">
         <label class="field">Address<input id="atemHost" placeholder="e.g. 192.168.1.15" autocomplete="off"></label>
         <p id="atemState" class="muted"></p>
-        <label class="check"><input type="checkbox" id="atemControl"> Allow the Switcher tab to switch the ATEM (program, preview, cut, auto, keys, macros)</label>
+        <label class="check spread"><span>Allow the Switcher tab to switch the ATEM (program, preview, cut, auto, keys, macros)</span><input type="checkbox" id="atemControl"></label>
       </div>
       <div class="row end"><span id="atemMsg" class="muted nomargin"></span><button id="saveAtem" class="primary">Save</button></div>
     </section>
@@ -62,7 +62,7 @@
         <label class="field">Service type <select id="pcoType"></select></label>
         <p class="label">On-stage positions: this week's people on the Operate page, the phone page and Stage Scan</p>
         <div id="pcoPositions" class="chips"></div>
-        <label class="check"><input type="checkbox" id="pcoLeaders"> Also anyone leading an item on the plan (from Backstage, e.g. the speaking pastor)</label>
+        <label class="check spread"><span>Also anyone leading an item on the plan (from Backstage, e.g. the speaking pastor)</span><input type="checkbox" id="pcoLeaders"></label>
       </div>
       <div class="panel">
         <p class="label">Personal Access Token</p>
@@ -87,7 +87,7 @@
         </div>
         <label class="field">Password<input id="obsPw" type="password" placeholder="OBS WebSocket password" autocomplete="off"></label>
         <label class="field">Source with the ATEM feed<select id="obsSource"></select></label>
-        <label class="check"><input type="checkbox" id="obsChapters"> Add a chapter to the recording at each new service item (from Backstage; OBS 30.2+, recording format Hybrid MP4)</label>
+        <label class="check spread"><span>Add a chapter to the recording at each new service item (from Backstage; OBS 30.2+, recording format Hybrid MP4)</span><input type="checkbox" id="obsChapters"></label>
       </div>
       <div class="row end"><span id="obsMsg" class="muted nomargin"></span><button id="obsSave" class="primary">Connect</button></div>
       <p class="help">In OBS: Tools → WebSocket Server Settings → Enable WebSocket server; "Show Connect Info" shows the password. It's kept in the Keychain. Camera Control only reads stills from OBS; it never switches scenes or touches the stream.</p>
@@ -133,6 +133,11 @@
       <div class="panel" id="opAllowBox">
         <p class="label">In operator mode, allow</p>
         <div id="opAllow" class="checklist"></div>
+      </div>
+      <div class="panel" id="opCamBox">
+        <p class="label">Camera controls</p>
+        <div id="opCam" class="checklist"></div>
+        <p class="help">Tracking, shot size, the joystick, zoom, Focus once and Move speed are always there. Anything switched off here is hidden on locked browsers, and Camera Control refuses it from them too.</p>
       </div>
       <div class="panel" id="opOnBox">
         <div class="row">

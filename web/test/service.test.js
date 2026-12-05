@@ -167,3 +167,29 @@ test("sleep and wake: Setup's button and the schedule", async () => {
   assert.deepEqual(s.rules, [{ action: "sleep", day: -1, time: "22:00" }, { action: "wake", day: 0, time: "07:00" }]);
   assert.equal((await post("/api/power-schedule", { rules: [{ action: "wake", day: 0, time: "25:00" }] })).ok, false);
 });
+
+test("extra camera controls: nudge, brightness, go speed, framing, and operator mode can switch them off", async () => {
+  const before = (cam.nudges ?? []).length;
+  const n = await post("/api/cam/cam1/nudge", { dir: "right", allowLive: true });
+  assert.equal(n.ok, true); assert.ok(n.step[0] > 0 && n.step[1] === 0, "a small step right");
+  assert.equal((cam.nudges ?? []).length, before + 1);
+  const e0 = await get("/api/cam/cam1/exposure");
+  assert.equal(e0.value, 0);
+  const e1 = await post("/api/cam/cam1/exposure", { step: 1, allowLive: true });
+  assert.equal(e1.value, 1); assert.equal(cam.expComp, 8);
+  const e2 = await post("/api/cam/cam1/exposure", { backlight: true, value: 0, allowLive: true });
+  assert.equal(e2.backlight, true); assert.equal(e2.value, 0);
+  assert.equal((await post("/api/cam/cam1/go-speed", { speed: "smooth" })).goSpeed, "smooth");
+  assert.equal((await get("/api/state")).cameras[0].goSpeed, "smooth");
+  await post("/api/cam/cam1/go-speed", { speed: "fast" });
+  // Locked browser with nudge and brightness switched off: refused there, fine elsewhere.
+  await post("/api/operator", { allow: { nudge: false, brightness: false } });
+  const ipad = (p, b) => fetch(base + p, { method: "POST", headers: { "Content-Type": "application/json", "X-Device": "ipad-test-0002" }, body: JSON.stringify(b) }).then((r) => r.json());
+  const lock = await ipad("/api/operator", { on: true, name: "Test iPad" });
+  if (lock.ok) {
+    assert.equal((await ipad("/api/cam/cam1/nudge", { dir: "left", allowLive: true })).operator, true);
+    assert.equal((await ipad("/api/cam/cam1/exposure", { step: 1, allowLive: true })).operator, true);
+    assert.equal((await post("/api/cam/cam1/nudge", { dir: "left", allowLive: true })).ok, true, "other browsers unaffected");
+  }
+  await post("/api/operator", { allow: { nudge: true, brightness: false } });
+});

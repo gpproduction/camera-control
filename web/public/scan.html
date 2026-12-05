@@ -10,25 +10,51 @@
 <div class="pagetitle"><h1>Stage Scan</h1><span id="camName" class="pill">…</span><a class="pillbtn linkbtn" href="phone.html" title="Stage Scan on a phone, for soundcheck: this week's people and who still needs a shot">On a phone: Soundcheck page</a></div>
 
 <main class="scanpage">
-  <p class="purpose">With everyone in place, find each person, name them, and save a shot of them.
-    The camera goes to a wide shot (your shot named <b>Stage</b> or <b>Wide</b>, if you have one), finds the people in it, and comes back.
-    The shots are for where people stood during the scan, so run it at rehearsal or soundcheck.</p>
+  <p class="purpose">With everyone in place, find each person, name them, and save a shot of them. The camera goes to a wide shot (your shot named <b>Stage</b> or <b>Wide</b>, if you have one), finds the people in it, and comes back. Run it at rehearsal or soundcheck: the shots are for where people stood.</p>
 
-  <div class="steps">
+  <div class="scanmain">
+    <section class="step">
+      <div class="phead"><b>Stage</b><span class="grow"></span><span id="scanProgress" class="sub"></span><span id="spinner" class="spinner" hidden></span></div>
+      <div id="scanPicBox" class="scanpic" hidden><canvas id="scanPic"></canvas></div>
+      <p id="scanEmpty" class="sub" style="padding:40px 0;text-align:center">After a scan, the stage picture shows here with everyone it found.</p>
+      <ul id="notes" class="notes"></ul>
+    </section>
+
+    <section class="step">
+      <div class="divider" style="margin-bottom:10px"><span class="num">3</span><b style="font-size:15px;font-weight:600">Name people and save</b><i></i><span id="foundCount" class="sub"></span></div>
+      <p id="peopleHint" class="sub">After a scan, each person the camera saw appears here. Pick one, then tap who it is.</p>
+      <div class="namegrid">
+        <div>
+          <ul id="people"></ul>
+          <div class="row" id="saveRow" hidden style="margin-top:10px">
+            <button id="savePeople" class="primary">Save shots and names</button>
+            <span class="sub">Replaces the shots from the last scan. Shots you made yourself are kept.</span>
+          </div>
+          <ul id="saved" class="saved"></ul>
+        </div>
+        <div id="rosterBox" class="roster" hidden>
+          <div class="row" style="justify-content:space-between"><b id="rosterTitle"></b><span class="sub">Planning Center</span></div>
+          <span class="sub" style="color:var(--muted)">Pick a found person, then tap who it is.</span>
+          <div id="roster"></div>
+        </div>
+      </div>
+      <p id="pcoNote" class="sub" hidden style="margin-top:10px">Connect <a href="setup.html#pco">Planning Center in Setup</a> to tap your vocalists' photos here instead of typing names.</p>
+    </section>
+  </div>
+
+  <div class="scanside">
     <section class="step">
       <h2><span class="num">1</span> Camera</h2>
-      <div class="row"><i id="camDot" class="dot"></i><b id="camLine">…</b></div>
-      <p id="camWhy" class="muted"></p>
-      <p id="calState" class="muted"></p>
-      <button id="calBtn" class="ghost">Calibrate camera</button>
-      <p class="muted small">Calibration measures this camera's lens once (about a minute, stage lit). PTZOptics cameras don't report where they point the way Churchfront's Canon cameras do, so Stage Scan needs it.</p>
+      <div class="row" style="padding:10px 12px;background:var(--raised);border-radius:10px"><i id="camDot" class="dot"></i><div class="grow"><b id="camLine">…</b><p id="calState" class="sub"></p></div><button id="calBtn" class="sm">Calibrate camera</button></div>
+      <p id="camWhy" class="sub" style="margin-top:8px"></p>
+      <p class="help" style="margin-top:8px">Calibration measures this camera's lens once (about a minute, stage lit). PTZOptics cameras don't report where they point, so Stage Scan needs it.</p>
     </section>
 
     <section class="step">
       <h2><span class="num">2</span> Scan</h2>
-      <div class="row">
-        <span class="muted nomargin">Frame each person</span>
-        <div class="seg" id="scanSize" role="group" aria-label="Shot size for each person">
+      <div class="row" style="flex-wrap:nowrap">
+        <span class="sub" style="width:80px;flex:none">Frame each</span>
+        <div class="seg grow" id="scanSize" role="group" aria-label="Shot size for each person">
           <button data-size="shoulders">Shoulders up</button>
           <button data-size="waist" class="on">Waist up</button>
           <button data-size="full">Full length</button>
@@ -36,52 +62,28 @@
       </div>
       <div class="stageview">
         <div class="row"><i id="stageDot" class="dot"></i><span id="stageLine" class="nomargin"></span></div>
-        <button id="stageSet" class="ghost">Use where the camera points now</button>
-        <p class="muted small">Scans find people best when the stage fills the picture: aim and zoom so everyone who might sing is in it, with a little room above their heads (not the ceiling or the seats), then press the button. Saved as the shot "Stage".</p>
+        <button id="stageSet" class="sm">Use where the camera points now</button>
+        <p class="help" style="margin:0">Aim and zoom so everyone who might sing is in the picture, with a little room above their heads, then press the button. Saved as the shot "Stage".</p>
       </div>
-      <div class="row" style="margin-top:12px">
-        <button id="scanBtn" class="go">Scan the stage</button>
-        <span id="spinner" class="spinner" hidden></span>
-        <span id="scanProgress" class="muted nomargin"></span>
-      </div>
-      <ul id="notes" class="notes"></ul>
-      <div id="scanPicBox" class="scanpic" hidden><canvas id="scanPic"></canvas><p class="muted small">What the scan saw. Tap a box to pick that person below. Someone missing? Aim the stage view tighter, or add more light on them, and scan again.</p></div>
+      <button id="scanBtn" class="primary" style="width:100%;min-height:40px;margin-top:12px">Scan the stage</button>
+    </section>
+
+    <section class="step">
+      <h2>Two-person shots</h2>
+      <form id="twoForm" class="two">
+        <select id="twoA" aria-label="First person"></select>
+        <select id="twoB" aria-label="Second person"></select>
+        <input id="twoName" placeholder="Name, e.g. Pastor + Worship" maxlength="40" autocomplete="off">
+        <button type="submit">Make two-person shot</button>
+      </form>
+      <p class="help" style="margin-top:8px">The camera frames both; Follow on Operate keeps them in frame.</p>
+    </section>
+
+    <section class="step" id="castCard" hidden>
+      <h2>Can follow by name</h2>
+      <p id="cast"><b></b></p>
     </section>
   </div>
-
-  <section class="step">
-    <h2><span class="num">3</span> Name people and save</h2>
-    <div id="rosterBox" class="roster" hidden>
-      <div class="row"><b id="rosterTitle"></b><span class="muted nomargin small">from Planning Center</span></div>
-      <div id="roster"></div>
-    </div>
-    <p id="pcoNote" class="muted" hidden>Connect <a href="setup.html#pco">Planning Center in Setup</a> to tap your vocalists' photos here instead of typing names.</p>
-    <p id="peopleHint" class="muted">After a scan, each person the camera saw appears here with a box for their name.</p>
-    <ul id="people"></ul>
-    <div class="row" id="saveRow" hidden>
-      <button id="savePeople" class="go">Save shots and names</button>
-      <span class="muted nomargin">Replaces the shots from the last scan. Shots you made yourself are kept.</span>
-    </div>
-    <ul id="saved" class="saved"></ul>
-  </section>
-
-
-  <section class="step">
-    <h2>Two-person shots</h2>
-    <form id="twoForm" class="two">
-      <select id="twoA" aria-label="First person"></select>
-      <select id="twoB" aria-label="Second person"></select>
-      <input id="twoName" placeholder="Name, e.g. Pastor + Worship" maxlength="40" autocomplete="off">
-      <button type="submit">Make two-person shot</button>
-    </form>
-    <p class="muted">Pick two people's shots. The camera frames both; <b>Follow</b> on the main page keeps them in frame with the camera's AutoFraming.</p>
-  </section>
-
-  <section class="step" id="castCard" hidden>
-    <h2>Can follow by name</h2>
-    <p id="cast"><b></b></p>
-    <p class="muted">On the main page, under Shots, press <b>Follow</b> next to a name: the camera goes to that person and tracks them.</p>
-  </section>
 </main>
 
 <script src="stagescan.js" type="module"></script>

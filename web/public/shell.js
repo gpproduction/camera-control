@@ -22,11 +22,10 @@ export function topBar(current) {
   bar.className = "topbar";
   bar.innerHTML = `
     <a class="brand" href="index.html${q}" title="Camera Control">
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2" fill="currentColor"/><path d="M16 10l6-3v10l-6-3z" fill="currentColor"/></svg>
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="14" height="12" rx="3"/><path d="M16 10l6-3v10l-6-3"/></svg>
     </a>
     <nav class="tabs">${PAGES.map((p) => `
-      <a href="${p.href}${q}" class="${p.id === current ? "on" : ""}" title="${esc(p.help)}" ${p.id === current ? 'aria-current="page"' : ""}>
-        <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="${p.icon}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>${esc(p.title)}</a>`).join("")}
+      <a href="${p.href}${q}" class="${p.id === current ? "on" : ""}" title="${esc(p.help)}" ${p.id === current ? 'aria-current="page"' : ""}>${esc(p.title)}</a>`).join("")}
     </nav>
     <span id="linkPill" class="linkpill">…</span>
     <span class="grow"></span>
@@ -49,22 +48,21 @@ export function showStatus(state) {
   pill.className = "linkpill " + (down.length || atemDown ? "warn" : "ok");
   // What the ATEM has on program and preview, by its input names (it only listens).
   const a = state.atem, air = document.querySelector("#onAir");
-  const airHtml = a?.online && a.program ? `<span class="air live"><b>PROGRAM</b>${esc(a.program.name)}</span>${a.preview ? `<span class="air pv"><b>PREVIEW</b>${esc(a.preview.name)}</span>` : ""}` : "";
+  const airHtml = a?.online && a.program ? `<b class="k live">PROGRAM</b><span class="v">${esc(a.program.name)}</span>${a.preview ? `<b class="k pv">PREVIEW</b><span class="v dim">${esc(a.preview.name)}</span>` : ""}` : "";
   if (air.dataset.html !== airHtml) { air.innerHTML = airHtml; air.dataset.html = airHtml; }
   air.hidden = !airHtml;
   // Up next in the service (Backstage): "Up Next: Sermon – Pastor Josh".
   const sv = state.service, nx = sv?.state === "connected" ? sv.next : null;
   const who = (it) => it?.leaders?.length ? it.leaders.map((l) => (l.prefix ? `${l.prefix} ${l.short}` : l.name)).join(", ") : "";
-  const upHtml = nx ? `<span class="air nx"><b>UP NEXT</b>${esc(nx.title)}${who(nx) ? ` <em>– ${esc(who(nx))}</em>` : ""}</span>` : "";
+  const face = (it) => { const l = it?.leaders?.find((x) => x.photo) ?? it?.leaders?.[0]; return l?.photo ? `<img class="upav" src="${esc(l.photo)}" alt="" referrerpolicy="no-referrer">` : l ? `<span class="upav">${esc((l.short || l.name || "?").slice(0, 2).toUpperCase())}</span>` : ""; };
+  const upHtml = nx ? `${face(nx)}<b class="k">UP NEXT</b><span class="t">${esc(nx.title)}</span>${who(nx) ? `<span class="w">${esc(who(nx))}</span>` : ""}` : "";
   const up = document.querySelector("#upNext");
   if (up.dataset.html !== upHtml) { up.innerHTML = upHtml; up.dataset.html = upHtml; up.title = sv?.now ? `On now: ${sv.now.title}${who(sv.now) ? ` – ${who(sv.now)}` : ""}` : "From Backstage"; }
   up.hidden = !upHtml;
   // Small live pictures of each camera, top right, with LIVE / NEXT (as in Churchfront). Operate
   // has the big picture, so there it's just the tally. Click one to go to Operate.
   const box = document.querySelector("#camTally");
-  const html = state.cameras.map((c) => page === "operate" ? `
-    <span class="ct ${c.live ? "live" : c.preview ? "pv" : ""}" title="${esc(c.name)}${c.live ? " is on Program" : c.preview ? " is on Preview" : ""}">
-      ${c.live ? "<b>PROGRAM</b>" : c.preview ? "<b>PREVIEW</b>" : ""}${c.tracking ? '<i class="lamp"></i>' : ""}${esc(c.name)}</span>` : `
+  const html = state.cameras.map((c) => `
     <a class="mon ${c.live ? "live" : c.preview ? "pv" : ""}" href="index.html?cam=${encodeURIComponent(c.id)}" title="${esc(c.name)}: go to Operate">
       <img data-cam="${esc(c.id)}" alt="">
       ${c.live ? '<b class="tag">PROGRAM</b>' : c.preview ? '<b class="tag">PREVIEW</b>' : ""}${c.tracking ? '<i class="lamp"></i>' : ""}

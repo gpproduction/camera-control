@@ -32,6 +32,15 @@ function render() {
   if ($("#camStrip").dataset.html !== strip) { $("#camStrip").innerHTML = strip; $("#camStrip").dataset.html = strip; }
   $("#camStrip").hidden = state.cameras.length < 2;
   $("#camCaption").textContent = c.name + (c.online ? "" : " · not answering");
+  $("#camTitle").textContent = c.name; $("#ctlCam").textContent = c.name;
+  const plan = state.service?.plan;
+  $("#planDate").textContent = plan ? [plan.title, plan.dates].filter(Boolean).join(" · ") : "";
+  for (const b of document.querySelectorAll("#framing button")) b.classList.toggle("on", b.dataset.h === (c.framing ?? "center"));
+  for (const b of document.querySelectorAll("#goSpeed button")) b.classList.toggle("on", b.dataset.gs === (c.goSpeed ?? "fast"));
+  // Operator mode can hide each of the extra camera controls (Setup → Operator mode).
+  const op = state.operator;
+  for (const k of ["nudge", "goSpeed", "manualFocus", "brightness", "framing"]) document.body.classList.toggle(`deny-${k}`, !!op?.on && op.allow?.[k] === false);
+  renderFlow(); renderTimer();
   $(".frame").classList.toggle("tracking", c.tracking === true);
   // Flashing light while the camera's own tracking is on.
   const on = c.tracking === true;
@@ -83,7 +92,7 @@ function render() {
         ${s.standIn ? `<b class="spottag" title="Using the ${esc(s.standIn)} spot">${esc(s.standIn)}</b>` : ""}
         <span class="nm">${esc(pair ? pair.map((x) => x ? shortName(state, x.name, x.person?.id) : "").filter(Boolean).join(" + ") || s.name : shortName(state, s.name, s.person?.id))}</span>
       </button>
-      <button class="link" data-follow="${esc(s.name)}">${s.name === following ? "Following" : "Follow"}</button>
+      <button class="pill ${s.name === following ? "on" : ""}" data-follow="${esc(s.name)}">${s.name === following ? "Following" : "Follow"}</button>
       <button class="del" data-del="${esc(s.name)}" aria-label="Delete ${esc(s.name)}" title="Delete">×</button>
     </div>`; }).join("") +
     // Scheduled this week but no shot yet: flagged, with a spot to use until they're scanned.
@@ -95,10 +104,13 @@ function render() {
         ${cue({ person: { id: p.personId }, name: p.name }) === "now" ? '<b class="cuetag now">ON NOW</b>' : cue({ person: { id: p.personId }, name: p.name }) === "next" ? '<b class="cuetag next">UP NEXT</b>' : ""}
         <span class="nm">${esc(shortName(state, p.name, p.personId))}</span>
       </button>
-      <span class="small muted">No shot</span>
+      <button class="pill" data-missing="${esc(p.personId)}" title="Find them on stage, or give them a spot">Find</button>
     </div>`).join("");
   if ($("#faces").dataset.html !== faces) { $("#faces").innerHTML = faces; $("#faces").dataset.html = faces; }
   $("#faces").hidden = !faces.trim();
+  $("#weekHead").hidden = !faces.trim();
+  const missing = (wk?.people ?? []).filter((p) => !shotOf(p.personId)).length;
+  $("#weekCount").textContent = wk?.people?.length ? `${wk.people.length} ${wk.people.length === 1 ? "person" : "people"}${missing ? ` · ${missing} need${missing === 1 ? "s" : ""} a shot` : ""}` : "";
   const k = getKey();
   const placesHtml = places.map((s) => `
     <div class="place ${s.name === lastGo ? "on" : ""}">
@@ -577,3 +589,118 @@ $("#saveShot").onsubmit = async (e) => {
 
 refresh();
 setInterval(refresh, 1500);
+
+
+// ---------- the extra camera controls (each can be hidden in operator mode) ----------
+
+// Nudge: one small step (about 2.5% of the picture), or a touch of zoom.
+for (const b of document.querySelectorAll("[data-nudge]")) b.onclick = async () => {
+  const dir = b.dataset.nudge, zoomOnly = dir === "in" || dir === "out";
+  const ok = liveOk(zoomOnly ? "Zoom" : "Move it"); if (!ok.ok) return;
+  if (!zoomOnly && cam()?.tracking) await tracking(false);
+  const r = await camApi("nudge", { dir, allowLive: ok.allowLive });
+  if (!r.ok && r.error) sayCtl(r.error);
+};
+const sayCtl = (t) => { $("#trackState").textContent = t; trackSaidUntil = Date.now() + 6000; };
+
+// Tracking framing: where the camera keeps the person across the picture.
+for (const b of document.querySelectorAll("#framing button")) b.onclick = async () => {
+  const r = await camApi("track-settings", { horizontalComposition: b.dataset.h });
+  if (!r.ok) return sayCtl(r.error || "The camera didn't take the framing.");
+  if (cam()) cam().framing = b.dataset.h;
+  render();
+};
+
+// Go speed: how fast the camera travels to a shot.
+for (const b of document.querySelectorAll("#goSpeed button")) b.onclick = async () => {
+  const r = await camApi("go-speed", { speed: b.dataset.gs });
+  if (!r.ok) return sayCtl(r.error || "Couldn't change the go speed.");
+  if (cam()) cam().goSpeed = r.goSpeed;
+  render();
+};
+
+// Focus: Auto or Manual; Near and Far nudge it by hand in Manual.
+function showFocus(mode) {
+  for (const b of document.querySelectorAll("#focusMode button")) b.classList.toggle("on", b.dataset.fm === mode);
+  $("#focusNear").disabled = $("#focusFar").disabled = mode !== "manual";
+}
+async function loadFocus() { const r = await camApi("focus-mode").catch(() => null); if (r?.ok) showFocus(r.mode); }
+for (const b of document.querySelectorAll("#focusMode button")) b.onclick = async () => {
+  const r = await camApi("focus-mode", { mode: b.dataset.fm });
+  if (!r.ok) return sayCtl(r.error || "The camera didn't change focus mode.");
+  showFocus(r.mode);
+};
+$("#focusNear").onclick = () => camApi("focus-move", { dir: "near" }).then((r) => { if (!r.ok && r.error) sayCtl(r.error); });
+$("#focusFar").onclick = () => camApi("focus-move", { dir: "far" }).then((r) => { if (!r.ok && r.error) sayCtl(r.error); });
+
+// Brightness: the camera's exposure compensation (auto exposure stays on), and backlight.
+function showExposure(r) {
+  if (!r?.ok) return;
+  $("#expVal").textContent = r.value > 0 ? `+${r.value}` : String(r.value);
+  if (document.activeElement !== $("#backlight")) $("#backlight").checked = !!r.backlight;
+}
+async function loadExposure() { showExposure(await camApi("exposure").catch(() => null)); }
+async function exposure(body, what) {
+  const ok = liveOk(what); if (!ok.ok) { loadExposure(); return; }
+  const r = await camApi("exposure", { ...body, allowLive: ok.allowLive });
+  if (!r.ok) sayCtl(r.error || "The camera didn't take that.");
+  showExposure(r);
+}
+$("#expDown").onclick = () => exposure({ step: -1 }, "Make it darker");
+$("#expUp").onclick = () => exposure({ step: 1 }, "Make it brighter");
+$("#backlight").onchange = (e) => exposure({ backlight: e.target.checked }, `Turn backlight ${e.target.checked ? "on" : "off"}`);
+
+// Load the camera's focus and brightness when the camera changes, and now and then after.
+document.addEventListener("cc:state", (() => { let done = null, at = 0; return (e) => {
+  const id = e.detail.cam?.id; if (!id) return;
+  if (done !== id || Date.now() - at > 15000) { done = id; at = Date.now(); loadFocus(); loadExposure(); }
+}; })());
+
+// Move speed − / +: quarter steps between 0.25× and 2×.
+async function stepSpeed(dir) {
+  const now = speed(), next = Math.max(0.25, Math.min(2, (dir > 0 ? Math.floor(now * 4 + 1e-6) + 1 : Math.ceil(now * 4 - 1e-6) - 1) / 4));
+  dial.value = next; showSpeed(next);
+  const r = await api("/api/speed", { speed: next }); if (r.ok) state.speed = r.speed;
+}
+$("#speedDown").onclick = () => stepSpeed(-1);
+$("#speedUp").onclick = () => stepSpeed(1);
+
+// ---------- service flow (optional, per browser) and the item timer (Backstage) ----------
+
+const flowOn = () => { try { return localStorage.getItem("flow") === "1"; } catch { return false; } };
+$("#flowToggle").onclick = () => { try { localStorage.setItem("flow", flowOn() ? "0" : "1"); } catch {} renderFlow(); };
+function renderFlow() {
+  const on = flowOn(), sv = state.service?.state === "connected" ? state.service : null;
+  $("#flowToggle").setAttribute("aria-pressed", String(on));
+  $("#flowToggle").classList.toggle("on", on);
+  $("#flowToggle").hidden = !sv;
+  $("#flowCol").hidden = !on || !sv;
+  if ($("#flowCol").hidden) return;
+  $("#flowPlan").textContent = sv.plan?.dates ?? "";
+  const who = (it) => (it.leaders ?? []).map((l) => (l.prefix ? `${l.prefix} ${l.short}` : l.short)).join(", ");
+  const html = (sv.items ?? []).map((it) => it.type === "header"
+    ? `<div class="fhead"><i></i><span>${esc(it.title)}</span><i></i></div>`
+    : `<div class="fitem ${it.id === sv.now?.id ? "now" : ""}"><span class="ft">${esc(it.title)}</span><span class="fw">${esc(shortList(who(it)))}</span>${it.id === sv.now?.id ? '<b class="ftag now">ON NOW</b>' : it.id === sv.next?.id ? '<b class="ftag next">NEXT</b>' : ""}</div>`).join("")
+    || '<p class="sub">No plan items.</p>';
+  if ($("#flowList").dataset.html !== html) { $("#flowList").innerHTML = html; $("#flowList").dataset.html = html; }
+}
+const shortList = (t) => (t.length > 22 ? t.slice(0, 21) + "…" : t);
+
+const mmss = (sec) => { const a = Math.abs(Math.round(sec)); return `${Math.floor(a / 60)}:${String(a % 60).padStart(2, "0")}`; };
+function renderTimer() {
+  const sv = state.service?.state === "connected" ? state.service : null, t = sv?.timing;
+  $("#timerCard").hidden = !sv?.now;
+  if (!sv?.now) return;
+  const who = (it) => (it?.leaders ?? []).map((l) => (l.prefix ? `${l.prefix} ${l.short}` : l.short)).join(", ");
+  $("#tNow").textContent = `On now · ${sv.now.title}`;
+  const elapsed = t?.since ? (Date.now() - t.since) / 1000 : null;
+  if (t?.length && elapsed != null) {
+    const left = t.length - elapsed;
+    $("#tLeft").textContent = left >= 0 ? mmss(left) : `+${mmss(left)}`;
+    $("#tLeft").classList.toggle("over", left < 0);
+    $("#tOver").textContent = left < 0 ? "over" : "left";
+  } else { $("#tLeft").textContent = elapsed != null ? mmss(elapsed) : "–"; $("#tLeft").classList.remove("over"); $("#tOver").textContent = elapsed != null ? "so far" : ""; }
+  $("#tNext").textContent = sv.next ? `Next · ${sv.next.title}${who(sv.next) ? ` · ${who(sv.next)}` : ""}` : "";
+  $("#tNextLen").textContent = sv.next?.length ? mmss(sv.next.length) : "";
+}
+setInterval(renderTimer, 1000);

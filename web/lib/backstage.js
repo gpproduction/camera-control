@@ -32,7 +32,7 @@ export function leadersOf(item) {
   return item.leader ? String(item.leader).split(/\s*,\s*/).filter(Boolean).map((name) => ({ name, short: name.split(" ")[0], personId: null, photo: null })) : [];
 }
 
-const brief = (i) => (i ? { id: i.id, title: i.title, type: i.type, leaders: leadersOf(i) } : null);
+const brief = (i) => (i ? { id: i.id, title: i.title, type: i.type, length: Number(i.length) || 0, leaders: leadersOf(i) } : null);
 
 /** The item on now (ProPresenter / Backstage's live timing) and the next real item after it. */
 export function whereWeAre(dash, previousId = null) {
@@ -81,6 +81,7 @@ export class Backstage extends EventEmitter {
       const was = this.where;
       this.where = whereWeAre(dash, was.now?.id ?? this.lastNow ?? null);
       if (this.where.now) this.lastNow = this.where.now.id;
+      if (was.now?.id !== this.where.now?.id) this.nowSince = Date.now();
       if (was.now?.id !== this.where.now?.id || was.next?.id !== this.where.next?.id) this.emit("change", this.where, was);
     } catch (e) {
       if (url !== this.url) return;
@@ -102,7 +103,21 @@ export class Backstage extends EventEmitter {
       // Everyone leading an item on this plan (a speaking pastor may lead the sermon without being
       // on a team), for "this week's people".
       leaders: [...new Map((p?.items || []).flatMap((i) => leadersOf(i)).filter((l) => l.personId).map((l) => [l.personId, l])).values()],
+      // The order of service (headers and items), for the optional Service Flow column on Operate.
+      items: (p?.items || []).map(brief),
+      // How long the item on now has been going: Backstage's live timing when it runs, else since
+      // Camera Control saw it change. ms since the epoch; length is the plan's, in seconds.
+      timing: this.where.now ? { since: this.nowStartedAt() ?? this.nowSince ?? null, length: this.where.now.length || 0, nextLength: this.where.next?.length || 0 } : null,
     };
+  }
+
+  nowStartedAt() {
+    const lv = this.dash?.live;
+    if (!lv?.currentStartedAt || lv.currentItemId !== this.where.now?.id) return null;
+    const t = typeof lv.currentStartedAt === "number" ? lv.currentStartedAt : Date.parse(lv.currentStartedAt);
+    if (!Number.isFinite(t)) return null;
+    const skew = this.dash.serverTime ? Date.now() - (typeof this.dash.serverTime === "number" ? this.dash.serverTime : Date.parse(this.dash.serverTime)) : 0;
+    return t + (Number.isFinite(skew) ? skew : 0);
   }
 
   close() { clearTimeout(this.timer); this.url = null; }

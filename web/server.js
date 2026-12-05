@@ -246,8 +246,23 @@ async function settle(visca, ms = 8000) {
 }
 
 const int16 = (v) => Math.max(-32768, Math.min(32767, Math.round(Number(v) || 0)));
+/** A nudge in counts at this zoom: ~2.5% of the picture across (pan) and ~4% down (tilt). Uses
+ *  the lens calibration (horizontal field of view per zoom) when there is one. */
+function nudgeSize(l, zoom) {
+  const cal = l.cam.calibration;
+  let hfov = 60 / (1 + 19 * Math.pow(Math.max(0, zoom) / 16384, 1.6));
+  if (cal?.zooms?.length) {
+    const z = [...cal.zooms].sort((a, b) => a.zoom - b.zoom);
+    const i = z.findIndex((x) => x.zoom >= zoom);
+    if (i === 0) hfov = z[0].hfov;
+    else if (i < 0) { const a = z.at(-2) ?? z.at(-1), b = z.at(-1); hfov = a === b ? b.hfov : Math.max(1, b.hfov + (b.hfov - a.hfov) * (zoom - b.zoom) / (b.zoom - a.zoom)); }
+    else { const a = z[i - 1], b = z[i]; hfov = a.hfov + (b.hfov - a.hfov) * (zoom - a.zoom) / (b.zoom - a.zoom); }
+  }
+  const pcd = cal?.panCpd ?? 14.4, tcd = cal?.tiltCpd ?? 14.4;
+  return { pan: Math.max(1, Math.round(hfov * 0.025 * pcd)), tilt: Math.max(1, Math.round(hfov * 9 / 16 * 0.04 * tcd)) };
+}
 function goToPosition(l, p, fast = false) {
-  const speed = fast ? { pan: 0x18, tilt: 0x14 } : { pan: 0x10, tilt: 0x0e };
+  const speed = fast === "smooth" ? { pan: 0x04, tilt: 0x03 } : fast ? { pan: 0x18, tilt: 0x14 } : { pan: 0x10, tilt: 0x0e };
   l.visca.goTo({ pan: int16(p.pan), tilt: int16(p.tilt), zoom: p.zoom == null ? null : Math.max(0, Math.min(0x7fff, Math.round(p.zoom))) }, speed);
 }
 
@@ -305,6 +320,8 @@ const publicCam = (l) => ({
   hasLogin: !!l.login?.user, video: !!l.video, calibration: l.cam.calibration ?? null,
   atemInput: l.cam.atemInput ?? null, live: onLive(l), preview: onPreview(l), tally: l.cam.tally !== false,
   liveGuard: l.cam.liveGuard !== false,
+  goSpeed: l.cam.goSpeed ?? "fast",
+  framing: l.cam.trackPrefs?.horizontalComposition ?? "center",
   power: l.power ?? null,
   following: l.tracking ? l.following ?? null : null,
   closeMode: !!l.cam.trackPrefs?.close,
@@ -360,6 +377,62 @@ const routes = {
   "POST /api/cam/:id/stop": (l) => { l.visca.stop(); l.visca.zoom(0); return { ok: true }; },
   "POST /api/cam/:id/home": (l) => { l.visca.home(); return { ok: true }; },
   "POST /api/cam/:id/focus": (l) => { l.visca.focusOnce(); return { ok: true }; },
+
+  // Nudge: one small step, about 2.5% of the picture (from the lens calibration when there is
+  // one), so it's the same size on screen zoomed in or out. dir: up | down | left | right | in | out.
+  "POST /api/cam/:id/nudge": async (l, b) => {
+    const dir = String(b.dir || "");
+    const here = await l.visca.position();
+    if (!here) return { ok: false, error: `${l.cam.name} isn't answering.` };
+    if (dir === "in" || dir === "out") {
+      const max = l.cam.calibration?.zoomMax ?? 16384;
+      l.visca.zoomTo(Math.max(0, Math.min(max, here.zoom + (dir === "in" ? 1 : -1) * Math.round(max * 0.03))));
+      return { ok: true };
+    }
+    const { pan, tilt } = nudgeSize(l, here.zoom);
+    const step = { left: [-pan, 0], right: [pan, 0], up: [0, tilt], down: [0, -tilt] }[dir];
+    if (!step) return { ok: false, error: "Which way?" };
+    l.visca.nudge(step[0], step[1]);
+    return { ok: true, step };
+  },
+
+  // Focus by hand (Setup → Operator mode → Manual focus). GET: { mode: "auto" | "manual" }.
+  "GET /api/cam/:id/focus-mode": async (l) => { const m = await l.visca.focusMode(); return { ok: m != null, mode: m === 3 ? "manual" : "auto" }; },
+  "POST /api/cam/:id/focus-mode": async (l, b) => { l.visca.setFocusMode(b.mode === "manual" ? 3 : 2); note(`${l.cam.name}: focus ${b.mode === "manual" ? "manual" : "auto"}`); const m = await l.visca.focusMode(); return { ok: true, mode: m === 3 ? "manual" : "auto" }; },
+  // One short focus move: { dir: "near" | "far" } runs ~0.25 s at a slow speed, then stops.
+  "POST /api/cam/:id/focus-move": async (l, b) => {
+    if (await l.visca.focusMode() !== 3) return { ok: false, error: "Switch focus to Manual first." };
+    l.visca.focusMove(b.dir === "near" ? "near" : "far", 2);
+    await new Promise((r) => setTimeout(r, Math.max(80, Math.min(600, Number(b.ms) || 250))));
+    l.visca.focusMove("stop");
+    return { ok: true };
+  },
+
+  // Brightness: the camera's exposure compensation (auto exposure stays on), -7..+7, and backlight.
+  "GET /api/cam/:id/exposure": async (l) => {
+    const [v, bl] = [await l.visca.exposure(), await l.visca.backlight()];
+    return { ok: v != null, value: v == null ? null : v - 7, backlight: bl };
+  },
+  "POST /api/cam/:id/exposure": async (l, b) => {
+    if (b.backlight != null) { l.visca.setBacklight(!!b.backlight); note(`${l.cam.name}: backlight ${b.backlight ? "on" : "off"}`); }
+    if (b.value != null || b.step != null) {
+      const now = await l.visca.exposure();
+      const want = b.value != null ? Number(b.value) : (now ?? 7) - 7 + Math.sign(Number(b.step) || 0);
+      l.visca.setExposure(Math.max(-7, Math.min(7, Math.round(want))) + 7);
+      note(`${l.cam.name}: brightness ${want > 0 ? "+" : ""}${Math.max(-7, Math.min(7, Math.round(want)))}`);
+    }
+    await new Promise((r) => setTimeout(r, 150));
+    const [v, bl] = [await l.visca.exposure(), await l.visca.backlight()];
+    return { ok: v != null, value: v == null ? null : v - 7, backlight: bl };
+  },
+
+  // Go speed: how fast the camera travels to a shot. "fast" (default) or "smooth" (a slow move,
+  // for going to a shot while it's on Program). Saved per camera.
+  "POST /api/cam/:id/go-speed": (l, b) => {
+    l.cam.goSpeed = b.speed === "smooth" ? "smooth" : "fast";
+    saveConfig();
+    return { ok: true, goSpeed: l.cam.goSpeed };
+  },
   "GET /api/cam/:id/position": async (l) => ({ position: await l.visca.position() }),
 
   // Sleep / wake (Setup → Cameras): the camera's standby, so it isn't hunting for focus in a
@@ -412,7 +485,13 @@ const routes = {
     if (r.status !== 200) return { ok: false, error: `Camera answered ${r.status}.` };
     try { return { ok: true, settings: JSON.parse(r.body.toString("utf8")) }; } catch { return { ok: false, error: "Camera's answer wasn't JSON." }; }
   },
-  "POST /api/cam/:id/track-settings": async (l, b) => setTrackSettings(l, b),
+  "POST /api/cam/:id/track-settings": async (l, b, req) => {
+    if (b && "horizontalComposition" in b && isLocked(req) && !operatorPublic(req).allow.framing) {
+      delete b.horizontalComposition;
+      if (Object.keys(b).length === 0) return { ok: false, operator: true, error: "Tracking framing is off in operator mode." };
+    }
+    return setTrackSettings(l, b);
+  },
 
 
   // Straight to a position in the camera's own counts (Stage Scan and calibration use this).
@@ -555,7 +634,8 @@ const routes = {
     const pos = s.position ?? s.at;
     let arrived;
     if (pos) {
-      arrived = moveTo(l, pos, true).then(async (m) => {
+      const smooth = l.cam.goSpeed === "smooth";
+      arrived = moveTo(l, pos, smooth ? "smooth" : true, smooth ? 30000 : 10000).then(async (m) => {
         if (!m.arrived) note(`${l.cam.name}: didn't reach "${s.name}"`);
         // A place shot without a picture yet: take one now that the camera is there.
         else if (!s.thumbAt && !s.person && s.kind !== "two") { await new Promise((r) => setTimeout(r, 800)); await captureThumb(l, s); }
@@ -875,7 +955,7 @@ const routes = {
 // says so (allowLive: true, which the page asks for with a confirm), or has turned the Live
 // warning off for that camera (liveGuard: false, the checkbox under the joystick).
 // Changing a Live camera's colour shows too, so it follows the same rule.
-const MOVES = new Set(["drive", "zoom", "home", "goto", "zoom-end", "shot/recall", "color", "look/apply", "follow-here", "request"]);
+const MOVES = new Set(["drive", "zoom", "home", "goto", "zoom-end", "shot/recall", "color", "look/apply", "follow-here", "request", "nudge", "exposure"]);
 for (const key of Object.keys(routes)) {
   const what = key.replace("POST /api/cam/:id/", "");
   const moves = key.startsWith("POST /api/cam/:id/") && (MOVES.has(what) || what === "tracking");
@@ -977,7 +1057,8 @@ backstage.on("change", async (where, was) => {
 });
 
 // ---------- operator mode (per browser) ----------
-const OPERATOR_DEFAULTS = { scan: false, phone: true, match: false, switcher: true, saveShots: true, deleteShots: false, liveWarning: false };
+const OPERATOR_DEFAULTS = { scan: false, phone: true, match: false, switcher: true, saveShots: true, deleteShots: false, liveWarning: false,
+  nudge: true, goSpeed: true, manualFocus: false, brightness: false, framing: true };
 const deviceOf = (req) => { const d = String(req?.headers?.["x-device"] ?? ""); return /^[A-Za-z0-9-]{8,64}$/.test(d) ? d : null; };
 /** The locked entries this request belongs to: its device id, or its sign-in. */
 function lockedIds(req) {
@@ -1005,6 +1086,10 @@ function operatorBlocks(method, key, req) {
   if (!a.liveWarning && key === "POST /api/cam/:id/live-guard") return "The Live warning can't be changed in operator mode.";
   if (!a.match && ["POST /api/cam/:id/color", "POST /api/cam/:id/look/save", "POST /api/cam/:id/look/delete"].includes(key)) return "Match Color is off in operator mode.";
   if (!a.switcher && key === "POST /api/switcher") return "The switcher is off in operator mode.";
+  if (!a.nudge && key === "POST /api/cam/:id/nudge") return "Nudge buttons are off in operator mode.";
+  if (!a.goSpeed && key === "POST /api/cam/:id/go-speed") return "Go speed is off in operator mode.";
+  if (!a.manualFocus && ["POST /api/cam/:id/focus-mode", "POST /api/cam/:id/focus-move"].includes(key)) return "Manual focus is off in operator mode.";
+  if (!a.brightness && key === "POST /api/cam/:id/exposure") return "Brightness is off in operator mode.";
   return null;
 }
 async function obsUp() {
@@ -1096,7 +1181,7 @@ const server = http.createServer(async (req, res) => {
       const blocked = operatorBlocks(req.method, key, req);
       if (blocked) return send(res, 200, { ok: false, operator: true, error: blocked });
       const body = req.method === "POST" ? await readBody(req) : {};
-      if (parts[1] === "cam") { const l = camOr404(parts[2], res); if (!l) return; return send(res, 200, await fn(l, body)); }
+      if (parts[1] === "cam") { const l = camOr404(parts[2], res); if (!l) return; return send(res, 200, await fn(l, body, req)); }
       return send(res, 200, await fn(null, body, req));
     }
     // Person detection files, downloaded once and checked (lib/vendor.js).

@@ -24,7 +24,7 @@
           <option value="single">One camera (program feed)</option>
         </select>
         <button id="grab">Grab picture</button>
-        <label class="check nomargin"><input type="checkbox" id="keep"> Keep grabbing</label>
+        <label class="check nomargin"><span>Keep grabbing</span><input type="checkbox" id="keep"></label>
         <span id="grabState" class="muted nomargin"></span>
         <span id="obsState" class="muted nomargin"></span>
       </div>
@@ -63,7 +63,7 @@
           <tr><td>Saturation</td><td id="cSat">–</td></tr>
           <tr><td>Difference</td><td id="cScore">–</td></tr>
         </table>
-        <label class="check"><input type="checkbox" id="hold"> Hold the Canon numbers (for grabbing one camera at a time)</label>
+        <label class="check spread"><span>Hold the Canon numbers (for grabbing one camera at a time)</span><input type="checkbox" id="hold"></label>
         <div class="row">
           <button id="match" class="go">Match</button>
           <button id="stopMatch" class="ghost" hidden>Stop</button>

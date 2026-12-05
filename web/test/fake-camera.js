@@ -25,6 +25,11 @@ export async function fakeCamera({ user = "admin", pass = "secret", snapshot = n
         buf = buf.subarray(end + 1);
         cam.commands.push(m);
         const col = cam.color;
+        if (m[1] === 0x09 && m[2] === 0x04 && m[3] === 0x4e) { const v = cam.expComp ?? 7; s.write(Buffer.from([0x90, 0x50, 0, 0, v >> 4, v & 15, 0xff])); continue; }
+        if (m[1] === 0x01 && m[2] === 0x04 && m[3] === 0x4e) { cam.expComp = ((m[6] & 15) << 4) | (m[7] & 15); s.write(Buffer.from([0x90, 0x41, 0xff])); continue; }
+        if (m[1] === 0x09 && m[2] === 0x04 && m[3] === 0x33) { s.write(Buffer.from([0x90, 0x50, cam.backlight ? 2 : 3, 0xff])); continue; }
+        if (m[1] === 0x01 && m[2] === 0x04 && m[3] === 0x33) { cam.backlight = m[4] === 2; s.write(Buffer.from([0x90, 0x41, 0xff])); continue; }
+        if (m[1] === 0x01 && m[2] === 0x06 && m[3] === 0x03) { const w = (at) => { const v = ((m[at] & 15) << 12) | ((m[at + 1] & 15) << 8) | ((m[at + 2] & 15) << 4) | (m[at + 3] & 15); return v >= 0x8000 ? v - 0x10000 : v; }; cam.pan += w(6); cam.tilt += w(10); cam.nudges = [...(cam.nudges ?? []), [w(6), w(10)]]; s.write(Buffer.from([0x90, 0x41, 0xff])); continue; }
         if (m[1] === 0x09 && m[2] === 0x04 && m[3] === 0x00) { s.write(Buffer.from([0x90, 0x50, cam.power === "standby" ? 0x03 : 0x02, 0xff])); continue; }
         if (m[1] === 0x01 && m[2] === 0x04 && m[3] === 0x00) { cam.power = m[4] === 0x03 ? "standby" : "on"; s.write(Buffer.from([0x90, 0x41, 0xff])); continue; }
         if (m[1] === 0x09 && m[2] === 0x04 && m[3] === 0x35) s.write(Buffer.from([0x90, 0x50, col.wb, 0xff]));
