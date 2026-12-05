@@ -34,7 +34,6 @@ function render() {
   $("#swOff").hidden = !off;
   $("#swOff").textContent = !sw ? "Camera Control isn't answering." : !sw.ok ? sw.error : "The ATEM isn't answering. Check Setup → ATEM.";
   $("#swPanel").hidden = off;
-  $("#swProduct").textContent = sw?.product || "ATEM";
   if (off) return;
   const m = sw.me[me] ?? {};
   const name = (id) => sw.inputs.find((i) => i.id === id);
