@@ -504,3 +504,9 @@ fieldset.access input { flex: 1; min-width: 140px; }
 .tnow { color: var(--muted) !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scanpage > .purpose { padding: 0 14px; }
 .matchpage > .purpose { padding: 0 14px 10px; }
+.camline input[type=checkbox] { width: 34px; }
+.scanpic canvas { width: auto; max-width: 100%; max-height: calc(100vh - 300px); margin: 0 auto; }
+.flowcol { position: relative; }
+.flowgrip { position: absolute; top: 14px; bottom: 14px; right: -7px; width: 12px; cursor: col-resize; touch-action: none; z-index: 2; display: grid; place-items: center; }
+.flowgrip::after { content: ""; width: 4px; height: 44px; border-radius: 2px; background: var(--ctl-hi); opacity: 0; transition: opacity .2s var(--ease); }
+.flowcol:hover .flowgrip::after, .flowgrip.dragging::after { opacity: 1; }

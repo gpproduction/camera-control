@@ -704,3 +704,21 @@ function renderTimer() {
   $("#tNextLen").textContent = sv.next?.length ? mmss(sv.next.length) : "";
 }
 setInterval(renderTimer, 1000);
+
+// The service flow column's width: drag its right edge; remembered in this browser.
+{
+  const col = $("#flowCol"), grip = $("#flowGrip");
+  const set = (w) => {
+    if (w == null) { col.style.flexBasis = ""; col.style.width = ""; try { localStorage.removeItem("flowW"); } catch {} return; }
+    w = Math.round(Math.max(200, Math.min(520, w)));
+    col.style.flex = `0 0 ${w}px`;
+    try { localStorage.setItem("flowW", String(w)); } catch {}
+  };
+  try { const w = Number(localStorage.getItem("flowW")); if (w) set(w); } catch {}
+  let start = null;
+  grip.addEventListener("pointerdown", (e) => { e.preventDefault(); grip.setPointerCapture(e.pointerId); start = { x: e.clientX, w: col.getBoundingClientRect().width }; grip.classList.add("dragging"); document.body.style.cursor = "col-resize"; });
+  grip.addEventListener("pointermove", (e) => { if (start) set(start.w + e.clientX - start.x); });
+  const end = () => { start = null; grip.classList.remove("dragging"); document.body.style.cursor = ""; };
+  grip.addEventListener("pointerup", end); grip.addEventListener("pointercancel", end);
+  grip.addEventListener("dblclick", () => { col.style.flex = ""; set(null); });
+}

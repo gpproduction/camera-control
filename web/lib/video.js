@@ -36,6 +36,22 @@ export class VideoFeed {
     this.stopTimer = null;
     this.restartTimer = null;
     this.frames = 0;
+    // ffmpeg can hang without exiting when the camera goes away under it (e.g. it slept or
+    // restarted on wake, Dec 5): no frames for 8 s while someone watches → restart it.
+    this.watchdog = setInterval(() => {
+      if (!this.proc || !this.clients.size || this.closed) return;
+      const since = Date.now() - Math.max(this.latestAt, this.startedAt || 0);
+      if (since > 8000) { this.note("video: no pictures for 8 s; restarting ffmpeg"); this.restart(); }
+    }, 2000);
+    this.watchdog.unref?.();
+  }
+
+  restart() {
+    const p = this.proc;
+    this.proc = null;
+    if (p) { p.kill("SIGKILL"); }
+    clearTimeout(this.restartTimer);
+    this.start();
   }
 
   get running() { return !!this.proc; }
@@ -48,6 +64,7 @@ export class VideoFeed {
       "-vf", `fps=${this.fps},scale=${this.width}:-2`, "-q:v", "5", "-f", "mjpeg", "pipe:1"];
     const p = spawn(this.ffmpeg, args, { stdio: ["ignore", "pipe", "pipe"] });
     this.proc = p;
+    this.startedAt = Date.now();
     this.buf = Buffer.alloc(0);
     let err = "";
     p.stderr.on("data", (d) => { err = (err + d).slice(-500); });
@@ -70,7 +87,7 @@ export class VideoFeed {
     if (p) p.kill("SIGTERM");
   }
 
-  close() { this.closed = true; clearTimeout(this.stopTimer); this.stop(); for (const c of this.clients) c.res.end(); this.clients.clear(); }
+  close() { clearInterval(this.watchdog); this.closed = true; clearTimeout(this.stopTimer); this.stop(); for (const c of this.clients) c.res.end(); this.clients.clear(); }
 
   // JPEG frames run from FF D8 to FF D9; inside a frame FF is always followed by a non-zero
   // marker or stuffed 00, so the first FF D9 after a start ends that frame.
