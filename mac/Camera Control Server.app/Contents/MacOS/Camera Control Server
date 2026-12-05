@@ -1,0 +1,6 @@
+#!/bin/bash
+# Camera Control Server: the menu-bar app that runs Camera Control on the production Mac.
+# It's a small JavaScript for Automation script (Resources/menubar.js), so nothing needs
+# compiling and `git pull` updates it with the rest of Camera Control.
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+exec /usr/bin/osascript -l JavaScript "$HERE/Resources/menubar.js" "$HERE/../.."
