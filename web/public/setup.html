@@ -146,25 +146,20 @@
     <section data-s="operator" hidden>
       <h2 class="pagehead">Operator mode</h2>
       <p class="lead" id="opLead"></p>
-      <div class="panel" id="opAllowBox">
-        <p class="label">In operator mode, allow</p>
-        <div id="opAllow" class="checklist"></div>
-      </div>
-      <div class="panel" id="opCamBox">
-        <p class="label">Camera controls</p>
-        <div id="opCam" class="checklist"></div>
-        <p class="help">Tracking, shot size, the joystick, zoom, Focus once and Move speed are always there. Anything switched off here is hidden on locked browsers, and Camera Control refuses it from them too.</p>
-      </div>
-      <div class="panel" id="opOnBox">
-        <div class="row">
-          <input id="opName" placeholder="Name this browser, e.g. Operator iPad" maxlength="40" autocomplete="off">
-          <button id="opOn" class="primary">Turn operator mode on for this browser</button>
+      <div id="opThisBox">
+        <p class="label">This browser, once it's locked</p>
+        <div id="opThis" class="opsections"></div>
+        <div class="panel" id="opOnBox" style="margin-top:12px">
+          <div class="row">
+            <input id="opName" placeholder="Name this browser, e.g. Switcher Mac" maxlength="40" autocomplete="off" class="grow">
+            <button id="opOn" class="primary">Turn operator mode on for this browser</button>
+          </div>
+          <p id="opNeedPw" class="warn" hidden>Set an access password first (Access): it's what turns operator mode off.</p>
         </div>
-        <p id="opNeedPw" class="warn" hidden>Set an access password first (Access): it's what turns operator mode off.</p>
       </div>
-      <div class="panel" id="opListBox" hidden>
+      <div id="opListBox" hidden style="margin-top:24px">
         <p class="label">Browsers in operator mode</p>
-        <div id="opList" class="statuslist"></div>
+        <div id="opList"></div>
       </div>
       <div class="panel" id="opOffBox" hidden>
         <p class="label">Operator mode is on in this browser</p>

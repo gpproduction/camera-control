@@ -250,40 +250,41 @@ $("#bsFind").onclick = async () => {
 
 // ---------- operator mode ----------
 
-const OP_LABELS = {
-  phone: "Soundcheck (phone) page: shots for this week's people",
-  scan: "Stage Scan tab",
-  match: "Match Color tab",
-  switcher: "Switcher tab",
-  macros: "Switcher: macros",
-  aux: "Switcher: aux outputs",
-  hyperdeck: "Switcher: HyperDeck recorder",
-  saveShots: "Saving shots",
-  deleteShots: "Deleting shots",
-  liveWarning: "Turning the Live warning off",
-};
-const OP_CAM_LABELS = {
-  nudge: ["Nudge buttons", "Small taps to reframe: up, down, left, right, zoom"],
-  goSpeed: ["Go speed", "Fast or Smooth moves to a shot"],
-  manualFocus: ["Manual focus", "Auto / Manual, with Near and Far"],
-  brightness: ["Brightness and backlight", "Exposure − / + and the backlight switch"],
-  framing: ["Tracking framing", "Left, Center or Right in the picture"],
-};
+// Operator mode: each locked browser has its own settings, by section (one computer may run the
+// switcher and another the camera).
+const OP_SECTIONS = [
+  { tab: "operate", title: "Operate", sub: "Camera control: the picture, shots, tracking and the joystick", items: {
+    saveShots: ["Save shots", "New shots and stand-in spots"], deleteShots: ["Delete shots", ""], liveWarning: ["Turn \"Lock when live\" off", ""],
+    nudge: ["Nudge buttons", "Small taps to reframe"], goSpeed: ["Go speed", "Fast or Smooth moves to a shot"], manualFocus: ["Manual focus", "Auto / Manual, Near and Far"],
+    brightness: ["Brightness and backlight", "Exposure − / + and backlight"], framing: ["Tracking framing", "Left, Center or Right"] } },
+  { tab: "scan", title: "Stage Scan", sub: "Find everyone on stage and save a shot of each", items: { phone: ["Soundcheck (phone) page", "This week's people, on a phone"] } },
+  { tab: "switcher", title: "Switcher", sub: "Program, preview, cut, auto and the T-bar", items: { macros: ["Macros", ""], aux: ["Aux outputs", ""], hyperdeck: ["HyperDeck recorder", "Record, play and clips"] } },
+  { tab: "match", title: "Match Color", sub: "Make the PTZ look like the Canon cameras", items: {} },
+];
+function opEditor(box, allow, save) {
+  box.innerHTML = OP_SECTIONS.map((sec) => `
+    <section class="opsec ${allow[sec.tab] ? "" : "off"}">
+      <label class="check opsechead"><span><b>${esc(sec.title)}</b><br><small class="sub">${esc(sec.sub)}</small></span><input type="checkbox" data-k="${sec.tab}" ${allow[sec.tab] ? "checked" : ""}></label>
+      ${Object.keys(sec.items).length ? `<div class="checklist opitems">${Object.entries(sec.items).map(([k, [label, sub]]) => `<label class="check"><span>${esc(label)}${sub ? `<br><small class="sub">${esc(sub)}</small>` : ""}</span><input type="checkbox" data-k="${k}" ${allow[k] ? "checked" : ""}></label>`).join("")}</div>` : ""}
+    </section>`).join("");
+  for (const cb of box.querySelectorAll("input")) cb.onchange = async () => {
+    await save({ [cb.dataset.k]: cb.checked });
+    if (OP_SECTIONS.some((x) => x.tab === cb.dataset.k)) cb.closest(".opsec").classList.toggle("off", !cb.checked);
+  };
+}
 function loadOperator() {
   const o = state?.operator ?? { on: false, allow: {}, devices: [] };
-  $("#opAllow").innerHTML = Object.entries(OP_LABELS).map(([k, label]) => `<label class="check"><span>${esc(label)}</span><input type="checkbox" data-k="${k}" ${o.allow[k] ? "checked" : ""}></label>`).join("");
-  $("#opCam").innerHTML = Object.entries(OP_CAM_LABELS).map(([k, [label, sub]]) => `<label class="check"><span>${esc(label)}<br><small class="sub">${esc(sub)}</small></span><input type="checkbox" data-k="${k}" ${o.allow[k] ? "checked" : ""}></label>`).join("");
-  for (const cb of document.querySelectorAll("#opAllow input, #opCam input")) cb.onchange = () => api("/api/operator", { allow: { [cb.dataset.k]: cb.checked } }).then(refresh);
-  $("#opCamBox").hidden = o.on;
-  $("#opOnBox").hidden = o.on; $("#opOffBox").hidden = !o.on; $("#opAllowBox").hidden = o.on;
+  $("#opThisBox").hidden = o.on; $("#opOffBox").hidden = !o.on;
+  if (!o.on) opEditor($("#opThis"), o.allow, (a) => api("/api/operator", { allow: a }).then(refresh));
   $("#opListBox").hidden = o.on || !o.devices?.length;
-  $("#opList").innerHTML = (o.devices ?? []).map((d) => `<div class="srow"><i class="dot warn"></i><b>${esc(d.name)}</b><span>since ${esc(new Date(d.at).toLocaleString())}</span><button class="pillbtn" data-unlock="${esc(d.id)}">Turn off</button></div>`).join("");
-  for (const b of $("#opList").querySelectorAll("[data-unlock]")) b.onclick = async () => { await api("/api/operator", { unlock: b.dataset.unlock }); await refresh(); loadOperator(); };
+  $("#opList").innerHTML = (o.devices ?? []).map((d) => `<details class="panel opdev"><summary><i class="dot warn"></i><b>${esc(d.name)}</b><span class="sub">locked ${esc(new Date(d.at).toLocaleString())} · ${esc(OP_SECTIONS.filter((x) => d.allow?.[x.tab]).map((x) => x.title).join(", ") || "nothing allowed")}</span><span class="grow"></span><button class="pillbtn" data-unlock="${esc(d.id)}">Turn off</button></summary><div class="opsections" data-dev="${esc(d.id)}"></div></details>`).join("");
+  for (const d of o.devices ?? []) opEditor($(`#opList [data-dev="${CSS.escape(d.id)}"]`), d.allow ?? {}, (a) => api("/api/operator", { allow: a, device: d.id }).then(refresh));
+  for (const b of $("#opList").querySelectorAll("[data-unlock]")) b.onclick = async (e) => { e.preventDefault(); await api("/api/operator", { unlock: b.dataset.unlock }); await refresh(); loadOperator(); };
   $("#opNeedPw").hidden = !!state?.access?.password;
   $("#opOn").disabled = !state?.access?.password;
   $("#opLead").textContent = o.on
     ? "Operator mode is on in this browser: Setup is locked here. Enter the access password to turn it off."
-    : "A simpler, locked-down Camera Control for volunteers, turned on per browser (e.g. the operator's iPad); other browsers keep everything. Setup can't be changed in a locked browser, and it only shows what you tick below. It's turned off there with the access password, or from here.";
+    : "A simpler, locked-down Camera Control for volunteers, turned on per browser, each with its own settings: the switcher's computer can have only the Switcher, the camera's only Operate. Setup can't be changed in a locked browser. It's turned off there with the access password, or from here.";
 }
 $("#opOn").onclick = async () => {
   if (!confirm("Turn operator mode on for this browser? Setup will be locked here until someone enters the access password.")) return;

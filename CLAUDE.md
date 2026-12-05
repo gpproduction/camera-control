@@ -61,8 +61,11 @@ Operator switches `allow.macros / aux / hyperdeck`.
 - **Operator mode** (Setup → Operator mode): **per browser** (user, Dec 5). The page sends a
   random device id (`X-Device`, localStorage); locking stores it (and the browser's sign-in, so
   clearing storage means signing in with the password) in `config.operator.devices`. Server-enforced
-  for those requests (`operatorBlocks` in server.js): Setup locked, tabs/saving/deleting/Live
-  warning as allowed. Off with the access password there, or from an unlocked browser's Setup.
+  for those requests (`operatorBlocks` in server.js): Setup locked, the rest as that browser allows.
+  **Each locked browser has its own settings** (`devices[id].allow`, user Dec 5: one computer runs the
+  switcher, another the camera), edited per browser in Setup → Operator mode, by section (Operate,
+  Stage Scan + phone page, Switcher + macros/aux/HyperDeck, Match Color). `config.operator.allow` is
+  what a newly locked browser starts with. Operate off and no camera page allowed = no camera POSTs. Off with the access password there, or from an unlocked browser's Setup.
   Companion and other browsers are unaffected.
 
 ## Hardware

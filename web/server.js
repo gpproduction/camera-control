@@ -900,13 +900,18 @@ const routes = {
     const me = deviceOf(req), locked = isLocked(req);
     if (b.allow && typeof b.allow === "object") {
       if (locked) return { ok: false, error: "Not from a browser in operator mode." };
-      for (const k of Object.keys(OPERATOR_DEFAULTS)) if (k in b.allow) o.allow[k] = !!b.allow[k];
+      // { allow, device: id } changes one locked browser; without device, the settings this
+      // browser will get when it's locked (and the starting point for others).
+      const target = b.device ? o.devices[b.device] : null;
+      if (b.device && !target) return { ok: false, error: "That browser isn't in operator mode any more." };
+      const dest = target ? (target.allow ??= allowOf(target)) : (o.allow ??= { ...OPERATOR_DEFAULTS });
+      for (const k of Object.keys(OPERATOR_DEFAULTS)) if (k in b.allow) dest[k] = !!b.allow[k];
     }
     if (b.on === true && !locked) {
       if (!access.hasPassword()) return { ok: false, error: "Set an access password first (Setup → Access): it's what turns operator mode off." };
       if (!me) return { ok: false, error: "This browser can't be told apart from others (no storage). Try another browser." };
       const token = req.headers["x-access-key"] || null;
-      o.devices[me] = { name: String(b.name ?? "").trim().slice(0, 40) || "A browser", at: new Date().toISOString(), ...(token && access.valid(token) ? { session: access.digest(token) } : {}) };
+      o.devices[me] = { name: String(b.name ?? "").trim().slice(0, 40) || "A browser", at: new Date().toISOString(), allow: { ...OPERATOR_DEFAULTS, ...(o.allow ?? {}) }, ...(token && access.valid(token) ? { session: access.digest(token) } : {}) };
       note(`Operator mode on for ${o.devices[me].name}`);
     } else if (b.on === false && locked) {
       const addr = req?.socket?.remoteAddress || "";
@@ -1096,7 +1101,7 @@ backstage.on("change", async (where, was) => {
 });
 
 // ---------- operator mode (per browser) ----------
-const OPERATOR_DEFAULTS = { scan: false, phone: true, match: false, switcher: true, macros: true, aux: true, hyperdeck: true, saveShots: true, deleteShots: false, liveWarning: false,
+const OPERATOR_DEFAULTS = { operate: true, scan: false, phone: true, match: false, switcher: true, macros: true, aux: true, hyperdeck: true, saveShots: true, deleteShots: false, liveWarning: false,
   nudge: true, goSpeed: true, manualFocus: false, brightness: false, framing: true };
 const deviceOf = (req) => { const d = String(req?.headers?.["x-device"] ?? ""); return /^[A-Za-z0-9-]{8,64}$/.test(d) ? d : null; };
 /** The locked entries this request belongs to: its device id, or its sign-in. */
@@ -1106,12 +1111,16 @@ function lockedIds(req) {
   return Object.keys(devs).filter((id) => id === me || (dig && devs[id].session === dig));
 }
 const isLocked = (req) => !!req && lockedIds(req).length > 0;
+/** What a locked browser may do: its own settings (each browser has its own: Dec 5, one computer
+ *  runs the switcher and another the camera), over the defaults. Older locks used one shared list. */
+const allowOf = (d) => ({ ...OPERATOR_DEFAULTS, ...(config.operator?.allow ?? {}), ...(d?.allow ?? {}) });
 const operatorPublic = (req) => {
   const devs = config.operator?.devices ?? {};
-  const on = isLocked(req);
-  return { on, allow: { ...OPERATOR_DEFAULTS, ...(config.operator?.allow ?? {}) },
-    // Unlocked browsers see which browsers are locked (to unlock one from Setup).
-    devices: on ? [] : Object.entries(devs).map(([id, d]) => ({ id, name: d.name, at: d.at })) };
+  const ids = req ? lockedIds(req) : [];
+  const on = ids.length > 0;
+  return { on, allow: on ? allowOf(devs[ids[0]]) : { ...OPERATOR_DEFAULTS, ...(config.operator?.allow ?? {}) },
+    // Unlocked browsers see which browsers are locked, with each one's settings (to change or unlock).
+    devices: on ? [] : Object.entries(devs).map(([id, d]) => ({ id, name: d.name, at: d.at, allow: allowOf(d) })) };
 };
 /** Why operator mode refuses this request, or null. */
 function operatorBlocks(method, key, req) {
@@ -1120,6 +1129,8 @@ function operatorBlocks(method, key, req) {
   const setup = ["POST /api/setup", "POST /api/obs/setup", "POST /api/pco/setup", "POST /api/backstage/setup", "POST /api/backstage/find", "POST /api/hyperdeck/setup", "POST /api/hyperdeck/find", "POST /api/week/settings", "POST /api/access-password",
     "POST /api/cam/:id/calibration", "POST /api/cam/:id/tally-test", "POST /api/cam/:id/power", "POST /api/power-schedule", "POST /api/cam/:id/track-settings/advanced"];
   if (setup.includes(key)) return "Setup is locked in operator mode.";
+  // Operate off (e.g. the switcher's computer): no camera moves, unless a camera page is allowed there.
+  if (!a.operate && !a.scan && !a.match && key.startsWith("POST /api/cam/:id/")) return "Camera control is off in operator mode on this browser.";
   if (!a.saveShots && ["POST /api/cam/:id/shot/save", "POST /api/cam/:id/shot/put", "POST /api/cam/:id/shot/standin"].includes(key)) return "Saving shots is off in operator mode.";
   if (!a.deleteShots && key === "POST /api/cam/:id/shot/delete") return "Deleting shots is off in operator mode.";
   if (!a.liveWarning && key === "POST /api/cam/:id/live-guard") return "The Live warning can't be changed in operator mode.";

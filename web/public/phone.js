@@ -35,7 +35,7 @@ function blocked(c = cam()) {
 
 function render() {
   const c = cam(), wk = state.week;
-  if (state.operator?.on && !state.operator.allow.phone) { document.body.innerHTML = `<p class="phonemsg warn">This page is off in operator mode.</p>`; return; }
+  if (state.operator?.on && !(state.operator.allow.scan && state.operator.allow.phone)) { document.body.innerHTML = `<p class="phonemsg warn">This page is off in operator mode.</p>`; return; }
   $("#plan").textContent = wk?.plan ? wk.plan.dates : "";
   $("#camPill").textContent = c ? `${c.name}${c.live ? " · PROGRAM" : c.online ? "" : " · offline"}` : "No camera";
   $("#camPill").className = "pill " + (c?.live ? "live" : "");

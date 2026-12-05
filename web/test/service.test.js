@@ -193,3 +193,22 @@ test("extra camera controls: nudge, brightness, go speed, framing, and operator 
   }
   await post("/api/operator", { allow: { nudge: true, brightness: false } });
 });
+
+test("operator mode: each locked browser has its own settings (switcher computer vs camera computer)", async () => {
+  const sw = "switcher-mac-0000-1", cm = "camera-mac-0000-2", admin = "admin-laptop-0000-3";
+  const as = (dev) => async (p, b = {}) => (await fetch(base + p, { method: "POST", headers: { "Content-Type": "application/json", "X-Device": dev }, body: JSON.stringify(b) })).json();
+  const st = async (dev) => (await (await fetch(base + "/api/state", { headers: { "X-Device": dev } })).json()).operator;
+  await fetch(base + "/api/access-password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: "letmein1" }) });
+  assert.equal((await as(sw)("/api/operator", { on: true, name: "Switcher Mac" })).ok, true);
+  assert.equal((await as(cm)("/api/operator", { on: true, name: "Camera Mac" })).ok, true);
+  const devs = (await st(admin)).devices;
+  const id = (n) => devs.find((d) => d.name === n).id;
+  await as(admin)("/api/operator", { device: id("Switcher Mac"), allow: { operate: false, switcher: true } });
+  await as(admin)("/api/operator", { device: id("Camera Mac"), allow: { operate: true, switcher: false, nudge: true } });
+  assert.equal((await st(sw)).allow.operate, false); assert.equal((await st(sw)).allow.switcher, true);
+  assert.equal((await st(cm)).allow.operate, true); assert.equal((await st(cm)).allow.switcher, false);
+  assert.equal((await as(sw)("/api/cam/cam1/nudge", { dir: "left", allowLive: true })).operator, true, "the switcher computer can't move the camera");
+  assert.equal((await as(cm)("/api/switcher", { cmd: "cut" })).operator, true, "the camera computer can't switch");
+  assert.equal((await as(cm)("/api/cam/cam1/nudge", { dir: "left", allowLive: true })).ok, true);
+  await as(admin)("/api/operator", { unlock: id("Switcher Mac") }); await as(admin)("/api/operator", { unlock: id("Camera Mac") });
+});

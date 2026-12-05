@@ -73,7 +73,7 @@ export function showStatus(state) {
 
 // Operator mode: only the tabs that are allowed (Setup stays, to turn it off). A page that isn't
 // allowed goes back to Operate.
-const TAB_ALLOW = { scan: "scan", match: "match", switcher: "switcher" };
+const TAB_ALLOW = { operate: "operate", scan: "scan", match: "match", switcher: "switcher" };
 function operatorTabs(state) {
   const o = state.operator;
   const allowed = (id) => !o?.on || !TAB_ALLOW[id] || o.allow[TAB_ALLOW[id]];
@@ -82,7 +82,7 @@ function operatorTabs(state) {
     a.hidden = !allowed(id) || (id === "switcher" && !state.switcher);
   }
   document.body.classList.toggle("operator", !!o?.on);
-  if (!allowed(page)) location.replace("index.html");
+  if (!allowed(page)) { const go = PAGES.find((p) => p.id !== "setup" && allowed(p.id) && (p.id !== "switcher" || state.switcher)); location.replace(go ? go.href : "setup.html#operator"); }
 }
 
 // Refresh the small pictures about once a second while the page is showing.
