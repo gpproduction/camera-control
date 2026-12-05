@@ -95,12 +95,10 @@ class CameraControlInstance extends InstanceBase {
     const allShots = [...new Set(cams.flatMap((x) => x.shots.map((s) => s.name)))];
     const people = [...new Set(cams.flatMap((x) => x.shots.filter(isPerson).map((s) => s.name)))];
     const looks = [...new Set(cams.flatMap((x) => (x.looks ?? []).map((l) => l.name)))];
-    const moves = [...new Set(cams.flatMap((x) => x.shots.filter((s) => s.kind === "move").map((s) => s.name)))];
     const pick = (list, empty) => (list.length ? list.map((n) => ({ id: n, label: n })) : [{ id: "", label: empty }]);
     const shotOpt = { type: "dropdown", id: "shot", label: "Shot", choices: pick(allShots, "(no shots yet)"), default: allShots[0] ?? "", allowCustom: true };
     const personOpt = { type: "dropdown", id: "shot", label: "Person", choices: pick(people, "(run a Stage Scan first)"), default: people[0] ?? "", allowCustom: true };
     const liveOpt = { type: "checkbox", id: "allowLive", label: "Move even if Live", default: false };
-    const moveOpt = { type: "dropdown", id: "move", label: "Moving shot", choices: pick(moves, "(save a moving shot first)"), default: moves[0] ?? "", allowCustom: true };
     const c = (o) => this.cam(o.cam);
 
     this.setActionDefinitions({
@@ -152,17 +150,6 @@ class CameraControlInstance extends InstanceBase {
       look: { name: "Apply a colour Look (Match Color)", options: [camOpt, { type: "dropdown", id: "look", label: "Look", choices: pick(looks, "(save a Look in Match Color)"), default: looks[0] ?? "", allowCustom: true }, liveOpt], callback: async ({ options: o }) => {
         const k = c(o); if (k) await this.send(`/api/cam/${k.id}/look/apply`, { name: o.look, allowLive: o.allowLive });
       } },
-      mshot_run: { name: "Moving shot: run", options: [camOpt, moveOpt, { type: "dropdown", id: "way", label: "Direction", choices: [{ id: "fwd", label: "Position 1 → 2" }, { id: "back", label: "Position 2 → 1" }, { id: "toggle", label: "Run, or stop if running" }], default: "fwd" }, liveOpt], callback: async ({ options: o }) => {
-        const k = c(o); if (!k) return;
-        if (o.way === "toggle" && k.moving?.name === o.move) return void (await this.send(`/api/cam/${k.id}/move/stop`, {}));
-        await this.send(`/api/cam/${k.id}/move/run`, { name: o.move, reverse: o.way === "back", allowLive: o.allowLive });
-      } },
-      mshot_stop: { name: "Moving shot: stop", options: [camOpt], callback: async ({ options: o }) => { const k = c(o); if (k) await this.send(`/api/cam/${k.id}/move/stop`, {}); } },
-      mshot_time: { name: "Moving shot: set how long it takes", options: [camOpt, moveOpt, { type: "number", id: "seconds", label: "Seconds", default: 20, min: -600, max: 600 }, { type: "dropdown", id: "how", label: "How", choices: [{ id: "set", label: "Set to" }, { id: "add", label: "Add (a negative number makes it faster)" }], default: "set" }], callback: async ({ options: o }) => {
-        const k = c(o); if (!k) return;
-        const now = k.shots.find((s) => s.name === o.move)?.seconds ?? 20;
-        await this.send(`/api/cam/${k.id}/move/speed`, { name: o.move, seconds: o.how === "add" ? now + Number(o.seconds) : Number(o.seconds) });
-      } },
       live_guard: { name: "Ask before moving while Live", options: [camOpt, { type: "dropdown", id: "mode", label: "Do", choices: [{ id: "toggle", label: "Toggle" }, { id: "on", label: "On" }, { id: "off", label: "Off" }], default: "toggle" }], callback: async ({ options: o }) => {
         const k = c(o); if (!k) return;
         const on = o.mode === "toggle" ? k.liveGuard === false : o.mode === "on";
@@ -178,7 +165,6 @@ class CameraControlInstance extends InstanceBase {
       next: { type: "boolean", name: "Camera is on Next (ATEM preview)", defaultStyle: { bgcolor: GREEN, color: BLACK }, options: [camOpt], callback: ({ options: o }) => !!c(o)?.preview && !c(o)?.live },
       size: { type: "boolean", name: "Tracking shot size is", defaultStyle: { bgcolor: BLUE, color: BLACK }, options: [camOpt, { type: "dropdown", id: "size", label: "Size", choices: SIZES, default: "mediumshot" }], callback: ({ options: o }) => c(o)?.trackSize === o.size },
       tilt_lock: { type: "boolean", name: "Tilt Lock is on", defaultStyle: { bgcolor: BLUE, color: BLACK }, options: [camOpt], callback: ({ options: o }) => c(o)?.tiltLock === "on" },
-      moving: { type: "boolean", name: "Moving shot is running", defaultStyle: { bgcolor: GREEN, color: BLACK }, options: [camOpt, moveOpt], callback: ({ options: o }) => c(o)?.moving?.name === o.move },
       offline: { type: "boolean", name: "Camera not answering", defaultStyle: { bgcolor: GREY, color: combineRgb(255, 107, 94) }, options: [camOpt], callback: ({ options: o }) => !!c(o) && !c(o).online },
     });
 
@@ -195,8 +181,6 @@ class CameraControlInstance extends InstanceBase {
         { variableId: `c${n}_shot`, name: `Camera ${n}: last shot` },
         { variableId: `c${n}_tally`, name: `Camera ${n}: LIVE / NEXT / (blank)` },
         { variableId: `c${n}_size`, name: `Camera ${n}: tracking size` },
-        { variableId: `c${n}_moving`, name: `Camera ${n}: moving shot running (name)` },
-        { variableId: `c${n}_move_pct`, name: `Camera ${n}: moving shot progress (%)` },
       );
     });
     this.setVariableDefinitions(vars);
@@ -211,7 +195,6 @@ class CameraControlInstance extends InstanceBase {
       Object.assign(v, {
         [`c${n}_name`]: x.name, [`c${n}_tracking`]: x.tracking ? "On" : "Off", [`c${n}_following`]: x.tracking ? x.following ?? "" : "",
         [`c${n}_shot`]: x.lastShot ?? "", [`c${n}_tally`]: x.live ? "LIVE" : x.preview ? "NEXT" : "", [`c${n}_size`]: label[x.trackSize] ?? "",
-        [`c${n}_moving`]: x.moving?.name ?? "", [`c${n}_move_pct`]: x.moving ? String(Math.round(x.moving.progress * 100)) : "",
       });
     });
     this.setVariableValues(v);
@@ -224,18 +207,6 @@ class CameraControlInstance extends InstanceBase {
       const n = i + 1, tag = cams.length > 1 ? `${k.name}: ` : "", cat = (x) => (cams.length > 1 ? `${x} (${k.name})` : x);
       const lab = this.label;
       // Shots: places go there; people follow (and find them if they moved).
-      for (const s of k.shots.filter((x) => x.kind === "move")) {
-        const time = (d) => ({ type: "button", category: cat("Moving shots"), name: `${tag}${s.name}: ${d > 0 ? "slower" : "faster"}`, style: style(d > 0 ? "SLOWER\\n+5 s" : "FASTER\\n−5 s"),
-          steps: [{ down: [{ actionId: "mshot_time", options: { cam: k.id, move: s.name, seconds: d, how: "add" } }], up: [] }], feedbacks: [] });
-        p[`mv_${k.id}_${s.name}`] = { type: "button", category: cat("Moving shots"), name: `${tag}${s.name} (run / stop)`, style: style(`▶ ${s.name}`),
-          steps: [{ down: [{ actionId: "mshot_run", options: { cam: k.id, move: s.name, way: "toggle", allowLive: false } }], up: [] }],
-          feedbacks: [{ feedbackId: "moving", options: { cam: k.id, move: s.name }, style: { bgcolor: GREEN, color: BLACK, text: `■ ${s.name}\\n$(${lab}:c${n}_move_pct)%` } }] };
-        p[`mvback_${k.id}_${s.name}`] = { type: "button", category: cat("Moving shots"), name: `${tag}${s.name} backwards`, style: style(`◀ ${s.name}`),
-          steps: [{ down: [{ actionId: "mshot_run", options: { cam: k.id, move: s.name, way: "back", allowLive: false } }], up: [] }], feedbacks: [] };
-        p[`mvcue_${k.id}_${s.name}`] = { type: "button", category: cat("Moving shots"), name: `${tag}${s.name}: cue position 1`, style: style(`CUE\\n${s.name}`),
-          steps: [{ down: [{ actionId: "go", options: { cam: k.id, shot: s.name, allowLive: false } }], up: [] }], feedbacks: [] };
-        p[`mvslow_${k.id}_${s.name}`] = time(5); p[`mvfast_${k.id}_${s.name}`] = time(-5);
-      }
       for (const s of k.shots.filter((x) => x.kind !== "move")) {
         const person = isPerson(s);
         p[`shot_${k.id}_${s.name}`] = person

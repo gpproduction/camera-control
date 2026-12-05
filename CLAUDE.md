@@ -92,26 +92,15 @@ One camera today; more may be added, so keep camera config a list.
   - Vertical composition **Top** gives the least headroom; it still leaves a lot.
     **Tilt Lock On** (pan only, height set by hand) framed best in testing.
   - Its motion is much smoother than Churchfront's tracker on this camera.
-- **Moving shots** (`web/lib/glide.js`, Dec 4): position 1 → 2 over a set time (2 s–10 min,
-  changeable mid-move). VISCA absolute moves have one speed and zoom has none. **Measured on the
-  real camera:** pan step 1 ≈ 22.5 counts/s (≈1.6°/s), step 3 ≈ 37; tilt step 1 ≈ 21; zoom step 0
-  ≈ 815 counts/s; right/up raise pan/tilt. So most slow pans and zooms are *slower than the
-  slowest step* (first version finished early, user saw it). Now each axis either drives at the
-  step that keeps it on schedule (rates learnt, `glideRates` in config) or, when slower than the
-  slowest step, **creeps**: absolute pan/tilt (speed step just above need) / direct zoom to where
-  it should be 0.4 s ahead, every 150 ms. **Verified on the real camera Dec 4:** 50-count pan +
-  600-count zoom over 10 s took 10.1 s and moved linearly; 400-count pan (drive) over 10 s took
-  10.1 s. Not yet judged by eye on the program output (creep could show tiny steps when zoomed
-  in). Last run's samples: `web/glide-last.json`.
-  **Focus on moving shots** (user: "focus not remaining on subject", Dec 4). Measured: the
-  camera's focus follows its own zoom curve but sits ~50–90 counts soft the whole zoom, and its
-  autofocus (mode answers 4 after a one-push, 2 auto, 3 manual) doesn't act until the zoom stops
-  (then fixes it over ~2 s); one-push during the zoom is ignored. Zoom and focus share the lens
-  command buffer: a focus command right after a zoom command cancels the zoom, so they alternate.
-  Now: first run of a shot records the camera's zoom→focus curve (`focusCurve`) and one-pushes the
-  end (`focus1`/`focus2`); later runs set manual focus = curve + offset interpolated so both ends
-  are sharp, then restore autofocus and one-push. **Verified Dec 4:** steered focus stayed within
-  ~20 counts of target through a 3886→7001 zoom and ended exactly on the autofocus value.
+- **Moving shots** (position 1 → 2 over a set time) were built Dec 4 and **removed from the app
+  the same night at the user's request** ("not stable enough yet for my operators"). The work is
+  on the `moving-shots` branch (`web/lib/glide.js`). Findings worth keeping, measured on the real
+  camera: pan step 1 ≈ 22.5 counts/s (≈1.6°/s), step 3 ≈ 37; tilt step 1 ≈ 21; zoom step 0 ≈ 815
+  counts/s; right/up raise pan/tilt, so slow pans/zooms need "creeping" (absolute moves to a point
+  just ahead, every ~150 ms). The camera's focus lags a zoom (~50–90 counts soft) and autofocus
+  waits till the zoom stops; zoom and focus share the lens command buffer (a focus command right
+  after a zoom command cancels the zoom). Focus mode inquiry answers 2 auto, 3 manual, 4 after a
+  one-push.
 - After a camera reboot, the Swift app lost control until restarted. The web app's
   VISCA connection must reconnect on its own.
 

@@ -87,15 +87,3 @@ test("refuses to move a camera on Live unless the button allows it", async () =>
   assert.equal(m.vars.atem_live, "Camera 3");
   atem.program = 1; atem.sendTally();
 });
-
-test("Moving shots: buttons appear, run and stop", async () => {
-  await post("/api/cam/cam1/move/save", { name: "Sweep", from: { pan: 0, tilt: 0, zoom: 0 }, to: { pan: 300, tilt: 0, zoom: 0 }, seconds: 30 });
-  assert.ok(await until(() => m.presets?.mv_cam1_Sweep && m.presets.mvslow_cam1_Sweep));
-  assert.ok(!m.presets.shot_cam1_Sweep, "not also a plain Go button");
-  await act("mshot_run", { cam: "cam1", move: "Sweep", way: "toggle", allowLive: false });
-  assert.ok(await until(() => fb("moving", { cam: "cam1", move: "Sweep" })));
-  await act("mshot_time", { cam: "cam1", move: "Sweep", seconds: 5, how: "add" });
-  assert.ok(await until(() => m.state.cameras[0].shots.find((s) => s.name === "Sweep")?.seconds === 35));
-  await act("mshot_run", { cam: "cam1", move: "Sweep", way: "toggle", allowLive: false });
-  assert.ok(await until(() => !fb("moving", { cam: "cam1", move: "Sweep" })));
-});
