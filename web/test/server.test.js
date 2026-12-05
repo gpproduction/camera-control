@@ -284,6 +284,21 @@ test("Moving shots: saves two positions, glides between them in about the time a
     await wait(300);
     assert.ok(Math.abs(cam.pan - 40) <= 2 && Math.abs(cam.zoom - 1800) <= 20, "creep ended at position 2");
     await post("/api/cam/cam1/shot/delete", { name: "Creep" });
+    // Focus on a zoom: the first run learns the camera's zoom→focus curve and autofocuses the
+    // end; the next run steers focus itself (manual focus), then puts autofocus back.
+    cam.lens = true; cam.focusMode = 2; cam.focusModes = []; cam.focusSent = 0;
+    cam.pan = 0; cam.tilt = 0; cam.zoom = 1000;
+    await post("/api/cam/cam1/move/save", { name: "Push", from: { pan: 0, tilt: 0, zoom: 1000 }, to: { pan: 0, tilt: 0, zoom: 3000 }, seconds: 3 });
+    const runToEnd = async (body) => { await post("/api/cam/cam1/move/run", body); await wait(300); for (let i = 0; i < 60 && (await get("/api/state")).cameras[0].moving; i++) await wait(200); await wait(3500); };
+    await runToEnd({ name: "Push" });
+    let pushCfg = JSON.parse(fs.readFileSync(configFile, "utf8")).cameras[0].shots.find((x) => x.name === "Push");
+    assert.ok(pushCfg.focusCurve?.length >= 3 && pushCfg.focus1 != null && pushCfg.focus2 != null, "first run learnt the focus curve and both ends");
+    assert.equal(cam.focusSent, 0, "first run left focus to the camera");
+    await runToEnd({ name: "Push", reverse: true });
+    assert.ok(cam.focusSent > 3, `second run steered focus (${cam.focusSent} focus commands)`);
+    assert.deepEqual(cam.focusModes.slice(-2), [3, 2], "manual focus during the move, autofocus after");
+    cam.lens = false;
+    await post("/api/cam/cam1/shot/delete", { name: "Push" });
     // It's a move like any other: refused on Live.
     atem.program = 3; atem.sendTally(); await wait(300);
     assert.equal((await post("/api/cam/cam1/move/run", { name: "Pan across" })).live, true);

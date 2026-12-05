@@ -46,7 +46,12 @@ function keepOrder(r) {
  * Moves from `from` to `to` over `seconds()` seconds (read every tick, so it can change
  * mid-move). The camera should already be at `from`. Resolves { ok, stopped, took }.
  */
-export async function glide(visca, { from, to, seconds, signal, rates = defaultRates(), onProgress = () => {}, onDone = () => {}, tick = 150 }) {
+export async function glide(visca, { from, to, seconds, signal, rates = defaultRates(), onProgress = () => {}, onDone = () => {}, tick = 150, focusAt = null, readFocus = false }) {
+  // focusAt(f, here) → focus position: the camera's own focus lags behind a zoom (Dec 4, real
+  // camera: ~50–90 counts soft the whole way, and AF doesn't act until the zoom stops), so the
+  // server can steer focus itself (manual focus). Zoom and focus share the lens's command
+  // buffer (a focus command right after a zoom command cancels the zoom), so they take turns.
+  // readFocus: record the camera's own focus each tick (to learn its zoom→focus curve).
   const axes = ["pan", "tilt", "zoom"];
   const end = { pan: to.pan ?? from.pan, tilt: to.tilt ?? from.tilt, zoom: to.zoom ?? from.zoom };
   const span = Object.fromEntries(axes.map((k) => [k, end[k] - from[k]]));
@@ -54,7 +59,7 @@ export async function glide(visca, { from, to, seconds, signal, rates = defaultR
   const held = { pan: 0, tilt: 0, zoom: 0 }; // ticks the step has been held (to learn its rate)
   const wasMoving = { pan: false, tilt: false, zoom: false };
   const creep = { pt: false, zoom: false }; // slower than the slowest step: creeping by position
-  const sent = { pt: null, zoom: null };
+  const sent = { pt: null, zoom: null, focus: null, lensTurn: null };
   const samples = [];
   rates.flip ??= { pan: false, tilt: false };
   for (const k of axes) keepOrder(rates[k]);
@@ -74,6 +79,8 @@ export async function glide(visca, { from, to, seconds, signal, rates = defaultR
       f = Math.min(1, f + dt / T);
       const here = await visca.position();
       if (!here) continue;
+      if (readFocus) here.focus = await visca.focusPos();
+      let lensBusy = false; // a zoom command went out this tick: focus waits for the next
       // Learn how fast each driven axis moved at the step it held for the whole last interval.
       for (const k of axes) {
         if (step[k] == null || (k === "zoom" ? creep.zoom : creep.pt)) continue;
@@ -94,7 +101,7 @@ export async function glide(visca, { from, to, seconds, signal, rates = defaultR
       }
       if (flipped) { flipped = false; drive(); }
       for (const k of axes) wasMoving[k] = step[k] != null;
-      samples.push({ t: +((now - started) / 1000).toFixed(2), f: +f.toFixed(3), T, pan: here.pan, tilt: here.tilt, zoom: here.zoom, steps: [step.pan, step.tilt, step.zoom], creep: [creep.pt, creep.zoom] });
+      samples.push({ t: +((now - started) / 1000).toFixed(2), f: +f.toFixed(3), T, pan: here.pan, tilt: here.tilt, zoom: here.zoom, ...(here.focus != null ? { focus: here.focus } : {}), steps: [step.pan, step.tilt, step.zoom], creep: [creep.pt, creep.zoom] });
       last = here; lastT = now;
       onProgress(f);
       if (f >= 1) break;
@@ -122,11 +129,17 @@ export async function glide(visca, { from, to, seconds, signal, rates = defaultR
       if (zCreep) {
         if (!creep.zoom) { step.zoom = null; zoom(); creep.zoom = true; }
         const z = at("zoom", ahead);
-        if (sent.zoom == null || Math.abs(sent.zoom - z) >= 4) { visca.zoomTo(z); sent.zoom = z; }
+        // With focus steered, zoom goes every other tick (focus the other).
+        if ((sent.zoom == null || Math.abs(sent.zoom - z) >= 4) && !(focusAt && sent.lensTurn === "zoom")) { visca.zoomTo(z); sent.zoom = z; lensBusy = true; }
       } else {
         if (creep.zoom) { creep.zoom = false; sent.zoom = null; }
-        if (steer("zoom")) zoom();
+        if (steer("zoom")) { zoom(); lensBusy = true; }
       }
+      if (focusAt && !lensBusy) {
+        const fz = Math.round(focusAt(ahead, { ...here, zoom: span.zoom ? at("zoom", ahead) : here.zoom }));
+        if (Number.isFinite(fz) && fz !== sent.focus) { visca.focusTo(fz); sent.focus = fz; }
+      }
+      sent.lensTurn = lensBusy ? "zoom" : "focus";
 
       // Picks a driven axis's step: the schedule's speed plus a gentle catch-up, with a little
       // hysteresis so it doesn't flicker between two steps.

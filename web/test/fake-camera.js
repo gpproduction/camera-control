@@ -35,6 +35,11 @@ export async function fakeCamera({ user = "admin", pass = "secret", snapshot = n
         else if (m[1] === 0x01 && m[2] === 0x04 && m[3] === 0xa1) col[0xa1] = (m[6] << 4) | m[7];
         else if (m[1] === 0x09 && m[2] === 0x06 && m[3] === 0x12) s.write(Buffer.from([0x90, 0x50, ...nib(cam.pan), ...nib(cam.tilt), 0xff]));
         else if (m[1] === 0x09 && m[2] === 0x04 && m[3] === 0x47) s.write(Buffer.from([0x90, 0x50, ...nib(cam.zoom), 0xff]));
+        // Focus (with cam.lens on): auto follows a zoom curve; manual holds what it's sent.
+        else if (cam.lens && m[1] === 0x09 && m[2] === 0x04 && m[3] === 0x38) s.write(Buffer.from([0x90, 0x50, cam.focusMode ?? 2, 0xff]));
+        else if (cam.lens && m[1] === 0x09 && m[2] === 0x04 && m[3] === 0x48) s.write(Buffer.from([0x90, 0x50, ...nib(cam.focusMode === 3 ? cam.focus : 5000 - cam.zoom * 0.27), 0xff]));
+        else if (cam.lens && m[1] === 0x01 && m[2] === 0x04 && m[3] === 0x38) { cam.focusMode = m[4]; cam.focusModes = [...(cam.focusModes ?? []), m[4]]; s.write(Buffer.from([0x90, 0x41, 0xff])); }
+        else if (cam.lens && m[1] === 0x01 && m[2] === 0x04 && m[3] === 0x48) { cam.focus = ((m[4] & 15) << 12) | ((m[5] & 15) << 8) | ((m[6] & 15) << 4) | (m[7] & 15); cam.focusSent = (cam.focusSent ?? 0) + 1; s.write(Buffer.from([0x90, 0x41, 0xff])); }
         else if (m[1] === 0x01) {
           const word = (at) => { const v = ((m[at] & 15) << 12) | ((m[at + 1] & 15) << 8) | ((m[at + 2] & 15) << 4) | (m[at + 3] & 15); return v >= 0x8000 ? v - 0x10000 : v; };
           if (m[2] === 0x06 && m[3] === 0x02 && m.length >= 15) { if (cam.ignoreMoves > 0) cam.ignoreMoves--; else { cam.pan = word(6); cam.tilt = word(10); } }

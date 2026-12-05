@@ -382,6 +382,8 @@ const routes = {
     const from = await pos(b.from) ?? old?.from, to = await pos(b.to) ?? old?.to;
     if (!from || !to) return { ok: false, error: "Set position 1 and position 2." };
     const shot = { name, kind: "move", from, to, seconds: clampSeconds(b.seconds ?? old?.seconds ?? 20) };
+    // Focus learnt for the old positions no longer applies to new ones.
+    if (old && JSON.stringify(old.from) === JSON.stringify(from) && JSON.stringify(old.to) === JSON.stringify(to)) Object.assign(shot, { focus1: old.focus1, focus2: old.focus2, focusCurve: old.focusCurve });
     l.cam.shots = l.cam.shots.filter((x) => x !== old).concat(shot);
     saveConfig();
     note(`${l.cam.name}: moving shot "${name}" saved (${shot.seconds} s)`);
@@ -409,15 +411,58 @@ const routes = {
       // To the start first (unless it's already there), then the slow move.
       const here = await l.visca.position();
       const near = here && Math.abs(here.pan - start.pan) <= 6 && Math.abs(here.tilt - start.tilt) <= 6 && Math.abs(here.zoom - start.zoom) <= 120;
-      if (!near) { await moveTo(l, start, true); await new Promise((r) => setTimeout(r, 500)); }
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      // Focus. The camera's focus lags a zoom (and its autofocus waits till the zoom stops), so
+      // when it's on autofocus we steer focus ourselves: sharp at the start (autofocus there),
+      // sharp at the end (what autofocus found there last time), and in between following the
+      // camera's own zoom→focus curve, corrected by the difference at each end. The first run
+      // of a shot only learns: the camera focuses as usual, its curve is recorded, and the
+      // end is autofocused and kept.
+      const fmode = await l.visca.focusMode();
+      const auto = fmode === 2 || fmode === 4;
+      if (!near) { await moveTo(l, start, true); if (auto) { l.visca.focusOnce(); await wait(1600); } else await wait(500); }
       if (ctl.signal.aborted) return;
+      const fs1 = auto ? await l.visca.focusPos() : null;
+      const endKey = b.reverse ? "focus1" : "focus2", startKey = b.reverse ? "focus2" : "focus1";
+      if (fs1 != null) s[startKey] = fs1;
+      const zoomSpan = Math.abs(end.zoom - start.zoom);
+      const curve = s.focusCurve, fEnd = s[endKey];
+      const curveAt = (z) => {
+        if (!curve?.length) return 0;
+        if (z <= curve[0][0]) return curve[0][1];
+        for (let i = 1; i < curve.length; i++) if (z <= curve[i][0]) { const [z0, f0] = curve[i - 1], [z1, f1] = curve[i]; return f0 + (f1 - f0) * (z - z0) / (z1 - z0 || 1); }
+        return curve.at(-1)[1];
+      };
+      const covers = curve?.length && Math.min(start.zoom, end.zoom) >= curve[0][0] - 150 && Math.max(start.zoom, end.zoom) <= curve.at(-1)[0] + 150;
+      const steer = auto && fs1 != null && fEnd != null && (zoomSpan < 150 || covers);
+      let focusAt = null;
+      if (steer) {
+        const off0 = fs1 - (zoomSpan < 150 ? 0 : curveAt(start.zoom)), off1 = fEnd - (zoomSpan < 150 ? 0 : curveAt(end.zoom));
+        focusAt = (f, here) => (zoomSpan < 150 ? 0 : curveAt(here.zoom)) + off0 + (off1 - off0) * f;
+        l.visca.setFocusMode(3); await wait(150);
+      }
       run.stage = "moving";
       if (l.cam.glideRates?.v !== RATES_VERSION) l.cam.glideRates = defaultRates();
       const rates = l.cam.glideRates;
+      let rec = null;
       const r = await glide(l.visca, { from: start, to: end, seconds: () => s.seconds, signal: ctl.signal, rates, onProgress: (f) => { run.progress = f; },
+        focusAt, readFocus: auto && !steer && zoomSpan >= 150,
         // The last run's samples, beside config.json, for tuning (glide-last.json).
-        onDone: (rec) => { try { fs.writeFileSync(path.join(path.dirname(CONFIG), "glide-last.json"), JSON.stringify({ shot: s.name, seconds: s.seconds, ...rec, rates })); } catch {} } });
-      saveConfig(); // keep what it learnt about this camera's speeds
+        onDone: (x) => { rec = x; try { fs.writeFileSync(path.join(path.dirname(CONFIG), "glide-last.json"), JSON.stringify({ shot: s.name, seconds: s.seconds, focusSteered: steer, ...x, rates })); } catch {} } });
+      if (auto) {
+        if (steer) {
+          if (r.ok) { l.visca.focusTo(fEnd); await wait(200); }
+          l.visca.setFocusMode(2); await wait(150); // back to autofocus as it was
+        } else if (rec?.samples?.some((x) => x.focus != null)) {
+          // Learn the camera's zoom→focus curve from this run (every ~4 % of the zoom).
+          const pts = rec.samples.filter((x) => x.focus != null).map((x) => [x.zoom, x.focus]).sort((a, b) => a[0] - b[0]);
+          const out = [];
+          for (const p of pts) if (!out.length || p[0] - out.at(-1)[0] >= Math.max(40, zoomSpan / 25)) out.push(p);
+          if (out.length >= 3) s.focusCurve = out;
+        }
+        if (r.ok) { await wait(1200); l.visca.focusOnce(); await wait(1800); const fe = await l.visca.focusPos(); if (fe != null) s[endKey] = fe; }
+      }
+      saveConfig(); // keep what it learnt about this camera's speeds and this shot's focus
       if (r.ok) note(`${l.cam.name}: "${s.name}" done in ${Math.round(r.took)} s`);
       else if (!r.stopped) note(`${l.cam.name}: "${s.name}" stopped: ${r.error}`);
     })().catch((e) => note(`${l.cam.name}: moving shot failed: ${e.message}`)).finally(() => { if (l.moving === run) l.moving = null; });
