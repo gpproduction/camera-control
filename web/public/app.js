@@ -680,11 +680,11 @@ function renderFlow() {
   const who = (it) => (it.leaders ?? []).map((l) => (l.prefix ? `${l.prefix} ${l.short}` : l.short)).join(", ");
   const html = (sv.items ?? []).map((it) => it.type === "header"
     ? `<div class="fhead"><i></i><span>${esc(it.title)}</span><i></i></div>`
-    : `<div class="fitem ${it.id === sv.now?.id ? "now" : ""}"><div class="fmain"><span class="ft">${esc(it.title)}</span>${it.key ? `<b class="fkey" title="Key">${esc(it.key)}</b>` : ""}<span class="grow"></span><span class="fw">${esc(shortList(who(it)))}</span>${it.id === sv.now?.id ? '<b class="ftag now">ON NOW</b>' : it.id === sv.next?.id ? '<b class="ftag next">NEXT</b>' : ""}</div>${it.note ? `<div class="fnote"><b>NOTE</b>${esc(it.note)}</div>` : ""}</div>`).join("")
+    : `<div class="fitem ${it.id === sv.now?.id ? "now" : ""}"><div class="fmain"><span class="ft">${esc(it.title)}</span><span class="grow"></span><span class="fw">${esc(shortList(who(it)))}</span>${it.id === sv.now?.id ? '<b class="ftag now">ON NOW</b>' : it.id === sv.next?.id ? '<b class="ftag next">NEXT</b>' : ""}</div>${it.note ? `<div class="fnote"><b>NOTE</b>${esc(it.note)}</div>` : ""}</div>`).join("")
     || '<p class="sub">No plan items.</p>';
   if ($("#flowList").dataset.html !== html) { $("#flowList").innerHTML = html; $("#flowList").dataset.html = html; }
 }
-/** As Backstage: only a song's note shows (its key sits by the title). */
+/** As Backstage: only a song's note (its item description) shows, with a yellow NOTE tag. */
 const itemNote = (it) => (it?.type === "song" ? it.note || "" : "");
 const shortList = (t) => (t.length > 22 ? t.slice(0, 21) + "…" : t);
 
@@ -701,7 +701,7 @@ function renderTimer() {
   $("#tLeft").classList.toggle("over", !!(t?.length && elapsed != null && elapsed > t.length));
   $("#tOver").textContent = t?.length ? `of ${mmss(t.length)}` : "";
   const note = itemNote(sv.now);
-  $("#tNote").hidden = !note; $("#tNote").textContent = note;
+  $("#tNoteRow").hidden = !note; $("#tNote").textContent = note;
   $("#tNext").textContent = sv.next ? `Next · ${sv.next.title}${who(sv.next) ? ` · ${who(sv.next)}` : ""}` : "";
   $("#tNextLen").textContent = sv.next?.length ? mmss(sv.next.length) : "";
 }

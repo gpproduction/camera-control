@@ -531,3 +531,5 @@ fieldset.access input { flex: 1; min-width: 140px; }
 .fitem.now .fnote { color: var(--gold); }
 .tnote { color: var(--gold); font-weight: 600; }
 .fitem .fw { flex: 0 3 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tnote b { margin-right: 6px; padding: 1px 5px; border-radius: 4px; background: var(--gold); color: #1a1a1c; font-size: 9px; letter-spacing: .06em; vertical-align: 1px; }
+.fnote { white-space: normal; align-items: flex-start; } .fnote b { flex: none; margin-top: 2px; }

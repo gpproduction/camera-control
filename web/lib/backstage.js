@@ -33,7 +33,7 @@ export function leadersOf(item) {
 }
 
 const brief = (i) => (i ? { id: i.id, title: i.title, type: i.type, length: Number(i.length) || 0, leaders: leadersOf(i),
-  key: i.type === "song" ? i.key || null : null, note: i.type === "song" ? String(i.songNote || "").trim().slice(0, 200) || null : null } : null);
+  note: i.type === "song" ? String(i.description || i.songNote || "").trim().slice(0, 300) || null : null } : null);
 
 /** The item on now (ProPresenter / Backstage's live timing) and the next real item after it. */
 export function whereWeAre(dash, previousId = null) {
