@@ -50,7 +50,7 @@
 <aside class="ctlcol">
   <section class="panel ctlpanel" aria-label="Camera controls">
     <div class="phead"><b>Camera Controls</b><span id="ctlCam" class="sub"></span></div>
-    <button id="trackOn" class="trackbtn"><i class="lamp"></i><span>Track</span><small>Camera's own tracking</small></button>
+    <button id="trackOn" class="trackbtn" title="The camera's own tracking"><i class="lamp"></i><span>Track</span><small></small></button>
     <div class="ctlgrid">
       <span class="sub">Size</span>
       <div class="seg" id="trackSize" role="group" aria-label="Tracking shot size">
@@ -105,13 +105,14 @@
     </div>
     <div class="switches">
       <label class="check" title="Tracking pans only; you set the height"><span>Tilt Lock</span><input type="checkbox" id="tiltLock"></label>
-      <label class="check" title="Ask before moving it while it's on Program"><span>Ask on Program</span><input type="checkbox" id="liveGuard" checked></label>
+      <label class="check" title="Ask before moving it while it's on Program (live)"><span>Lock when live</span><input type="checkbox" id="liveGuard" checked></label>
     </div>
     <p id="trackState" class="sub"></p>
   </section>
   <section id="timerCard" class="panel timercard" hidden>
     <span id="tNow" class="sub tnow"></span>
     <div class="tline"><b id="tLeft" class="tbig">–</b><span id="tOver" class="sub"></span></div>
+    <p id="tNote" class="tnote" hidden></p>
     <div class="trow2"><span id="tNext" class="sub"></span><span id="tNextLen" class="sub"></span></div>
   </section>
 </aside>

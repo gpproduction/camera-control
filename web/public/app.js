@@ -49,7 +49,7 @@ function render() {
   $("#trackOn").classList.toggle("active", on);
   if (!closing) {
     $("#trackOn span").textContent = on ? "Stop tracking" : "Track";
-    $("#trackOn small").textContent = on ? (c.following ? `Following ${shortName(state, c.following, c.shots.find((x) => x.name === c.following)?.person?.id)}` : "Camera's own tracking is on") : c.closeMode ? "Close: shoulders up" : "Camera's own tracking";
+    $("#trackOn small").textContent = on ? (c.following ? `Following ${shortName(state, c.following, c.shots.find((x) => x.name === c.following)?.person?.id)}` : "Camera's own tracking is on") : c.closeMode ? "Close: shoulders up" : "";
   }
   $(".frame").classList.toggle("live", !!c.live);
   if (document.activeElement !== $("#liveGuard")) $("#liveGuard").checked = c.liveGuard !== false;
@@ -680,10 +680,12 @@ function renderFlow() {
   const who = (it) => (it.leaders ?? []).map((l) => (l.prefix ? `${l.prefix} ${l.short}` : l.short)).join(", ");
   const html = (sv.items ?? []).map((it) => it.type === "header"
     ? `<div class="fhead"><i></i><span>${esc(it.title)}</span><i></i></div>`
-    : `<div class="fitem ${it.id === sv.now?.id ? "now" : ""}"><span class="ft">${esc(it.title)}</span><span class="fw">${esc(shortList(who(it)))}</span>${it.id === sv.now?.id ? '<b class="ftag now">ON NOW</b>' : it.id === sv.next?.id ? '<b class="ftag next">NEXT</b>' : ""}</div>`).join("")
+    : `<div class="fitem ${it.id === sv.now?.id ? "now" : ""}"><div class="fmain"><span class="ft">${esc(it.title)}</span><span class="fw">${esc(shortList(who(it)))}</span>${it.id === sv.now?.id ? '<b class="ftag now">ON NOW</b>' : it.id === sv.next?.id ? '<b class="ftag next">NEXT</b>' : ""}</div>${itemNote(it) ? `<div class="fnote">${esc(itemNote(it))}</div>` : ""}</div>`).join("")
     || '<p class="sub">No plan items.</p>';
   if ($("#flowList").dataset.html !== html) { $("#flowList").innerHTML = html; $("#flowList").dataset.html = html; }
 }
+/** What Backstage shows under an item: a song's key and note, or the item's description. */
+const itemNote = (it) => [it.type === "song" && it.key ? `Key ${it.key}` : "", it.note || ""].filter(Boolean).join(" · ");
 const shortList = (t) => (t.length > 22 ? t.slice(0, 21) + "…" : t);
 
 const mmss = (sec) => { const a = Math.abs(Math.round(sec)); return `${Math.floor(a / 60)}:${String(a % 60).padStart(2, "0")}`; };
@@ -693,13 +695,13 @@ function renderTimer() {
   if (!sv?.now) return;
   const who = (it) => (it?.leaders ?? []).map((l) => (l.prefix ? `${l.prefix} ${l.short}` : l.short)).join(", ");
   $("#tNow").textContent = `On now · ${sv.now.title}`;
-  const elapsed = t?.since ? (Date.now() - t.since) / 1000 : null;
-  if (t?.length && elapsed != null) {
-    const left = t.length - elapsed;
-    $("#tLeft").textContent = left >= 0 ? mmss(left) : `+${mmss(left)}`;
-    $("#tLeft").classList.toggle("over", left < 0);
-    $("#tOver").textContent = left < 0 ? "over" : "left";
-  } else { $("#tLeft").textContent = elapsed != null ? mmss(elapsed) : "–"; $("#tLeft").classList.remove("over"); $("#tOver").textContent = elapsed != null ? "so far" : ""; }
+  // As Backstage: the time the item has been going counts up, and turns yellow past its length.
+  const elapsed = t?.since ? Math.max(0, (Date.now() - t.since) / 1000) : null;
+  $("#tLeft").textContent = elapsed != null ? mmss(elapsed) : "–";
+  $("#tLeft").classList.toggle("over", !!(t?.length && elapsed != null && elapsed > t.length));
+  $("#tOver").textContent = t?.length ? `of ${mmss(t.length)}` : "";
+  const note = itemNote(sv.now);
+  $("#tNote").hidden = !note; $("#tNote").textContent = note;
   $("#tNext").textContent = sv.next ? `Next · ${sv.next.title}${who(sv.next) ? ` · ${who(sv.next)}` : ""}` : "";
   $("#tNextLen").textContent = sv.next?.length ? mmss(sv.next.length) : "";
 }

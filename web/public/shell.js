@@ -54,7 +54,8 @@ export function showStatus(state) {
   // Up next in the service (Backstage): "Up Next: Sermon – Pastor Josh".
   const sv = state.service, nx = sv?.state === "connected" ? sv.next : null;
   const who = (it) => it?.leaders?.length ? it.leaders.map((l) => (l.prefix ? `${l.prefix} ${l.short}` : l.name)).join(", ") : "";
-  const face = (it) => { const l = it?.leaders?.find((x) => x.photo) ?? it?.leaders?.[0]; return l?.photo ? `<img class="upav" src="${esc(l.photo)}" alt="" referrerpolicy="no-referrer">` : l ? `<span class="upav">${esc((l.short || l.name || "?").slice(0, 2).toUpperCase())}</span>` : ""; };
+  // Everyone leading it, photos overlapping a little.
+  const face = (it) => { const ls = (it?.leaders ?? []).slice(0, 4); return ls.length ? `<span class="upavs">${ls.map((l) => l.photo ? `<img class="upav" src="${esc(l.photo)}" alt="" title="${esc(l.name)}" referrerpolicy="no-referrer">` : `<span class="upav" title="${esc(l.name)}">${esc((l.short || l.name || "?").slice(0, 2).toUpperCase())}</span>`).join("")}</span>` : ""; };
   const upHtml = nx ? `${face(nx)}<b class="k">UP NEXT</b><span class="t">${esc(nx.title)}</span>${who(nx) ? `<span class="w">${esc(who(nx))}</span>` : ""}` : "";
   const up = document.querySelector("#upNext");
   if (up.dataset.html !== upHtml) { up.innerHTML = upHtml; up.dataset.html = upHtml; up.title = sv?.now ? `On now: ${sv.now.title}${who(sv.now) ? ` – ${who(sv.now)}` : ""}` : "From Backstage"; }

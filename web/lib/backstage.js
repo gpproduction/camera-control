@@ -32,7 +32,8 @@ export function leadersOf(item) {
   return item.leader ? String(item.leader).split(/\s*,\s*/).filter(Boolean).map((name) => ({ name, short: name.split(" ")[0], personId: null, photo: null })) : [];
 }
 
-const brief = (i) => (i ? { id: i.id, title: i.title, type: i.type, length: Number(i.length) || 0, leaders: leadersOf(i) } : null);
+const brief = (i) => (i ? { id: i.id, title: i.title, type: i.type, length: Number(i.length) || 0, leaders: leadersOf(i),
+  key: i.key || null, note: String(i.songNote || i.description || i.notes || "").trim().slice(0, 400) || null } : null);
 
 /** The item on now (ProPresenter / Backstage's live timing) and the next real item after it. */
 export function whereWeAre(dash, previousId = null) {
