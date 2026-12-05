@@ -1,0 +1,138 @@
+// Following the service (Backstage), this week's people (Planning Center), stand-in spots,
+// OBS chapter markers, operator mode and the Switcher tab, against pretend services.
+
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { fakeCamera } from "./fake-camera.js";
+import { fakeAtem } from "./fake-atem.js";
+import { fakeObs } from "./fake-obs.js";
+import { fakePco } from "./fake-pco.js";
+import { whereWeAre, matchItem } from "../lib/backstage.js";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const PORT = 20000 + Math.floor(Math.random() * 900), base = `http://127.0.0.1:${PORT}`;
+const get = async (p) => (await fetch(base + p)).json();
+const post = async (p, b = {}) => (await fetch(base + p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) })).json();
+const until = async (f, ms = 5000) => { for (let t = 0; t < ms; t += 100) { try { if (await f()) return true; } catch {} await wait(100); } return false; };
+let cam, atem, obs, pco, bs, srv, dir;
+
+// A pretend Backstage: the plan with leaders, and what ProPresenter shows.
+const dash = {
+  plan: { id: "900", title: "Advent 2", dates: "December 6, 2026", items: [
+    { id: "i0", title: "Pre-service", type: "header" },
+    { id: "i1", title: "Welcome", type: "item", leaders: [{ name: "Ben Sample", personId: "2", short: "Ben" }] },
+    { id: "i2", title: "Joy to the World", type: "song", leaders: [{ name: "Ann Example", personId: "1", short: "Ann" }] },
+    { id: "i3", title: "Sermon", type: "item", leaders: [{ name: "Josh Preacher", personId: "7", short: "Josh", prefix: "Pastor", photo: "https://avatars.planningcenteronline.com/uploads/person/7/a.jpg" }] },
+  ] },
+  live: { currentItemId: null }, propresenter: { connected: true, activePresentation: "Welcome" },
+};
+
+before(async () => {
+  cam = await fakeCamera(); atem = await fakeAtem(); obs = await fakeObs(cam); pco = await fakePco();
+  bs = http.createServer((req, res) => {
+    if (req.url === "/api/health") { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ ok: true, version: "1", bootId: "x" })); }
+    if (req.url === "/api/dashboard") { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify(dash)); }
+    res.writeHead(404); res.end();
+  });
+  await new Promise((r) => bs.listen(0, "127.0.0.1", r));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc-svc-"));
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ atem: { host: "127.0.0.1", port: atem.port }, obs: { host: "127.0.0.1", port: obs.port },
+    cameras: [{ id: "cam1", name: "Cam 1", host: "127.0.0.1", atemInput: 3, viscaPort: cam.viscaPort, httpPort: cam.httpPort, login: { user: "admin", pass: "secret" },
+      shots: [{ name: "Podium", preset: 10, position: { pan: 40, tilt: -5, zoom: 6000 } }] }] }));
+  srv = spawn(process.execPath, [path.join(here, "..", "server.js")], { env: { ...process.env, PORT: String(PORT), CAMERA_CONTROL_PCO_URL: pco.url, CAMERA_CONTROL_CONFIG: path.join(dir, "config.json"),
+    CAMERA_CONTROL_ACCESS_DIR: dir, CAMERA_CONTROL_NO_KEYCHAIN: "1", CAMERA_CONTROL_NO_VIDEO: "1", CAMERA_CONTROL_NO_DOWNLOAD: "1", CAMERA_CONTROL_NO_NDI: "1" }, stdio: "ignore" });
+  await until(async () => (await get("/api/state")).cameras[0].online);
+  await post("/api/setup", { atemHost: "127.0.0.1" }); // keeps the test port (only the address changes)
+  await post("/api/obs/setup", { password: "obspass" });
+});
+after(() => { srv?.kill(); cam?.close(); atem?.close(); obs?.close(); pco?.close(); bs?.close(); });
+
+test("where we are: the item ProPresenter shows, the next real item, and who leads them", () => {
+  const w = whereWeAre(dash);
+  assert.equal(w.now.title, "Welcome"); assert.equal(w.next.title, "Joy to the World");
+  assert.equal(w.next.leaders[0].personId, "1");
+  assert.equal(matchItem(dash.plan.items, "Joy to the World (Christmas)"), "i2", "a presentation name containing the item's title matches");
+  assert.equal(whereWeAre({ ...dash, live: { currentItemId: "i3" } }).next, null, "nothing after the last item");
+});
+
+test("Backstage: Up next in the state, follows ProPresenter, and OBS gets a chapter per item while recording", async () => {
+  const r = await post("/api/backstage/setup", { url: `http://127.0.0.1:${bs.address().port}` });
+  assert.equal(r.ok, true, r.state);
+  let s = (await get("/api/state")).service;
+  assert.equal(s.now.title, "Welcome"); assert.equal(s.next.title, "Joy to the World");
+  obs.recording = true;
+  dash.propresenter.activePresentation = "Joy to the World";
+  assert.ok(await until(async () => (await get("/api/state")).service.next?.title === "Sermon"));
+  s = (await get("/api/state")).service;
+  assert.equal(s.next.leaders[0].prefix, "Pastor");
+  assert.ok(await until(() => obs.chapters?.includes("Joy to the World")), "a chapter for the new item");
+  obs.recording = false;
+  dash.propresenter.activePresentation = "Sermon";
+  assert.ok(await until(async () => (await get("/api/state")).service.now?.title === "Sermon"));
+  await wait(400);
+  assert.ok(!obs.chapters.includes("Sermon"), "no chapter when OBS isn't recording");
+  assert.ok(!obs.requests.some((t) => /Set|Start|Stop/.test(t)), "OBS: only reads and chapters");
+});
+
+test("this week's people: on-stage positions plus item leaders (the pastor), last week's shots hidden", async () => {
+  await post("/api/pco/setup", { appId: "app", secret: "sec" });
+  assert.ok(await until(async () => (await get("/api/state")).week?.people?.length >= 3, 8000));
+  const wk = (await get("/api/state")).week;
+  assert.deepEqual(wk.people.map((p) => p.name).sort(), ["Ann Example", "Ben Sample", "Josh Preacher"], "vocalists, plus the pastor who leads the sermon");
+  const josh = wk.people.find((p) => p.personId === "7");
+  assert.deepEqual(josh.leads, ["Sermon"]);
+  // The pastor isn't at soundcheck: he uses the Podium spot until he's seen there.
+  const st = await post("/api/cam/cam1/shot/standin", { personId: "7", name: "Josh Preacher", photo: josh.photo, spot: "Podium" });
+  assert.equal(st.ok, true, st.error);
+  let shot = (await get("/api/state")).cameras[0].shots.find((x) => x.person?.id === "7");
+  assert.equal(shot.standIn, "Podium"); assert.deepEqual(shot.position, { pan: 40, tilt: -5, zoom: 6000 });
+  await post("/api/cam/cam1/shot/recall", { name: "Josh Preacher" }); await wait(200);
+  assert.deepEqual([cam.pan, cam.tilt, cam.zoom], [40, -5, 6000]);
+  const lk = await post("/api/cam/cam1/shot/look", { name: "Josh Preacher", look: { top: Array(16).fill(1 / 16), hair: Array(16).fill(1 / 16) } });
+  assert.equal(lk.ok, true);
+  shot = (await get("/api/state")).cameras[0].shots.find((x) => x.person?.id === "7");
+  assert.equal(shot.standIn, null, "seen there once: no longer a stand-in");
+  assert.ok(shot.look);
+});
+
+test("operator mode: Setup locked, allowed things only, off only with the access password", async () => {
+  assert.match((await post("/api/operator", { on: true })).error, /access password/);
+  assert.equal((await fetch(base + "/api/access-password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: "letmein1" }) }).then((r) => r.json())).ok, true);
+  await post("/api/operator", { allow: { deleteShots: false, saveShots: true } });
+  assert.equal((await post("/api/operator", { on: true })).ok, true);
+  assert.equal((await get("/api/state")).operator.on, true);
+  assert.equal((await post("/api/setup", { atemHost: "10.0.0.9" })).operator, true, "Setup is locked");
+  assert.equal((await post("/api/backstage/setup", { url: "" })).operator, true);
+  assert.equal((await post("/api/cam/cam1/shot/delete", { name: "Podium" })).operator, true, "deleting is off");
+  assert.equal((await post("/api/cam/cam1/shot/save", { name: "Wide" })).ok, true, "saving is allowed");
+  assert.equal((await post("/api/operator", { allow: { deleteShots: true } })).ok, false, "can't change what's allowed while it's on");
+  assert.equal((await post("/api/operator", { on: false, password: "nope" })).ok, false);
+  assert.equal((await post("/api/operator", { on: false, password: "letmein1" })).ok, true);
+  assert.equal((await get("/api/state")).operator.on, false);
+  assert.equal((await post("/api/cam/cam1/shot/delete", { name: "Wide" })).ok, true);
+});
+
+test("Switcher: program, preview, cut and the T-bar reach the ATEM", async () => {
+  assert.ok(await until(async () => (await get("/api/switcher")).online, 6000));
+  let sw = await get("/api/switcher");
+  assert.deepEqual(sw.inputs.filter((i) => i.bus).map((i) => i.long).slice(0, 4), ["Cam 1", "Camera 2", "Camera 3", "Slides"]);
+  assert.equal((await post("/api/switcher", { cmd: "preview", source: 4 })).ok, true);
+  assert.ok(await until(async () => (await get("/api/switcher")).me[0].preview === 4));
+  await post("/api/switcher", { cmd: "cut" });
+  assert.ok(await until(async () => (await get("/api/switcher")).me[0].program === 4), "cut: preview goes to program");
+  await post("/api/switcher", { cmd: "position", value: 0.5 });
+  await wait(200);
+  assert.ok(atem.commands.some((c) => c.name === "CTPs" && c.data[2] * 256 + c.data[3] === 5000), "T-bar half way");
+  await post("/api/setup", { atemControl: false });
+  assert.match((await post("/api/switcher", { cmd: "cut" })).error, /turned off/);
+  assert.equal((await get("/api/state")).switcher, false);
+  await post("/api/setup", { atemControl: true });
+  sw = await get("/api/switcher"); assert.equal(sw.ok, true);
+});

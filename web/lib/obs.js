@@ -1,13 +1,14 @@
-// Read-only link to OBS (obs-websocket 5, built into OBS 28+), for Match Color: it lists
-// OBS's sources and takes stills of one (GetSourceScreenshot). It never changes anything in
-// OBS: no scene switching, no streaming or recording controls. Only the requests listed in
-// ALLOWED are ever sent.
+// Link to OBS (obs-websocket 5, built into OBS 28+). For Match Color it lists OBS's sources and
+// takes stills of one (GetSourceScreenshot). The one change it makes: a chapter marker in the
+// recording at each new service item (CreateRecordChapter, OBS 30.2+, Hybrid MP4), and only
+// while OBS is recording. No scene switching, no streaming or recording start/stop. Only the
+// requests listed in ALLOWED are ever sent.
 //
 // Uses Node's built-in WebSocket (Node 22+). The OBS password lives in the Keychain.
 
 import crypto from "node:crypto";
 
-const ALLOWED = new Set(["GetVersion", "GetInputList", "GetSceneList", "GetSourceScreenshot"]);
+const ALLOWED = new Set(["GetVersion", "GetInputList", "GetSceneList", "GetSourceScreenshot", "GetRecordStatus", "CreateRecordChapter"]);
 const sha = (s) => crypto.createHash("sha256").update(s).digest("base64");
 
 export class Obs {
@@ -66,7 +67,7 @@ export class Obs {
   }
 
   request(type, data = {}) {
-    if (!ALLOWED.has(type)) return Promise.reject(new Error(`${type} isn't allowed: the OBS link is read-only.`));
+    if (!ALLOWED.has(type)) return Promise.reject(new Error(`${type} isn't allowed: the OBS link only reads, and adds chapter markers.`));
     if (!this.ws || this.state !== "connected") return Promise.reject(new Error(`OBS: ${this.state}`));
     const requestId = crypto.randomUUID();
     return new Promise((resolve, reject) => {

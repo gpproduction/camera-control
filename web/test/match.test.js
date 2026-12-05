@@ -22,8 +22,8 @@ test("OBS link: logs in with the password, lists sources, takes stills, and refu
     assert.deepEqual(src.inputs.map((i) => i.name), ["ATEM Multiview", "Mic"]);
     const jpg = await o.still("ATEM Multiview", 320);
     assert.ok(jpg.length > 100);
-    await assert.rejects(o.request("SetCurrentProgramScene", { sceneName: "x" }), /read-only/);
-    await assert.rejects(o.request("StartStream"), /read-only/);
+    await assert.rejects(o.request("SetCurrentProgramScene", { sceneName: "x" }), /only reads/);
+    await assert.rejects(o.request("StartStream"), /only reads/);
     assert.ok(!obs.requests.some((r) => /^(Set|Start|Stop|Trigger|Toggle)/.test(r)), "nothing that changes OBS was sent");
     o.close(); bad.close();
   } finally { obs.close(); cam.close?.(); }

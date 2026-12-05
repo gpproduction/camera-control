@@ -5,15 +5,18 @@ import { api, esc, setKey, signOut, $ } from "./client.js";
 import { topBar, showStatus } from "./shell.js";
 
 topBar("setup");
-let state = null;
+let state = null, opOn = null;
 
 // ---------- sections ----------
 
 function show(id) {
-  const s = ["cameras", "atem", "pco", "obs", "access", "status"].includes(id) ? id : "cameras";
+  // Operator mode: only its own section (to turn it off).
+  let s = ["cameras", "atem", "pco", "backstage", "obs", "access", "operator", "status"].includes(id) ? id : "cameras";
+  if (state?.operator?.on) s = "operator";
+  for (const a of document.querySelectorAll("#sections a")) a.hidden = !!state?.operator?.on && a.dataset.s !== "operator";
   for (const el of document.querySelectorAll("main section")) el.hidden = el.dataset.s !== s;
   for (const a of document.querySelectorAll("#sections a")) a.classList.toggle("on", a.dataset.s === s);
-  ({ cameras: loadCams, atem: loadAtem, pco: loadPco, obs: loadObs, access: loadAccess, status: renderStatus })[s]?.();
+  ({ cameras: loadCams, atem: loadAtem, pco: loadPco, backstage: loadBackstage, obs: loadObs, access: loadAccess, operator: loadOperator, status: renderStatus })[s]?.();
 }
 window.addEventListener("hashchange", () => show(location.hash.slice(1)));
 
@@ -26,12 +29,17 @@ function dots() {
   set("pco", state.pco?.set ? "on" : "", state.pco?.set ? "Connected" : "Not set up");
   set("obs", !state.obs?.set ? "" : state.obs.state === "connected" ? "on" : state.obs.state === "not set up" ? "" : "warn", `OBS: ${state.obs?.state ?? "not set up"}`);
   set("access", !state.access?.network ? "" : state.access.password ? "on" : "warn", !state.access?.network ? "Only this Mac" : state.access.password ? "Password set" : "No password yet");
+  set("backstage", !state.service ? "" : state.service.state === "connected" ? "on" : "bad", state.service?.state ?? "Not set up");
+  set("operator", state.operator?.on ? "warn" : "", state.operator?.on ? "On" : "Off");
   set("status", down.length || (state.atem && !state.atem.online) ? "bad" : "on", "");
 }
 
 async function refresh() {
   try { state = await api("/api/state"); } catch { showStatus(null); return; }
+  const wasOp = opOn;
   showStatus(state); dots();
+  opOn = !!state.operator?.on;
+  if (wasOp !== null && wasOp !== opOn) show(location.hash.slice(1));
   if (!$('section[data-s="status"]').hidden) renderStatus();
 }
 
@@ -82,12 +90,14 @@ $("#saveCams").onclick = async () => {
 async function loadAtem() {
   const s = await api("/api/setup");
   $("#atemHost").value = s.atemHost || "";
+  $("#atemControl").checked = s.atemControl !== false;
   atemState();
 }
 function atemState() {
   const a = state?.atem;
   $("#atemState").textContent = !a ? "Not set up." : a.online ? `Connected${a.product ? ` to ${a.product}` : ""}.` : "Not answering. Check the address, and that the ATEM is on the same network.";
 }
+$("#atemControl").onchange = () => api("/api/setup", { atemControl: $("#atemControl").checked });
 $("#saveAtem").onclick = async () => {
   const r = await api("/api/setup", { atemHost: $("#atemHost").value.trim() });
   $("#atemMsg").textContent = r.ok ? "Saved. Connecting…" : r.error;
@@ -109,6 +119,7 @@ async function loadPco() {
   const all = [...new Set([...(pco.people ?? []).flatMap((p) => p.positions), ...positions])].sort();
   $("#pcoPositions").innerHTML = all.length ? all.map((x) => `<label class="chip"><input type="checkbox" value="${esc(x)}" ${positions.includes(x) ? "checked" : ""}> ${esc(x)}</label>`).join("")
     : `<span class="muted nomargin">Connect to see the positions on your plans.</span>`;
+  $("#pcoLeaders").checked = pco.includeLeaders !== false;
   for (const cb of $("#pcoPositions").querySelectorAll("input")) cb.onchange = () =>
     api("/api/pco/setup", { positions: [...$("#pcoPositions").querySelectorAll("input:checked")].map((x) => x.value) });
 }
@@ -117,6 +128,7 @@ $("#pcoSave").onclick = async () => {
   $("#pcoId").value = $("#pcoSecret").value = "";
   await loadPco(); refresh();
 };
+$("#pcoLeaders").onchange = () => api("/api/pco/setup", { leaders: $("#pcoLeaders").checked });
 $("#pcoType").onchange = async () => { await api("/api/pco/setup", { serviceTypeId: $("#pcoType").value }); loadPco(); };
 
 // ---------- OBS ----------
@@ -132,6 +144,7 @@ async function loadObs() {
   const names = [...(o.sources?.inputs ?? []).map((i) => i.name), ...(o.sources?.scenes ?? [])];
   $("#obsSource").innerHTML = `<option value="">${ok ? "Choose…" : "Connect first"}</option>` + names.map((n) => `<option>${esc(n)}</option>`).join("");
   if (o.source) $("#obsSource").value = o.source;
+  $("#obsChapters").checked = o.chapters !== false;
 }
 $("#obsSave").onclick = async () => {
   const r = await api("/api/obs/setup", { host: $("#obsHost").value, port: $("#obsPort").value, password: $("#obsPw").value });
@@ -140,6 +153,68 @@ $("#obsSave").onclick = async () => {
   await loadObs(); refresh();
 };
 $("#obsSource").onchange = () => api("/api/obs/setup", { source: $("#obsSource").value });
+$("#obsChapters").onchange = () => api("/api/obs/setup", { chapters: $("#obsChapters").checked });
+
+// ---------- Backstage ----------
+
+async function loadBackstage() {
+  const b = await api("/api/backstage");
+  $("#bsUrl").value = b.url || "";
+  bsState(b);
+}
+function bsState(b) {
+  const ok = b.state === "connected";
+  $("#bsState").textContent = !b.url ? "Not set up." : ok
+    ? `Connected.${b.plan ? ` Plan: ${b.plan.title ? `${b.plan.title}, ` : ""}${b.plan.dates}.` : ""} ${b.propresenter ? "Following ProPresenter." : "Backstage isn't connected to ProPresenter right now."}${b.now ? ` On now: ${b.now.title}.` : ""}`
+    : `Not connected: ${b.state}`;
+  $("#bsState").className = !b.url || ok ? "muted" : "warn";
+}
+$("#bsSave").onclick = async () => {
+  $("#bsMsg").textContent = "Connecting…";
+  const r = await api("/api/backstage/setup", { url: $("#bsUrl").value.trim() });
+  $("#bsMsg").textContent = r.ok ? "Saved." : r.error || `Not connected: ${r.state}`;
+  await refresh(); loadBackstage();
+};
+$("#bsFind").onclick = async () => {
+  $("#bsFound").textContent = "Looking on this network (about 5 seconds)…";
+  const r = await api("/api/backstage/find", {});
+  $("#bsFound").innerHTML = r.found?.length ? r.found.map((u) => `<button class="pillbtn" data-u="${esc(u)}">${esc(u)}</button>`).join("") : `<span class="muted nomargin">Didn't find Backstage on ports 8080 or 8090. Type its address.</span>`;
+  for (const b of $("#bsFound").querySelectorAll("[data-u]")) b.onclick = () => { $("#bsUrl").value = b.dataset.u; $("#bsSave").click(); };
+};
+
+// ---------- operator mode ----------
+
+const OP_LABELS = {
+  phone: "Soundcheck (phone) page: shots for this week's people",
+  scan: "Stage Scan tab",
+  match: "Match Color tab",
+  switcher: "Switcher tab",
+  saveShots: "Saving shots",
+  deleteShots: "Deleting shots",
+  liveWarning: "Turning the Live warning off",
+};
+function loadOperator() {
+  const o = state?.operator ?? { on: false, allow: {} };
+  $("#opAllow").innerHTML = Object.entries(OP_LABELS).map(([k, label]) => `<label class="check"><input type="checkbox" data-k="${k}" ${o.allow[k] ? "checked" : ""} ${o.on ? "disabled" : ""}> ${esc(label)}</label>`).join("");
+  for (const cb of $("#opAllow").querySelectorAll("input")) cb.onchange = () => api("/api/operator", { allow: { [cb.dataset.k]: cb.checked } }).then(refresh);
+  $("#opOnBox").hidden = o.on; $("#opOffBox").hidden = !o.on; $("#opAllowBox").hidden = o.on;
+  $("#opNeedPw").hidden = !!state?.access?.password;
+  $("#opOn").disabled = !state?.access?.password;
+  $("#opLead").textContent = o.on ? "Operator mode is on: Setup is locked. Enter the access password to turn it off." : "A simpler, locked-down Camera Control for volunteers. Setup can't be changed while it's on, and only what you tick below is shown. It's turned off with the access password.";
+}
+$("#opOn").onclick = async () => {
+  if (!confirm("Turn operator mode on? Setup will be locked until someone enters the access password.")) return;
+  const r = await api("/api/operator", { on: true });
+  if (!r.ok) return alert(r.error);
+  await refresh(); show("operator");
+};
+$("#opOff").onclick = async () => {
+  const r = await api("/api/operator", { on: false, password: $("#opPw").value });
+  $("#opPw").value = "";
+  $("#opMsg").hidden = !!r.ok; $("#opMsg").textContent = r.error || "";
+  if (r.ok) { await refresh(); show("operator"); }
+};
+$("#opPw").onkeydown = (e) => { if (e.key === "Enter") $("#opOff").click(); };
 
 // ---------- access ----------
 
@@ -176,7 +251,8 @@ function renderStatus() {
     row(state.atem ? state.atem.online : null, "ATEM", state.atem ? (state.atem.online ? `Connected${state.atem.product ? ` (${state.atem.product})` : ""}` : `Not answering at ${state.atem.host}`) : "Not set up"),
     row(state.ndiTally ? state.ndiTally.state === "ready" : null, "Tally over NDI", state.ndiTally ? `${state.ndiTally.state}${Object.values(state.ndiTally.sources).length ? ` · ${Object.values(state.ndiTally.sources).join(", ")}` : ""}` : "Off"),
     row(state.obs?.set ? state.obs.state === "connected" : null, "OBS", state.obs?.state ?? "not set up"),
-    row(state.pco?.set || null, "Planning Center", state.pco?.set ? "Token saved" : "Not set up"),
+    row(state.pco?.set || null, "Planning Center", state.pco?.set ? (state.week?.plan ? `This week: ${state.week.plan.dates} · ${state.week.people.length} people on stage` : "Token saved") : "Not set up"),
+    row(state.service ? state.service.state === "connected" : null, "Backstage", state.service ? (state.service.state === "connected" ? `Connected${state.service.now ? ` · on now: ${state.service.now.title}` : ""}` : state.service.state) : "Not set up"),
     row(state.detection === "ready" ? true : state.detection === "missing" ? null : false, "Person detection", state.detection === "missing" ? "Downloads with the first Stage Scan" : state.detection),
   ].join("");
   const sel = $("#statusCam"), was = sel.value;

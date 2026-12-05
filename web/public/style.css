@@ -402,3 +402,90 @@ body.resizing { cursor: row-resize; user-select: none; }
 .air.live b { background: var(--program); color: #fff; }
 .air.pv { color: var(--muted); font-weight: 600; } .air.pv b { background: var(--preview); color: #0c1f0b; }
 @media (max-width: 760px) { .onairbox { display: none; } }
+
+/* Up next in the service (Backstage), beside LIVE / NEXT */
+.upnext { display: flex; align-items: center; min-width: 0; max-width: 38vw; }
+@media (max-width: 900px) { .upnext { display: none; } }
+.upnext .air.nx { max-width: 100%; padding: 4px 8px 4px 4px; border-radius: 6px; background: #2a2416; border: 1px solid #6b5520; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.upnext .air.nx b { margin-right: 6px; }
+.upnext .air.nx b { background: var(--warning); color: #241a05; display: inline-block; flex: none; }
+.upnext em { font-style: normal; color: var(--muted); }
+.checklist { display: grid; gap: 8px; }
+
+/* Shot cards: who leads the item on now / up next (Backstage), flagged people, stand-in spots */
+.cuetag { position: absolute; left: 50%; transform: translateX(-50%); top: 52px; font-size: 9px; letter-spacing: .06em; padding: 2px 5px; border-radius: 4px; white-space: nowrap; }
+.cuetag.now { background: var(--program); color: #fff; }
+.cuetag.next { background: var(--warning); color: #241a05; animation: cueblink 1.2s ease-in-out infinite; }
+@keyframes cueblink { 50% { opacity: .55; } }
+.face.cue-next .facebtn { border-color: var(--warning); }
+.face.cue-now .facebtn { border-color: var(--program); }
+.face.missing .facebtn { border: 2px dashed #6b5520; }
+.face.missing.cue-now .facebtn { border-color: var(--program); } .face.missing.cue-next .facebtn { border-color: var(--warning); }
+.face.missing .av { opacity: .55; }
+.face .flag { position: absolute; top: 4px; right: 10px; width: 18px; height: 18px; border-radius: 50%; background: var(--warning); color: #241a05; font-size: 12px; display: grid; place-items: center; }
+.spottag { position: absolute; top: 4px; left: 6px; font-size: 9px; padding: 1px 4px; border-radius: 3px; background: var(--accent-soft); color: var(--accent); max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.facebtn { position: relative; }
+dialog.dlg { background: var(--panel); color: var(--text); border: 1px solid var(--line-strong); border-radius: 12px; padding: 18px; max-width: 420px; }
+dialog.dlg::backdrop { background: rgba(0,0,0,.6); }
+.row.wrap { flex-wrap: wrap; }
+
+/* ---------- Switcher tab (after Churchfront's switcher panel) ---------- */
+.switchwin .pagetitle { max-width: 1400px; }
+.switchpage { max-width: 1400px; margin: 0 auto; padding: 10px 16px 24px; }
+.swtop, .swbottom { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 14px; }
+.swcard { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.swtop .swcard:first-child { flex: 1 1 520px; min-width: 0; }
+.swbus + .swbus { margin-top: 14px; }
+.buslabel { display: block; font-size: 11px; font-weight: 800; letter-spacing: .1em; margin-bottom: 6px; }
+.buslabel.program { color: var(--program); } .buslabel.preview { color: var(--preview); }
+.busrow { display: grid; grid-template-columns: repeat(auto-fill, 76px); gap: 8px; }
+.pbtn { height: 52px; padding: 0 6px; font-size: 14px; font-weight: 700; letter-spacing: .02em; border-radius: 8px; background: #2b2b2b; border: 1px solid #3a3a3a; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pbtn:hover { background: #343434; }
+.pbtn.small { height: 34px; font-size: 12px; min-width: 62px; }
+.pbtn.big { height: 52px; width: 84px; font-size: 15px; }
+.pbtn.lit-pgm { background: var(--program); border-color: var(--program); color: #fff; }
+.pbtn.lit-pvw { background: var(--preview); border-color: var(--preview); color: #0c1f0b; }
+.pbtn.lit-amb { background: var(--warning); border-color: var(--warning); color: #241a05; }
+.pbtn.blink { animation: cueblink 1s ease-in-out infinite; }
+.swtrans .transgrid { display: flex; gap: 12px; align-items: flex-start; }
+.transcol { display: grid; gap: 8px; }
+.transcol .pbtn:not(.small) { width: 84px; }
+#ftb { height: 36px; font-size: 12px; }
+.rate { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-weight: 700; font-size: 13px; }
+.rate span { min-width: 40px; text-align: center; }
+.tbar { position: relative; width: 56px; height: 170px; background: #1f1f1f; border: 1px solid var(--line); border-radius: 6px; touch-action: none; cursor: ns-resize; }
+.tbar .slot { position: absolute; left: 50%; top: 10px; bottom: 10px; width: 6px; margin-left: -3px; background: #0a0a0a; border-radius: 2px; }
+.tbar .knob { position: absolute; left: 4px; right: 4px; height: 26px; border-radius: 4px; background: var(--muted); box-shadow: 0 2px 6px rgba(0,0,0,.5); }
+.keyrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.keyrow small { width: 130px; color: var(--subtle); font-size: 11px; }
+.macrogrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.pbtn.macro { height: 42px; font-size: 12px; display: flex; gap: 6px; align-items: center; justify-content: center; }
+.pbtn.macro small { color: var(--subtle); font-size: 10px; }
+.auxgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+#swNote { margin-left: auto; }
+
+/* ---------- Soundcheck (phone) page ---------- */
+.phonepage { background: var(--bg); }
+.phonehead { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: calc(env(safe-area-inset-top) + 10px) 16px 10px; background: var(--toolbar); border-bottom: 1px solid var(--line); }
+.phonehead .pill.live { background: var(--program); color: #fff; }
+.phonemain { max-width: 640px; margin: 0 auto; padding: 12px 16px calc(env(safe-area-inset-bottom) + 24px); display: grid; gap: 12px; }
+.phonepic { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 10px; overflow: hidden; }
+.phonepic img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.phonetag:not(:empty) { position: absolute; top: 8px; left: 8px; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 4px; background: var(--program); color: #fff; }
+.phonemsg { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--raised); font-size: 14px; }
+.phonemsg.warn { background: #3a2a14; color: var(--warning); }
+.phonecard { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: grid; gap: 8px; }
+.phonecard .row { justify-content: space-between; }
+#scanPic { width: 100%; height: auto; border-radius: 8px; touch-action: manipulation; }
+.phoneactions { gap: 8px; }
+.phoneactions .grow { flex: 1; min-height: 48px; font-size: 16px; }
+.phoneh { font-size: 15px; margin: 6px 0; display: flex; align-items: center; gap: 8px; }
+.phonelist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.phonelist li { display: flex; align-items: center; gap: 10px; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.phonelist li.on { border-color: var(--accent); }
+.phonelist .av { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; flex: none; background: #2a3039; display: grid; place-items: center; color: var(--muted); }
+.phonelist .av .sil { width: 28px; height: 28px; }
+.phonelist .pwho { flex: 1; min-width: 0; display: grid; }
+.phonelist .pwho small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phonelist button { min-height: 40px; }
+.linkbtn { margin-left: auto; text-decoration: none; color: var(--text); display: inline-block; }

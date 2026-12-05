@@ -129,6 +129,26 @@ Camera Control. It reads the camera's RTSP stream (`rtsp://<camera>:554/1`, no l
   held, the camera stops on its own within 0.6 s. Stopping the server stops the camera.
 - **Setup → Status → Check camera** shows which camera commands answer.
 
+## Following the service (Backstage), this week's people, Soundcheck page
+
+- **Setup → Backstage**: the address of GrowPoint Backstage (Find it, or e.g. `http://192.168.1.100:8080`).
+  The top bar then shows **UP NEXT: item – leader**, and that person's shot gets an UP NEXT tag
+  (the item on now: ON NOW).
+- **This week's people**: only people on this week's Planning Center plan (on-stage positions, set
+  in Setup → Planning Center, plus anyone leading an item) show on the Operate page. People with
+  no shot yet are flagged; tap one to give them a spot (e.g. Podium) until they're scanned.
+- **Soundcheck page** (`/phone.html`, also linked from Stage Scan): on a phone, scan the stage and
+  tap each person to save their shot before the operators arrive.
+- **OBS chapters**: a chapter at each new service item while OBS records (OBS 30.2+, Hybrid MP4).
+
+## Switcher tab and operator mode
+
+- **Switcher**: program, preview, cut, auto, fade to black, T-bar, transition style and rate, keys,
+  downstream keys, macros and aux outputs. Space = CUT, Enter = AUTO, 1–9 = preview (Shift = program).
+  Turn it off in Setup → ATEM.
+- **Operator mode** (Setup → Operator mode): locks Setup and shows only what you allow. It's turned
+  off with the access password, so set one first (Setup → Access).
+
 ## Bitfocus Companion
 
 `../companion/` is a Companion module (Companion 4.0 or newer). Build it with

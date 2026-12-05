@@ -9,6 +9,7 @@ let page = null;
 const PAGES = [
   { id: "operate", title: "Operate", href: "index.html", icon: "M3 6h18M3 12h18M3 18h18", help: "Move, frame and follow" },
   { id: "scan", title: "Stage Scan", href: "scan.html", icon: "M4 4h16v12H4zM8 20h8M12 16v4", help: "Find everyone on stage and save a shot of each" },
+  { id: "switcher", title: "Switcher", href: "switcher.html", icon: "M3 7h18v10H3zM7 11h2M11 11h2M15 11h2M7 14h10", help: "Switch the ATEM: program, preview, cut, auto" },
   { id: "match", title: "Match Color", href: "match.html", icon: "M12 3a9 9 0 1 0 0 18 4 4 0 0 1 0-8 4 4 0 0 0 0-8", help: "Make the PTZ look like the Canon cameras" },
   { id: "setup", title: "Setup", href: "setup.html", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-1-3-2 .5-1.5-1.5.5-2-3-1-1 2h-2l-1-2-3 1 .5 2L5 7.5 3 7l-1 3 2 1v2l-2 1 1 3 2-.5L6.5 17 6 19l3 1 1-2h2l1 2 3-1-.5-2 1.5-1.5 2 .5 1-3-2-1z", help: "Cameras, ATEM, Planning Center, OBS, access and status" },
 ];
@@ -30,6 +31,7 @@ export function topBar(current) {
     <span id="linkPill" class="linkpill">…</span>
     <span class="grow"></span>
     <div id="onAir" class="onairbox" hidden title="From the ATEM: what's on program (Live) and preview (Next)"></div>
+    <div id="upNext" class="upnext" hidden title="From Backstage (ProPresenter and the Planning Center plan)"></div>
     <div id="camTally" class="camtally"></div>`;
   document.body.prepend(bar);
   return bar;
@@ -39,6 +41,7 @@ export function topBar(current) {
 export function showStatus(state) {
   const pill = document.querySelector("#linkPill");
   if (!pill) return;
+  if (state) operatorTabs(state);
   if (!state) { pill.textContent = "Offline"; pill.className = "linkpill bad"; return; }
   const down = state.cameras.filter((c) => !c.online).map((c) => c.name);
   const atemDown = state.atem && !state.atem.online;
@@ -49,6 +52,13 @@ export function showStatus(state) {
   const airHtml = a?.online && a.program ? `<span class="air live"><b>LIVE</b>${esc(a.program.name)}</span>${a.preview ? `<span class="air pv"><b>NEXT</b>${esc(a.preview.name)}</span>` : ""}` : "";
   if (air.dataset.html !== airHtml) { air.innerHTML = airHtml; air.dataset.html = airHtml; }
   air.hidden = !airHtml;
+  // Up next in the service (Backstage): "Up Next: Sermon – Pastor Josh".
+  const sv = state.service, nx = sv?.state === "connected" ? sv.next : null;
+  const who = (it) => it?.leaders?.length ? it.leaders.map((l) => (l.prefix ? `${l.prefix} ${l.short}` : l.name)).join(", ") : "";
+  const upHtml = nx ? `<span class="air nx"><b>UP NEXT</b>${esc(nx.title)}${who(nx) ? ` <em>– ${esc(who(nx))}</em>` : ""}</span>` : "";
+  const up = document.querySelector("#upNext");
+  if (up.dataset.html !== upHtml) { up.innerHTML = upHtml; up.dataset.html = upHtml; up.title = sv?.now ? `On now: ${sv.now.title}${who(sv.now) ? ` – ${who(sv.now)}` : ""}` : "From Backstage"; }
+  up.hidden = !upHtml;
   // Small live pictures of each camera, top right, with LIVE / NEXT (as in Churchfront). Operate
   // has the big picture, so there it's just the tally. Click one to go to Operate.
   const box = document.querySelector("#camTally");
@@ -60,6 +70,20 @@ export function showStatus(state) {
       ${c.live ? '<b class="tag">LIVE</b>' : c.preview ? '<b class="tag">NEXT</b>' : ""}${c.tracking ? '<i class="lamp"></i>' : ""}
       <span>${esc(c.name)}</span></a>`).join("");
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; refreshMonitors(); }
+}
+
+// Operator mode: only the tabs that are allowed (Setup stays, to turn it off). A page that isn't
+// allowed goes back to Operate.
+const TAB_ALLOW = { scan: "scan", match: "match", switcher: "switcher" };
+function operatorTabs(state) {
+  const o = state.operator;
+  const allowed = (id) => !o?.on || !TAB_ALLOW[id] || o.allow[TAB_ALLOW[id]];
+  for (const a of document.querySelectorAll(".topbar .tabs a")) {
+    const id = PAGES.find((p) => a.getAttribute("href").startsWith(p.href))?.id;
+    a.hidden = !allowed(id) || (id === "switcher" && !state.switcher);
+  }
+  document.body.classList.toggle("operator", !!o?.on);
+  if (!allowed(page)) location.replace("index.html");
 }
 
 // Refresh the small pictures about once a second while the page is showing.

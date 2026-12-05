@@ -72,6 +72,8 @@ export async function fakeObs(cam, { password = "obspass" } = {}) {
           const ok = (responseData) => sendText({ op: 7, d: { requestType: t, requestId, requestStatus: { result: true, code: 100 }, responseData } });
           if (t === "GetInputList") ok({ inputs: [{ inputName: "ATEM Multiview", inputKind: "av_capture_input" }, { inputName: "Mic", inputKind: "coreaudio_input_capture" }] });
           else if (t === "GetSceneList") ok({ scenes: [{ sceneName: "Live" }] });
+          else if (t === "GetRecordStatus") ok({ outputActive: !!obs.recording });
+          else if (t === "CreateRecordChapter") { (obs.chapters ??= []).push(rd?.chapterName); ok({}); }
           else if (t === "GetSourceScreenshot") {
             const g = ptzGray(cam.color).map(enc), ref = [0.2, 0.2, 0.2].map(enc);
             // 320x180: Canon tile on the left, PTZ tile on the right, dark borders.

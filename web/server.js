@@ -6,6 +6,7 @@ import http from "node:http";
 import fs from "node:fs";
 import crypto from "node:crypto";
 import path from "node:path";
+import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { Visca } from "./lib/visca.js";
 import { cameraGet, cameraRequest } from "./lib/http.js";
@@ -16,6 +17,7 @@ import { Atem } from "./lib/atem.js";
 import { NdiTally } from "./lib/ndi-tally.js";
 import { Obs } from "./lib/obs.js";
 import { Pco, okPhoto } from "./lib/pco.js";
+import { Backstage } from "./lib/backstage.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG = process.env.CAMERA_CONTROL_CONFIG || path.join(here, "config.json");
@@ -49,7 +51,7 @@ const live = new Map(); // id -> { cam, visca, tracking, lastTrackReply, driveTi
 const log = [];
 function note(s) { log.unshift(`${new Date().toLocaleTimeString()}  ${s}`); log.length = Math.min(log.length, 100); console.log(s); }
 
-// ---------- ATEM (read only: which input is on program, for tally and the Live rule) ----------
+// ---------- ATEM: which input is on program (tally, the Live rule), and the Switcher tab ----------
 
 let atem = null;
 function startAtem() {
@@ -299,7 +301,7 @@ async function readBody(req) {
 }
 const publicCam = (l) => ({
   id: l.cam.id, name: l.cam.name, host: l.cam.host, online: l.visca.online,
-  tracking: l.tracking, shots: l.cam.shots.map((s) => ({ name: s.name, preset: s.preset, position: s.position ?? s.at ?? null, scanned: !!s.scanned, kind: s.kind ?? "one", members: s.members ?? null, person: s.person ?? null, look: s.look ?? null, size: s.size ?? null, thumb: s.thumbAt ?? null })),
+  tracking: l.tracking, shots: l.cam.shots.map((s) => ({ name: s.name, preset: s.preset, position: s.position ?? s.at ?? null, scanned: !!s.scanned, kind: s.kind ?? "one", members: s.members ?? null, person: s.person ?? null, look: s.look ?? null, size: s.size ?? null, thumb: s.thumbAt ?? null, standIn: s.standIn ?? null })),
   hasLogin: !!l.login?.user, video: !!l.video, calibration: l.cam.calibration ?? null,
   atemInput: l.cam.atemInput ?? null, live: onLive(l), preview: onPreview(l), tally: l.cam.tally !== false,
   liveGuard: l.cam.liveGuard !== false,
@@ -323,6 +325,11 @@ const routes = {
     // For the Setup sidebar's status dots.
     obs: { state: obs.state, set: !!config.obs },
     pco: { set: pcoSet },
+    // Where we are in the service (Backstage) and this week's people (Planning Center).
+    service: serviceSummary(),
+    week: weekSummary(),
+    operator: operatorPublic(),
+    switcher: !!(config.atem?.host && config.atem.control !== false),
     detection: vendor.ready() ? "ready" : vendor.pending ? "downloading" : vendor.error ? `unavailable: ${vendor.error}` : "missing" }),
   // How fast the joystick, zoom and arrow keys move the cameras (0.25 slow and fine, 1 normal,
   // 2 fast), as in Churchfront's speed dial. Shared by every browser; the page applies it.
@@ -571,7 +578,7 @@ const routes = {
   // still with a Canon camera in it (the multiview has every camera at once). Read-only.
   "GET /api/obs": async () => {
     const o = config.obs ?? {};
-    const out = { host: o.host ?? "127.0.0.1", port: o.port ?? 4455, source: o.source ?? "", hasPassword: !!(await getPassword("obs")), state: obs.state, sources: null };
+    const out = { host: o.host ?? "127.0.0.1", port: o.port ?? 4455, source: o.source ?? "", chapters: o.chapters !== false, hasPassword: !!(await getPassword("obs")), state: obs.state, sources: null };
     if (await obsUp()) { try { out.sources = await obs.sources(); } catch (e) { out.error = e.message; } }
     out.state = obs.state; out.version = obs.version;
     return out;
@@ -581,6 +588,7 @@ const routes = {
     if (b.host !== undefined) o.host = String(b.host).trim() || "127.0.0.1";
     if (b.port !== undefined) o.port = Math.max(1, Math.min(65535, Number(b.port) || 4455));
     if (b.source !== undefined) o.source = String(b.source).slice(0, 200);
+    if (b.chapters !== undefined) o.chapters = !!b.chapters;
     if (typeof b.password === "string" && b.password) await setPassword("obs", b.password);
     if (b.forgetPassword) await deletePassword("obs");
     saveConfig();
@@ -621,7 +629,7 @@ const routes = {
   // ---------- Planning Center: who's serving on the next plan (read-only) ----------
   "GET /api/pco": async () => {
     const c = config.pco ?? {};
-    const out = { configured: false, serviceTypeId: c.serviceTypeId ?? "", positions: c.positions ?? ["Vocals"], serviceTypes: null, plan: null, people: null };
+    const out = { configured: false, serviceTypeId: c.serviceTypeId ?? "", positions: c.positions ?? ["Vocals"], includeLeaders: c.includeLeaders !== false, serviceTypes: null, plan: null, people: null };
     const pco = await pcoClient();
     if (!pco) return out;
     out.configured = true;
@@ -643,17 +651,138 @@ const routes = {
     if (b.forget) { await deletePassword("pco-app-id"); await deletePassword("pco-secret"); }
     if (b.serviceTypeId !== undefined) c.serviceTypeId = String(b.serviceTypeId).replace(/\D/g, "");
     if (Array.isArray(b.positions)) c.positions = b.positions.map((x) => String(x).slice(0, 60)).slice(0, 30);
+    if (b.leaders !== undefined) c.includeLeaders = !!b.leaders;
+    saveConfig();
+    refreshWeek().catch(() => {});
+    return { ok: true };
+  },
+
+  // ---------- Backstage (where we are in the service) and this week's people ----------
+  "GET /api/backstage": () => ({ url: config.backstage?.url ?? "", ...(serviceSummary() ?? { state: "not set up" }) }),
+  "POST /api/backstage/setup": async (_, b) => {
+    const url = String(b.url ?? "").trim().replace(/\/+$/, "");
+    if (url && !/^https?:\/\/[A-Za-z0-9.\-]+(:\d+)?$/.test(url)) return { ok: false, error: "Use an address like http://192.168.1.20:8080" };
+    config.backstage = url ? { url } : undefined;
+    saveConfig();
+    backstage.set(url);
+    if (url) await backstage.poll();
+    return { ok: backstage.state === "connected" || !url, state: backstage.state };
+  },
+  // Looks for Backstage on this network (it answers /api/health with a bootId), ports 8080/8090.
+  "POST /api/backstage/find": async () => {
+    const mine = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === "IPv4" && !i.internal).map((i) => i.address);
+    const found = [];
+    await Promise.all(mine.flatMap((ip) => {
+      const base = ip.split(".").slice(0, 3).join(".");
+      return Array.from({ length: 254 }, (_, i) => `${base}.${i + 1}`).flatMap((h) => [8080, 8090].map(async (port) => {
+        if (h === ip && port === PORT) return;
+        try {
+          const r = await fetch(`http://${h}:${port}/api/health`, { signal: AbortSignal.timeout(1500) });
+          const j = await r.json();
+          if (j?.bootId && "version" in j) found.push(`http://${h}:${port}`);
+        } catch {}
+      }));
+    }));
+    return { ok: true, found };
+  },
+  "POST /api/week/refresh": async () => { await refreshWeek(); return { ok: !week.error, error: week.error }; },
+  "POST /api/week/settings": (_, b) => {
+    const c = (config.pco ??= {});
+    if (Array.isArray(b.positions)) c.positions = b.positions.map((x) => String(x).slice(0, 60)).filter(Boolean).slice(0, 30);
+    if (b.leaders !== undefined) c.includeLeaders = !!b.leaders;
+    saveConfig();
+    return { ok: true };
+  },
+  // Someone who isn't on stage at soundcheck (a speaking pastor): their shot is a place shot
+  // (e.g. Podium) until they've been seen there. Follow then follows whoever is at that spot,
+  // and the first time it does, it remembers what they look like (shot/look).
+  "POST /api/cam/:id/shot/standin": (l, b) => {
+    const spot = l.cam.shots.find((x) => x.name === b.spot && (x.position || x.at));
+    if (!spot) return { ok: false, error: `No shot called "${b.spot}".` };
+    const name = String(b.name || "").trim().slice(0, 40);
+    const personId = String(b.personId ?? "").replace(/\D/g, "").slice(0, 20);
+    if (!name || !personId) return { ok: false, error: "Who is it for?" };
+    const p = spot.position ?? spot.at;
+    const shot = { name, position: { pan: int16(p.pan), tilt: int16(p.tilt), zoom: Math.max(0, Math.round(Number(p.zoom) || 0)) }, standIn: spot.name,
+      person: { id: personId, position: String(b.positions ?? "").slice(0, 60), ...(okPhoto(b.photo) ? { photo: b.photo } : {}) } };
+    l.cam.shots = l.cam.shots.filter((x) => x.person?.id !== personId && x.name.toLowerCase() !== name.toLowerCase()).concat(shot);
+    saveConfig();
+    note(`${l.cam.name}: ${name} will use the "${spot.name}" spot until they're seen there`);
+    return { ok: true, shot };
+  },
+  // What a person looks like, learnt when they were first followed at their stand-in spot.
+  "POST /api/cam/:id/shot/look": (l, b) => {
+    const s = l.cam.shots.find((x) => x.name === b.name);
+    if (!s) return { ok: false, error: `No shot "${b.name}".` };
+    const hist = (h) => Array.isArray(h) && h.length <= 32 && h.every((v) => typeof v === "number" && v >= 0 && v <= 1) ? h.map((v) => +v.toFixed(4)) : null;
+    if (!b.look || !hist(b.look.top)) return { ok: false, error: "No look." };
+    s.look = { top: hist(b.look.top), ...(hist(b.look.hair) ? { hair: hist(b.look.hair) } : {}) };
+    if (["shoulders", "waist", "full"].includes(b.size)) s.size = b.size;
+    if (b.position) s.position = { pan: int16(b.position.pan), tilt: int16(b.position.tilt), zoom: Math.max(0, Math.round(Number(b.position.zoom) || 0)) };
+    if (s.standIn) { note(`${l.cam.name}: learnt what ${s.name} looks like (was using the "${s.standIn}" spot)`); delete s.standIn; }
     saveConfig();
     return { ok: true };
   },
 
-  "GET /api/setup": () => ({ atemHost: config.atem?.host ?? "", cameras: config.cameras.map((c) => ({ id: c.id, name: c.name, host: c.host, viscaPort: c.viscaPort ?? 5678, user: c.user ?? "", hasPassword: !!live.get(c.id)?.login?.pass, atemInput: c.atemInput ?? "", tally: c.tally !== false })) }),
+  // ---------- Switcher tab: controls the ATEM (allowed in Setup → ATEM) ----------
+  "GET /api/switcher": () => {
+    if (!config.atem?.host) return { ok: false, error: "Set the ATEM's address in Setup → ATEM." };
+    if (config.atem.control === false) return { ok: false, error: "Switching is turned off in Setup → ATEM." };
+    return { ok: true, ...(atem?.panel() ?? { online: false }) };
+  },
+  "POST /api/switcher": (_, b) => {
+    if (!atem || config.atem?.control === false) return { ok: false, error: "Switching is turned off in Setup → ATEM." };
+    if (!atem.online) return { ok: false, error: "The ATEM isn't answering." };
+    const me = Math.max(0, Math.min(3, Math.round(Number(b.me) || 0)));
+    const n = (v) => Math.round(Number(v) || 0);
+    const cmds = {
+      program: () => atem.setProgram(n(b.source), me), preview: () => atem.setPreview(n(b.source), me),
+      cut: () => atem.cut(me), auto: () => atem.auto(me), ftb: () => atem.fadeToBlack(me),
+      position: () => atem.setPosition(Number(b.value), me), style: () => atem.setStyle(n(b.value), me),
+      next: () => atem.setNextSelection(n(b.value), me), rate: () => atem.setMixRate(n(b.value), me),
+      key: () => atem.setKeyOnAir(n(b.keyer), !!b.on, me), dsk: () => atem.setDSKOnAir(n(b.dsk), !!b.on),
+      dskTie: () => atem.setDSKTie(n(b.dsk), !!b.on), dskAuto: () => atem.dskAuto(n(b.dsk)),
+      aux: () => atem.setAux(n(b.aux), n(b.source)), macro: () => atem.runMacro(n(b.macro)), stopMacro: () => atem.stopMacro(),
+    };
+    const fn = cmds[b.cmd];
+    if (!fn) return { ok: false, error: `Unknown switcher command "${b.cmd}".` };
+    const ok = fn();
+    if (["program", "cut", "auto", "ftb"].includes(b.cmd)) note(`Switcher: ${b.cmd}${b.cmd === "program" ? ` ${atem.s.inputs.get(n(b.source))?.long ?? n(b.source)}` : ""}`);
+    return { ok: ok !== false };
+  },
+
+  // ---------- Operator mode ----------
+  // A locked-down Camera Control for volunteers: Setup can't be changed, and only what's
+  // allowed here shows. Turning it off needs the access password (from any browser).
+  "POST /api/operator": async (_, b, req) => {
+    const o = (config.operator ??= { on: false, allow: { ...OPERATOR_DEFAULTS } });
+    if (b.allow && typeof b.allow === "object") {
+      if (o.on) return { ok: false, error: "Turn operator mode off first." };
+      for (const k of Object.keys(OPERATOR_DEFAULTS)) if (k in b.allow) o.allow[k] = !!b.allow[k];
+    }
+    if (b.on === true && !o.on) {
+      if (!access.hasPassword()) return { ok: false, error: "Set an access password first (Setup → Access): it's what turns operator mode off." };
+      o.on = true; note("Operator mode on");
+    } else if (b.on === false && o.on) {
+      const addr = req?.socket?.remoteAddress || "";
+      if (access.limited(addr)) return { ok: false, error: "Too many wrong passwords. Wait a few minutes." };
+      if (!access.check(b.password, addr)) { note(`Wrong password to leave operator mode from ${addr}`); return { ok: false, error: "Wrong password." }; }
+      o.on = false; note("Operator mode off");
+    }
+    saveConfig();
+    return { ok: true, operator: operatorPublic() };
+  },
+
+  "GET /api/setup": () => ({ atemHost: config.atem?.host ?? "", atemControl: config.atem?.control !== false, cameras: config.cameras.map((c) => ({ id: c.id, name: c.name, host: c.host, viscaPort: c.viscaPort ?? 5678, user: c.user ?? "", hasPassword: !!live.get(c.id)?.login?.pass, atemInput: c.atemInput ?? "", tally: c.tally !== false })) }),
   // Each Setup section saves its own part: cameras, or the ATEM address.
   "POST /api/setup": async (_, b) => {
-    if (b.atemHost !== undefined && !Array.isArray(b.cameras)) {
-      const atemHost = String(b.atemHost ?? "").trim();
-      config.atem = /^[A-Za-z0-9.\-]*$/.test(atemHost) && atemHost ? { host: atemHost } : undefined;
-      saveConfig(); startAtem();
+    if ((b.atemHost !== undefined || b.atemControl !== undefined) && !Array.isArray(b.cameras)) {
+      if (b.atemHost !== undefined) {
+        const atemHost = String(b.atemHost ?? "").trim();
+        config.atem = /^[A-Za-z0-9.\-]*$/.test(atemHost) && atemHost ? { ...config.atem, host: atemHost } : undefined;
+      }
+      if (b.atemControl !== undefined && config.atem) config.atem.control = !!b.atemControl;
+      saveConfig(); if (b.atemHost !== undefined) startAtem();
       return { ok: true };
     }
     const old = new Map(config.cameras.map((c) => [c.id, c]));
@@ -671,7 +800,7 @@ const routes = {
     config.cameras = next;
     if (b.atemHost !== undefined) {
       const atemHost = String(b.atemHost ?? "").trim();
-      config.atem = /^[A-Za-z0-9.\-]*$/.test(atemHost) && atemHost ? { host: atemHost } : undefined;
+      config.atem = /^[A-Za-z0-9.\-]*$/.test(atemHost) && atemHost ? { ...config.atem, host: atemHost } : undefined;
     }
     saveConfig();
     await startCameras();
@@ -717,6 +846,98 @@ async function pcoClient() {
   return pcoSet ? new Pco(id, secret) : null;
 }
 pcoClient().catch(() => {});
+
+// ---------- Backstage, this week's people, OBS chapters ----------
+const backstage = new Backstage(note);
+backstage.set(config.backstage?.url);
+function serviceSummary() {
+  const s = backstage.summary();
+  if (!s) return null;
+  const { leaders, ...rest } = s;
+  void leaders;
+  return rest;
+}
+// This week's people: Planning Center's next plan, those in the on-stage positions (Setup →
+// Planning Center; Vocals by default) plus anyone leading an item (from Backstage, e.g. the
+// speaking pastor). Refreshed every 10 minutes.
+let week = { at: 0, plan: null, people: [], all: [], error: null };
+async function refreshWeek() {
+  const out = { at: Date.now(), plan: null, people: [], all: [], error: null };
+  try {
+    const pco = await pcoClient();
+    if (pco) {
+      const c = config.pco ?? {};
+      let st = c.serviceTypeId;
+      if (!st) { const types = await pco.serviceTypes(); st = types.find((t) => /sunday/i.test(t.name))?.id || types[0]?.id; }
+      if (st) {
+        out.plan = await pco.nextPlan(st);
+        if (out.plan) out.all = await pco.people(st, out.plan.id);
+      }
+    }
+  } catch (e) { out.error = e.message; }
+  week = out;
+}
+function weekSummary() {
+  if (!pcoSet && !backstage.url) return null;
+  const c = config.pco ?? {};
+  const pos = c.positions ?? ["Vocals"];
+  const people = new Map();
+  for (const p of week.all) if (!pos.length || p.positions.some((x) => pos.includes(x))) people.set(String(p.personId), { personId: String(p.personId), name: p.name, photo: p.photo, positions: p.positions, leads: [] });
+  const bs = backstage.summary();
+  if (c.includeLeaders !== false && bs?.leaders) {
+    const byId = new Map(week.all.map((p) => [String(p.personId), p]));
+    for (const item of backstage.dash?.plan?.items ?? []) for (const ld of (item.leaders ?? [])) {
+      if (!ld.personId) continue;
+      const id = String(ld.personId), known = byId.get(id);
+      const e = people.get(id) ?? { personId: id, name: known?.name ?? ld.name, photo: known?.photo ?? (okPhoto(ld.photo) ? ld.photo : null), positions: known?.positions ?? [], leads: [] };
+      if (!e.leads.includes(item.title)) e.leads.push(item.title);
+      people.set(id, e);
+    }
+  }
+  return { plan: week.plan ? { title: week.plan.title, dates: week.plan.dates } : bs?.plan ? { title: bs.plan.title, dates: bs.plan.dates } : null,
+    people: [...people.values()], error: week.error, at: week.at, positions: pos };
+}
+refreshWeek().catch(() => {});
+setInterval(() => refreshWeek().catch(() => {}), 10 * 60_000).unref();
+
+// OBS chapter markers: a chapter in the recording at each new service item (OBS 30.2+, with
+// the recording format set to Hybrid MP4). Only while OBS is recording.
+let chapterWarned = false;
+backstage.on("change", async (where, was) => {
+  if (!where.now || where.now.id === was.now?.id) return;
+  if (!config.obs || config.obs.chapters === false) return;
+  try {
+    if (!(await obsUp())) return;
+    const st = await obs.request("GetRecordStatus");
+    if (!st.outputActive) return;
+    const name = String(where.now.title || "Item").slice(0, 100);
+    await obs.request("CreateRecordChapter", { chapterName: name });
+    note(`OBS: chapter "${name}" added to the recording`);
+    chapterWarned = false;
+  } catch (e) {
+    if (!chapterWarned) note(`OBS: couldn't add a chapter (${e.message}). Chapters need OBS 30.2+ recording as Hybrid MP4.`);
+    chapterWarned = true;
+  }
+});
+
+// ---------- operator mode ----------
+const OPERATOR_DEFAULTS = { scan: false, phone: true, match: false, switcher: true, saveShots: true, deleteShots: false, liveWarning: false };
+const operatorPublic = () => ({ on: !!config.operator?.on, allow: { ...OPERATOR_DEFAULTS, ...(config.operator?.allow ?? {}) } });
+/** Why operator mode refuses this request, or null. */
+function operatorBlocks(method, key) {
+  const o = operatorPublic();
+  if (!o.on || method !== "POST") return null;
+  const a = o.allow;
+  const setup = ["POST /api/setup", "POST /api/obs/setup", "POST /api/pco/setup", "POST /api/backstage/setup", "POST /api/backstage/find", "POST /api/week/settings", "POST /api/access-password",
+    "POST /api/cam/:id/calibration", "POST /api/cam/:id/tally-test", "POST /api/cam/:id/track-settings/advanced"];
+  if (setup.includes(key)) return "Setup is locked in operator mode.";
+  if (!a.saveShots && ["POST /api/cam/:id/shot/save", "POST /api/cam/:id/shot/put", "POST /api/cam/:id/shot/standin"].includes(key)) return "Saving shots is off in operator mode.";
+  if (!a.deleteShots && key === "POST /api/cam/:id/shot/delete") return "Deleting shots is off in operator mode.";
+  if (!a.liveWarning && key === "POST /api/cam/:id/live-guard") return "The Live warning can't be changed in operator mode.";
+  if (!a.match && ["POST /api/cam/:id/color", "POST /api/cam/:id/look/save", "POST /api/cam/:id/look/delete"].includes(key)) return "Match Color is off in operator mode.";
+  if (!a.switcher && key === "POST /api/switcher") return "The switcher is off in operator mode.";
+  return null;
+}
 async function obsUp() {
   const o = config.obs ?? {};
   return obs.connect(o.host || "127.0.0.1", o.port || 4455, (await getPassword("obs")) || "");
@@ -765,7 +986,7 @@ const server = http.createServer(async (req, res) => {
       // Signing in with the password is the one call allowed without the key.
       if (req.method === "POST" && url.pathname === "/api/login") return login(req, res);
       if (KEY && !sameKey(given, KEY) && !access.valid(given)) return send(res, 401, { error: "Access key needed.", password: access.hasPassword() });
-      if (req.method === "POST" && url.pathname === "/api/access-password") return changePassword(req, res, given);
+      if (req.method === "POST" && url.pathname === "/api/access-password") { if (operatorPublic().on) return send(res, 200, { ok: false, operator: true, error: "Setup is locked in operator mode." }); return changePassword(req, res, given); }
       if (req.method === "POST" && url.pathname === "/api/logout") { access.signOut(given); return send(res, 200, { ok: true }); }
       if (parts[1] === "cam" && parts[3] === "snapshot" && req.method === "GET") {
         const l = camOr404(parts[2], res); if (l) await snapshot(l, res); return;
@@ -803,9 +1024,11 @@ const server = http.createServer(async (req, res) => {
       const key = `${req.method} /api/${parts[1] === "cam" ? `cam/:id/${parts.slice(3).join("/")}` : parts.slice(1).join("/")}`;
       const fn = routes[key];
       if (!fn) return send(res, 404, { error: "Not found" });
+      const blocked = operatorBlocks(req.method, key);
+      if (blocked) return send(res, 200, { ok: false, operator: true, error: blocked });
       const body = req.method === "POST" ? await readBody(req) : {};
       if (parts[1] === "cam") { const l = camOr404(parts[2], res); if (!l) return; return send(res, 200, await fn(l, body)); }
-      return send(res, 200, await fn(null, body));
+      return send(res, 200, await fn(null, body, req));
     }
     // Person detection files, downloaded once and checked (lib/vendor.js).
     if (parts[0] === "vendor") {

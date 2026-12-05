@@ -96,6 +96,12 @@ export class Access {
     this.save();
     return token;
   }
+  /** The right password? (counts wrong tries like signIn, but makes no sign-in token) */
+  check(pw, addr) {
+    if (this.limited(addr) || !checkPassword(pw, this.stored())) { this.fails.get(addr)?.push(Date.now()); return false; }
+    this.fails.delete(addr);
+    return true;
+  }
   signOut(token) { if (this.sessions.delete(this.digest(token))) this.save(); }
   valid(token) { return !!token && this.sessions.has(this.digest(token)); }
   digest(t) { return crypto.createHash("sha256").update(String(t)).digest("base64url"); }

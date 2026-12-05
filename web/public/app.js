@@ -1,5 +1,5 @@
 import { api, camCaller, esc, getKey, $ } from "./client.js";
-import { findAndFollow, followKeeping, closeUp } from "./finder.js";
+import { findAndFollow, followKeeping, closeUp, personNearMiddle, looks, detector } from "./finder.js";
 import { SHOT_SIZES } from "./shotmath.js";
 import { topBar, showStatus } from "./shell.js";
 
@@ -50,24 +50,54 @@ function render() {
   // there, Follow under it. Two-person shots the same, with both. Places as picture tiles:
   // tap to go there. A blinking green light marks who's being followed.
   const isPerson = (s) => !!(s.person || s.look || (s.scanned && s.kind !== "two"));
-  const people = c.shots.filter((s) => isPerson(s) || s.kind === "two");
+  // This week's people (Planning Center): only their shots show; last week's stay saved, hidden.
+  const wk = state.week, weekIds = wk?.at && !wk.error ? new Set(wk.people.map((p) => p.personId)) : null;
+  const thisWeek = (s) => !weekIds || !s.person?.id || weekIds.has(String(s.person.id));
+  const shotOf = (id) => c.shots.find((s) => String(s.person?.id ?? "") === id);
+  const people = c.shots.filter((s) => (isPerson(s) || s.kind === "two") && s.kind !== "move")
+    .filter((s) => s.kind === "two" ? (s.members ?? []).every((m) => { const x = c.shots.find((y) => y.name === m); return !x || thisWeek(x); }) : thisWeek(s));
+  // Where we are in the service (Backstage): who leads the item on now, and the one up next.
+  const sv = state.service?.state === "connected" ? state.service : null;
+  const ids = (it) => new Set((it?.leaders ?? []).map((l) => l.personId).filter(Boolean));
+  const nowIds = ids(sv?.now), nextIds = ids(sv?.next);
+  const names = (it) => new Set((it?.leaders ?? []).map((l) => l.name.toLowerCase()));
+  const nowNames = names(sv?.now), nextNames = names(sv?.next);
+  const cue = (s) => {
+    const id = String(s.person?.id ?? ""), nm = s.name.toLowerCase();
+    if ((id && nowIds.has(id)) || nowNames.has(nm)) return "now";
+    if ((id && nextIds.has(id)) || nextNames.has(nm)) return "next";
+    return "";
+  };
   const places = c.shots.filter((s) => !isPerson(s) && s.kind !== "two" && s.kind !== "move");
   const following = c.tracking ? c.following : null;
   const avatar = (s) => s?.person?.photo ? `<img src="${esc(s.person.photo)}" alt="" referrerpolicy="no-referrer">` : SILHOUETTE;
   const faces = people.map((s) => {
     const pair = s.kind === "two" ? (s.members ?? []).map((m) => c.shots.find((x) => x.name === m)) : null;
     return `
-    <div class="face ${s.name === lastGo ? "on" : ""} ${s.name === following ? "tracked" : ""}">
-      <button class="facebtn" data-go="${esc(s.name)}" title="Go to ${esc(s.name)}${s.person?.position ? ` (${esc(s.person.position)})` : ""}">
+    <div class="face ${s.name === lastGo ? "on" : ""} ${s.name === following ? "tracked" : ""} ${cue(s) ? `cue-${cue(s)}` : ""}">
+      <button class="facebtn" data-go="${esc(s.name)}" title="Go to ${esc(s.name)}${s.person?.position ? ` (${esc(s.person.position)})` : ""}${s.standIn ? `. Using the ${esc(s.standIn)} spot until they've been followed there once.` : ""}">
         <span class="av ${pair ? "pair" : ""}">${pair ? pair.map(avatar).join("") : avatar(s)}</span>
         ${s.name === following ? '<i class="lamp tracklamp" title="Being followed"></i>' : ""}
+        ${cue(s) === "now" ? '<b class="cuetag now">ON NOW</b>' : cue(s) === "next" ? '<b class="cuetag next">UP NEXT</b>' : ""}
+        ${s.standIn ? `<b class="spottag" title="Using the ${esc(s.standIn)} spot">${esc(s.standIn)}</b>` : ""}
         <span class="nm">${esc(pair ? s.name : s.name.split(" ")[0])}</span>
       </button>
       <button class="link" data-follow="${esc(s.name)}">${s.name === following ? "Following" : "Follow"}</button>
       <button class="del" data-del="${esc(s.name)}" aria-label="Delete ${esc(s.name)}" title="Delete">×</button>
-    </div>`; }).join("");
+    </div>`; }).join("") +
+    // Scheduled this week but no shot yet: flagged, with a spot to use until they're scanned.
+    (wk?.people ?? []).filter((p) => !shotOf(p.personId)).map((p) => `
+    <div class="face missing ${cue({ person: { id: p.personId }, name: p.name }) ? `cue-${cue({ person: { id: p.personId }, name: p.name })}` : ""}">
+      <button class="facebtn" data-missing="${esc(p.personId)}" title="${esc(p.name)} (${esc([...p.positions, ...p.leads].join(", "))}) has no shot yet. Tap to use a spot until they're scanned.">
+        <span class="av">${p.photo ? `<img src="${esc(p.photo)}" alt="" referrerpolicy="no-referrer">` : SILHOUETTE}</span>
+        <b class="flag" aria-label="No shot yet">!</b>
+        ${cue({ person: { id: p.personId }, name: p.name }) === "now" ? '<b class="cuetag now">ON NOW</b>' : cue({ person: { id: p.personId }, name: p.name }) === "next" ? '<b class="cuetag next">UP NEXT</b>' : ""}
+        <span class="nm">${esc(p.name.split(" ")[0])}</span>
+      </button>
+      <span class="small muted">No shot</span>
+    </div>`).join("");
   if ($("#faces").dataset.html !== faces) { $("#faces").innerHTML = faces; $("#faces").dataset.html = faces; }
-  $("#faces").hidden = !people.length;
+  $("#faces").hidden = !faces.trim();
   const k = getKey();
   const placesHtml = places.map((s) => `
     <div class="place ${s.name === lastGo ? "on" : ""}">
@@ -375,6 +405,8 @@ async function shotClick(e) {
     b.disabled = true; b.textContent = "Going…";
     const r = await camApi("shot/recall", { name: b.dataset.follow, follow: true });
     if (r.ok || r.settled) lastGo = b.dataset.follow;
+    const was = cam()?.shots.find((s) => s.name === b.dataset.follow);
+    if (r.ok && was && !was.look && cam()?.calibration) setTimeout(() => learnLook(was), 2500);
     loadTrackSize(); // Follow sets Keep zoom and Tilt Lock
     if (!r.ok) alert(r.error ? `Went to the shot, but: ${r.error}` : `Went to the shot, but the camera didn't accept the tracking command.\n\n${JSON.stringify(r.tried, null, 1)}`);
   }
@@ -452,7 +484,44 @@ function pickWho(img, scored, shot) {
     d.showModal();
   });
 }
-$("#faces").onclick = shotClick;
+$("#faces").onclick = async (e) => {
+  const m = e.target.closest("[data-missing]");
+  if (!m) return shotClick(e);
+  const p = state.week?.people.find((x) => x.personId === m.dataset.missing);
+  if (p) useSpot(p);
+};
+
+/** Someone with no shot yet (a speaking pastor who isn't at soundcheck): use a place shot as
+ *  their spot until they're followed there once, when their look is learnt. */
+function useSpot(p) {
+  const c = cam(); if (!c) return;
+  const places = c.shots.filter((s) => !s.person && !s.look && !s.scanned && s.kind !== "two" && s.kind !== "move" && (s.position));
+  const d = $("#spotDlg");
+  $("#spotTitle").textContent = `${p.name} has no shot yet`;
+  $("#spotList").innerHTML = places.length
+    ? places.map((s) => `<button class="pillbtn" data-spot="${esc(s.name)}">${esc(s.name)}</button>`).join("")
+    : `<p class="muted">Save a shot of their spot first (aim at the podium, name it, Save shot).</p>`;
+  $("#spotList").onclick = async (e) => {
+    const b = e.target.closest("[data-spot]"); if (!b) return;
+    const r = await camApi("shot/standin", { personId: p.personId, name: p.name, photo: p.photo, positions: [...p.positions, ...p.leads].join(", "), spot: b.dataset.spot });
+    d.close();
+    if (!r.ok) alert(r.error);
+    refresh();
+  };
+  $("#spotCancel").onclick = () => d.close();
+  d.showModal();
+}
+
+/** After following someone at their stand-in spot: remember what they look like, so next time
+ *  Follow can find them even if they've moved. */
+async function learnLook(shot) {
+  try {
+    await detector();
+    const { img, q } = await personNearMiddle(cam().id, { near: { x: 0.5, y: 0.4 } });
+    const look = q && looks(img, q);
+    if (look) { await camApi("shot/look", { name: shot.name, look }); refresh(); }
+  } catch {}
+}
 
 $("#saveShot").onsubmit = async (e) => {
   e.preventDefault();

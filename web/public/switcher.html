@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switcher · Camera Control</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="switchwin">
+<div class="pagetitle"><h1>Switcher</h1><span id="swProduct" class="pill">…</span><span id="swNote" class="muted nomargin"></span></div>
+
+<main class="switchpage">
+  <p id="swOff" class="warn" hidden></p>
+  <div id="swPanel" hidden>
+    <div class="swtop">
+      <section class="swcard">
+        <div class="swbus"><span class="buslabel program">PROGRAM</span><div id="busProgram" class="busrow"></div></div>
+        <div class="swbus"><span class="buslabel preview">PREVIEW</span><div id="busPreview" class="busrow"></div></div>
+      </section>
+      <section class="swcard swtrans">
+        <span class="label">Transition</span>
+        <div class="transgrid">
+          <div class="transcol" id="styles"></div>
+          <div class="transcol">
+            <button class="pbtn big" id="cut">CUT</button>
+            <button class="pbtn big" id="auto">AUTO</button>
+            <button class="pbtn" id="ftb" title="Fade to black">FTB</button>
+          </div>
+          <div class="tbar" id="tbar" title="Drag like the T-bar"><div class="slot"></div><div class="knob" id="tbarKnob"></div></div>
+        </div>
+        <div class="rate"><button class="iconbtn" id="rateDown" title="Shorter mix">−</button><span id="rate">1:00</span><button class="iconbtn" id="rateUp" title="Longer mix">+</button></div>
+      </section>
+    </div>
+    <div class="swbottom">
+      <section class="swcard" id="keysCard" hidden>
+        <span class="label">Keys</span>
+        <div id="keys"></div>
+      </section>
+      <section class="swcard" id="macrosCard" hidden>
+        <span class="label">Macros</span>
+        <div id="macros" class="macrogrid"></div>
+        <button id="stopMacro" class="pillbtn" hidden>Stop the macro</button>
+      </section>
+      <section class="swcard" id="auxCard" hidden>
+        <span class="label">Aux outputs</span>
+        <div id="aux" class="auxgrid"></div>
+      </section>
+    </div>
+  </div>
+</main>
+<script src="switcher.js" type="module"></script>
+</body>
+</html>

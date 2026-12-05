@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#121212">
+<title>Soundcheck · Camera Control</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="phonepage">
+<header class="phonehead">
+  <div><b>Soundcheck</b> <span id="plan" class="muted"></span></div>
+  <span id="camPill" class="pill">…</span>
+</header>
+
+<main class="phonemain">
+  <div class="phonepic"><img id="pic" alt=""><span id="picTag" class="phonetag"></span></div>
+  <p id="msg" class="phonemsg" hidden></p>
+
+  <section id="scanBox" class="phonecard" hidden>
+    <div class="row"><b id="scanTitle">Tap the person</b><button id="scanClose" class="link">Done</button></div>
+    <canvas id="scanPic"></canvas>
+    <p id="scanHint" class="muted small"></p>
+  </section>
+
+  <div class="row phoneactions">
+    <button id="scanAll" class="primary grow">Scan the stage</button>
+    <button id="refresh" class="pillbtn" title="Get this week's people from Planning Center again">↻</button>
+  </div>
+  <p class="muted small">Scan, then tap each person's <b>Find</b> and tap them in the picture. Their shot is framed and saved, ready for the operators.</p>
+
+  <section>
+    <h2 class="phoneh">Needs a shot <span id="needCount" class="pill"></span></h2>
+    <ul id="need" class="phonelist"></ul>
+  </section>
+  <section>
+    <h2 class="phoneh">Ready <span id="readyCount" class="pill"></span></h2>
+    <ul id="ready" class="phonelist"></ul>
+  </section>
+  <p class="muted small"><a href="index.html">Full Camera Control</a> · <a href="scan.html">Stage Scan</a></p>
+</main>
+
+<dialog id="spotDlg" class="dlg">
+  <h3 id="spotTitle"></h3>
+  <p class="muted">Not here for soundcheck? Pick their spot. Follow uses it until they've been followed there once.</p>
+  <div id="spotList" class="row wrap"></div>
+  <div class="row end"><button id="spotCancel" class="pillbtn">Cancel</button></div>
+</dialog>
+<script src="phone.js" type="module"></script>
+</body>
+</html>

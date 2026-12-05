@@ -14,8 +14,10 @@
       <a href="#cameras" data-s="cameras"><i class="dot" id="dot-cameras"></i>Cameras</a>
       <a href="#atem" data-s="atem"><i class="dot" id="dot-atem"></i>ATEM switcher</a>
       <a href="#pco" data-s="pco"><i class="dot" id="dot-pco"></i>Planning Center</a>
+      <a href="#backstage" data-s="backstage"><i class="dot" id="dot-backstage"></i>Backstage</a>
       <a href="#obs" data-s="obs"><i class="dot" id="dot-obs"></i>OBS</a>
       <a href="#access" data-s="access"><i class="dot" id="dot-access"></i>Access</a>
+      <a href="#operator" data-s="operator"><i class="dot" id="dot-operator"></i>Operator mode</a>
       <a href="#status" data-s="status"><i class="dot" id="dot-status"></i>Status</a>
     </nav>
   </aside>
@@ -37,10 +39,11 @@
     <!-- ATEM -->
     <section data-s="atem" hidden>
       <h2 class="pagehead">ATEM switcher</h2>
-      <p class="lead">Where the switcher is. Camera Control only listens to it: for the tally lights, and to protect the camera that's on Live. Switching stays in your ATEM app.</p>
+      <p class="lead">Where the switcher is. It lights the tally, protects the camera that's on Live, and (if you allow it) the Switcher tab switches it like a hardware panel.</p>
       <div class="panel">
         <label class="field">Address<input id="atemHost" placeholder="e.g. 192.168.1.15" autocomplete="off"></label>
         <p id="atemState" class="muted"></p>
+        <label class="check"><input type="checkbox" id="atemControl"> Allow the Switcher tab to switch the ATEM (program, preview, cut, auto, keys, macros)</label>
       </div>
       <div class="row end"><span id="atemMsg" class="muted nomargin"></span><button id="saveAtem" class="primary">Save</button></div>
     </section>
@@ -52,8 +55,9 @@
       <div class="panel">
         <p id="pcoState" class="muted"></p>
         <label class="field">Service type <select id="pcoType"></select></label>
-        <p class="label">Show these positions in Stage Scan</p>
+        <p class="label">On-stage positions: this week's people on the Operate page, the phone page and Stage Scan</p>
         <div id="pcoPositions" class="chips"></div>
+        <label class="check"><input type="checkbox" id="pcoLeaders"> Also anyone leading an item on the plan (from Backstage, e.g. the speaking pastor)</label>
       </div>
       <div class="panel">
         <p class="label">Personal Access Token</p>
@@ -78,9 +82,26 @@
         </div>
         <label class="field">Password<input id="obsPw" type="password" placeholder="OBS WebSocket password" autocomplete="off"></label>
         <label class="field">Source with the ATEM feed<select id="obsSource"></select></label>
+        <label class="check"><input type="checkbox" id="obsChapters"> Add a chapter to the recording at each new service item (from Backstage; OBS 30.2+, recording format Hybrid MP4)</label>
       </div>
       <div class="row end"><span id="obsMsg" class="muted nomargin"></span><button id="obsSave" class="primary">Connect</button></div>
       <p class="help">In OBS: Tools → WebSocket Server Settings → Enable WebSocket server; "Show Connect Info" shows the password. It's kept in the Keychain. Camera Control only reads stills from OBS; it never switches scenes or touches the stream.</p>
+    </section>
+
+    <!-- Backstage -->
+    <section data-s="backstage" hidden>
+      <h2 class="pagehead">Backstage</h2>
+      <p class="lead">GrowPoint Backstage follows ProPresenter through the Planning Center plan. With it, Camera Control knows the item on now and up next, and who leads it: "Up next" shows in the top bar and on that person's shot.</p>
+      <div class="panel">
+        <p id="bsState" class="muted"></p>
+        <div class="row">
+          <label class="field grow">Backstage address<input id="bsUrl" placeholder="http://192.168.1.20:8080" autocomplete="off"></label>
+          <button id="bsFind" class="pillbtn">Find it</button>
+        </div>
+        <div id="bsFound" class="row"></div>
+      </div>
+      <div class="row end"><span id="bsMsg" class="muted nomargin"></span><button id="bsSave" class="primary">Connect</button></div>
+      <p class="help">The same address you open Backstage's dashboard with, without /dashboard. Camera Control only reads Backstage's dashboard state; it never changes anything there.</p>
     </section>
 
     <!-- Access -->
@@ -98,6 +119,28 @@
       </div>
       <button id="signOut" class="pillbtn">Sign out of this browser</button>
       <p class="help">Setting a new password signs out every other browser. If no one can get in, run <code>npm run password</code> in Terminal on the production Mac.</p>
+    </section>
+
+    <!-- Operator mode -->
+    <section data-s="operator" hidden>
+      <h2 class="pagehead">Operator mode</h2>
+      <p class="lead" id="opLead">A simpler, locked-down Camera Control for volunteers. Setup can't be changed while it's on, and only what you tick below is shown. It's turned off with the access password.</p>
+      <div class="panel" id="opAllowBox">
+        <p class="label">In operator mode, allow</p>
+        <div id="opAllow" class="checklist"></div>
+      </div>
+      <div class="panel" id="opOnBox">
+        <button id="opOn" class="primary">Turn operator mode on</button>
+        <p id="opNeedPw" class="warn" hidden>Set an access password first (Access): it's what turns operator mode off.</p>
+      </div>
+      <div class="panel" id="opOffBox" hidden>
+        <p class="label">Operator mode is on</p>
+        <div class="row">
+          <input id="opPw" type="password" placeholder="Access password" autocomplete="current-password">
+          <button id="opOff" class="primary">Turn operator mode off</button>
+        </div>
+        <p id="opMsg" class="warn" hidden></p>
+      </div>
     </section>
 
     <!-- Status -->

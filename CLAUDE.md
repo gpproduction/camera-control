@@ -12,9 +12,31 @@ Camera tools for our church production booth. Two parts live in this repo:
   tracker (`Sources/CameraControl/Tracker.swift`) and Stage Scan framing math
   (`Sources/CameraControl/StageScan.swift`, `ShotMath`). Don't delete it.
 
-Switching is done by a separate ATEM app. This project does not control the ATEM: the web
-app only *listens* to it (`web/lib/atem.js`, hello + acks only) to light the camera's tally
-and to refuse moving a camera that's on program (unless the operator confirms).
+Switching is normally done by a separate ATEM app. Camera Control listens to the ATEM
+(`web/lib/atem.js`) to light the camera's tally and to refuse moving a camera that's on program
+(unless the operator confirms). Since Dec 4 (user's request) it also has a **Switcher tab**
+(`public/switcher.html`, ported from Churchfront's SurfaceView/ATEM.swift): program/preview, cut,
+auto, FTB, T-bar, style, rate, keys, DSKs, macros, aux. Allowed in Setup → ATEM (`atem.control`,
+on by default); commands are only sent from the Switcher tab (`POST /api/switcher`).
+
+**Other links (Dec 4):**
+- **GrowPoint Backstage** (`web/lib/backstage.js`, github.com/gpproduction/backstage, runs at
+  http://192.168.1.100:8080 on the NAS): Camera Control reads its public `GET /api/dashboard`
+  (plan items with Planning Center leaders, ProPresenter's active presentation, live timing) to
+  know the item **on now** and **up next** (same matching as Backstage's `live.js matchItem`).
+  Shown as "UP NEXT: item – leader" in the top bar and as ON NOW / UP NEXT tags on people's shots.
+- **This week's people**: Planning Center's next plan, people in the on-stage positions (Setup →
+  Planning Center, default Vocals) plus item leaders from Backstage (the speaking pastor).
+  Only their person shots show on Operate; others stay saved but hidden. Scheduled people with no
+  shot show as flagged tiles. Someone not at soundcheck gets a **stand-in spot** (`shot/standin`,
+  e.g. Podium); the first Follow there learns their look (`shot/look`).
+- **Soundcheck page** (`public/phone.html`): Stage Scan on a phone: this week's people, scan once,
+  tap Find + tap the person, the shot is framed close (frameOn) and saved with photo and look.
+- **OBS chapter markers**: at each new Backstage item while OBS records (`CreateRecordChapter`,
+  OBS 30.2+, Hybrid MP4). The only change Camera Control makes in OBS.
+- **Operator mode** (Setup → Operator mode): server-enforced lock (`operatorBlocks` in server.js);
+  Setup can't be changed, tabs/saving/deleting/Live warning as allowed; off only with the access
+  password.
 
 ## Hardware
 
