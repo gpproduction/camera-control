@@ -163,6 +163,28 @@ test("save a shot, then follow: tracking off, go there, settle, tracking on", as
   assert.equal((await get("/api/state")).cameras[0].following, null, "and forgets when tracking stops");
 });
 
+test("Companion requests: an Operate page takes them, or the server does the plain version", async () => {
+  // Taken by a page.
+  const r = await post("/api/cam/cam1/request", { kind: "follow", name: "Pastor", from: "Companion" });
+  assert.equal(r.ok, true);
+  const seen = (await get("/api/state")).cameras[0].request;
+  assert.deepEqual([seen.kind, seen.name], ["follow", "Pastor"]);
+  assert.equal((await post("/api/cam/cam1/request/claim", { id: r.id })).ok, true);
+  assert.equal((await post("/api/cam/cam1/request/claim", { id: r.id })).ok, false, "only one page takes it");
+  assert.equal((await get("/api/state")).cameras[0].request, null);
+  await post("/api/cam/cam1/request/done", { id: r.id, message: "done" });
+  // Nobody takes it: after 3 s the server goes to the spot and follows.
+  await post("/api/cam/cam1/tracking", { on: false });
+  assert.equal((await post("/api/cam/cam1/request", { kind: "follow", name: "Nobody" })).ok, false, "unknown shot");
+  await post("/api/cam/cam1/request", { kind: "follow", name: "Pastor" });
+  await wait(4500);
+  const st = (await get("/api/state")).cameras[0];
+  assert.equal(st.request, null);
+  assert.equal(st.following, "Pastor");
+  assert.equal(st.lastShot, "Pastor");
+  await post("/api/cam/cam1/tracking", { on: false });
+});
+
 test("a move the camera ignores (just after tracking stops) is sent again", async () => {
   cam.pan = 0; cam.tilt = 0; cam.ignoreMoves = 1;
   const r = await post("/api/cam/cam1/goto", { pan: 222, tilt: -33, zoom: 100, wait: true });

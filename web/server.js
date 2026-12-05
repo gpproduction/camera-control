@@ -305,6 +305,10 @@ const publicCam = (l) => ({
   liveGuard: l.cam.liveGuard !== false,
   following: l.tracking ? l.following ?? null : null,
   closeMode: !!l.cam.trackPrefs?.close,
+  lastShot: l.lastShot ?? null,
+  trackSize: l.cam.trackPrefs?.close ? "close" : l.trackSize ?? null,
+  tiltLock: l.tiltLock ?? null,
+  request: l.request && !l.request.claimed ? { id: l.request.id, kind: l.request.kind, name: l.request.name, allowLive: l.request.allowLive } : null,
   looks: (l.cam.looks ?? []).map((x) => ({ name: x.name, color: x.color, at: x.at })),
 });
 
@@ -468,6 +472,41 @@ const routes = {
     saveConfig();
     return { ok: true, close: !!b.on };
   },
+  // ---------- requests from Companion (or anything without a browser) ----------
+  // Follow someone and Close need person detection, which runs in the Operate page. So a
+  // request waits for an open Operate page to take it (claim, then done). If none does within
+  // 3 s, the server does the plain version: Follow goes to the person's spot and tracks with
+  // Keep zoom; Close uses the camera's own Close.
+  "POST /api/cam/:id/request": (l, b) => {
+    const kind = ["follow", "close"].includes(b.kind) ? b.kind : null;
+    if (!kind) return { ok: false, error: "kind must be follow or close" };
+    const name = kind === "follow" ? String(b.name ?? "") : null;
+    if (kind === "follow" && !l.cam.shots.some((s) => s.name === name)) return { ok: false, error: `No shot called "${name}".` };
+    const req = { id: crypto.randomUUID(), kind, name, allowLive: !!b.allowLive, at: Date.now(), claimed: false };
+    l.request = req;
+    note(`${l.cam.name}: ${kind === "follow" ? `follow "${name}"` : "Close"} asked for${b.from ? ` by ${String(b.from).slice(0, 20)}` : ""}`);
+    setTimeout(async () => {
+      if (l.request !== req || req.claimed) return;
+      l.request = null;
+      note(`${l.cam.name}: no Operate page open to ${kind === "follow" ? "look for them" : "frame Close"}; doing the plain version`);
+      try {
+        if (kind === "follow") await routes["POST /api/cam/:id/shot/recall"](l, { name, follow: true, allowLive: req.allowLive });
+        else { await setTrackSettings(l, { trackingZoomLevel: "closeup" }); await setTracking(l, true); }
+      } catch (e) { note(`${l.cam.name}: ${e.message}`); }
+    }, 3000);
+    return { ok: true, id: req.id };
+  },
+  "POST /api/cam/:id/request/claim": (l, b) => {
+    if (!l.request || l.request.id !== b.id || l.request.claimed) return { ok: false };
+    l.request.claimed = true;
+    return { ok: true, request: l.request };
+  },
+  "POST /api/cam/:id/request/done": (l, b) => {
+    if (l.request?.id === b.id) l.request = null;
+    if (b.message) note(`${l.cam.name}: ${String(b.message).slice(0, 120)}`);
+    return { ok: true };
+  },
+
   // Start following whoever the camera is framed on now (after Follow found someone who moved).
   "POST /api/cam/:id/follow-here": async (l, b) => {
     const name = b.name ? String(b.name).slice(0, 40) : null;
@@ -507,6 +546,7 @@ const routes = {
         return ok;
       });
     }
+    l.lastShot = s.name;
     note(`${l.cam.name}: go to "${s.name}"${b.follow ? " and follow" : ""}${pos ? "" : " (preset; picture settings put back)"}`);
     if (!b.follow) return { ok: true };
     const settled = await arrived;
@@ -654,7 +694,7 @@ const routes = {
 // says so (allowLive: true, which the page asks for with a confirm), or has turned the Live
 // warning off for that camera (liveGuard: false, the checkbox under the joystick).
 // Changing a Live camera's colour shows too, so it follows the same rule.
-const MOVES = new Set(["drive", "zoom", "home", "goto", "zoom-end", "shot/recall", "color", "look/apply", "follow-here"]);
+const MOVES = new Set(["drive", "zoom", "home", "goto", "zoom-end", "shot/recall", "color", "look/apply", "follow-here", "request"]);
 for (const key of Object.keys(routes)) {
   const what = key.replace("POST /api/cam/:id/", "");
   const moves = key.startsWith("POST /api/cam/:id/") && (MOVES.has(what) || what === "tracking");
@@ -793,7 +833,11 @@ async function pollTracking() {
     l.pollingTrack = true;
     try {
       const r = await cameraRequest(l.cam.host, "/api/v1/control/track", l.login, { port: l.cam.httpPort ?? 80, timeout: 2500 });
-      if (r.status === 200) { const t = JSON.parse(r.body.toString("utf8")).trackMode; if (typeof t === "string") { l.tracking = t !== "off"; if (!l.tracking) l.following = null; } }
+      if (r.status === 200) {
+        const j = JSON.parse(r.body.toString("utf8")), t = j.trackMode;
+        if (typeof t === "string") { l.tracking = t !== "off"; if (!l.tracking) l.following = null; }
+        l.trackSize = j.trackingZoomLevel ?? l.trackSize; l.tiltLock = j.tiltLock ?? l.tiltLock; // for Companion's button lights
+      }
     } catch {} finally { l.pollingTrack = false; }
   }
 }

@@ -1,0 +1,22 @@
+{
+  "$schema": "../node_modules/@companion-module/base/assets/manifest.schema.json",
+  "id": "gpproduction-cameracontrol",
+  "name": "gpproduction-cameracontrol",
+  "shortname": "camcontrol",
+  "description": "Camera Control (GrowPoint Production): go to shots, follow people found by Stage Scan, camera tracking, joystick and zoom",
+  "version": "0.0.0",
+  "license": "MIT",
+  "repository": "git+https://github.com/gpproduction/camera-control.git",
+  "bugs": "https://github.com/gpproduction/camera-control/issues",
+  "maintainers": [{ "name": "GrowPoint Production" }],
+  "legacyIds": [],
+  "runtime": {
+    "type": "node22",
+    "api": "nodejs-ipc",
+    "apiVersion": "0.0.0",
+    "entrypoint": "../src/main.js"
+  },
+  "manufacturer": "GrowPoint Production",
+  "products": ["Camera Control"],
+  "keywords": ["PTZ", "PTZOptics", "camera", "tracking", "church"]
+}

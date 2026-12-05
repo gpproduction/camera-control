@@ -1,0 +1,27 @@
+{
+  "name": "gpproduction-cameracontrol",
+  "version": "1.0.0",
+  "description": "Bitfocus Companion module for Camera Control (GrowPoint Production): shots, Follow, tracking, joystick and zoom for the PTZ cameras",
+  "type": "module",
+  "main": "src/main.js",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "package": "companion-module-build",
+    "check": "node --check src/main.js && node --check src/api.js",
+    "test": "node --import ./test/loader.js --test test/module.test.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gpproduction/camera-control.git"
+  },
+  "engines": {
+    "node": "^22.12"
+  },
+  "dependencies": {
+    "@companion-module/base": "~1.12.1"
+  },
+  "devDependencies": {
+    "@companion-module/tools": "^2.9.1"
+  }
+}

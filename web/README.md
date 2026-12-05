@@ -129,6 +129,16 @@ Camera Control. It reads the camera's RTSP stream (`rtsp://<camera>:554/1`, no l
   held, the camera stops on its own within 0.6 s. Stopping the server stops the camera.
 - **Setup → Status → Check camera** shows which camera commands answer.
 
+## Bitfocus Companion
+
+`../companion/` is a Companion module (Companion 4.0 or newer). Build it with
+`cd companion && npm install && npm run package`, which makes `gpproduction-cameracontrol-1.0.0.tgz`.
+In Companion: **Modules → Import module package**, pick the .tgz, then **Connections → Add**
+"Camera Control" with the Mac's address, port 8080 and the access password. Ready-made buttons are
+under the connection's **Presets**: People (Follow), Shots (Go), Tracking, Move, Status, Looks.
+Follow-someone-who-moved and Close need an Operate page open somewhere (it does the person finding);
+without one, Follow goes to the saved shot and tracks, and Close uses the camera's own close-up.
+
 ## Development
 
 - `npm test` runs the server against a pretend camera (`test/fake-camera.js`).

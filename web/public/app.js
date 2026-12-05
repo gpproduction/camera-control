@@ -24,6 +24,7 @@ function render() {
     return;
   }
   camId = c.id;
+  if (c.request) takeRequest(c);
   // Camera strip: one tile per camera, with its tally. Tap to control that camera.
   const strip = state.cameras.map((x) => `<button class="camtile ${x.id === c.id ? "on" : ""} ${x.live ? "live" : x.preview ? "pv" : ""}" data-cam="${esc(x.id)}">
       <span class="dot ${x.online ? "on" : "bad"}"></span>${esc(x.name)}${x.live ? " <b>LIVE</b>" : x.preview ? " <b>NEXT</b>" : ""}${x.tracking ? ' <i class="lamp"></i>' : ""}</button>`).join("");
@@ -156,9 +157,10 @@ async function tracking(on) {
 $("#trackOn").onclick = () => (cam()?.tracking ? tracking(false) : cam()?.closeMode ? runClose() : tracking(true));
 
 /** Close: our own shoulders-up framing, then follow (the camera's Close leaves too much headroom). */
-async function runClose() {
+async function runClose(remoteAllowLive) {
   const c = cam(); if (!c || closing) return;
-  const ok = liveOk("Frame and move it"); if (!ok.ok) return;
+  const ok = remoteAllowLive === undefined ? liveOk("Frame and move it") : { ok: true, allowLive: !!remoteAllowLive };
+  if (!ok.ok) return;
   closing = true;
   const say = (t) => { $("#trackState").textContent = t; trackSaidUntil = Date.now() + 12000; };
   $("#trackOn span").textContent = "Framing…"; $("#trackOn").disabled = true;
@@ -365,18 +367,8 @@ async function shotClick(e) {
     // A person from Stage Scan: find them even if they've moved, then follow.
     const ok = liveOk("Look for them and move it"); if (!ok.ok) return;
     const label = b.textContent; b.disabled = true; b.textContent = "Looking…";
-    const say = (t) => { $("#followState").hidden = false; $("#followState").textContent = t; };
-    try {
-      if (cam()?.tracking) await tracking(false);
-      const r = await findAndFollow({ cam: cam(), shot, status: say, pick: (img, scored) => pickWho(img, scored, shot), allowLive: ok.allowLive });
-      if (["here", "search", "picked"].includes(r.how)) {
-        const f = await followKeeping({ cam: cam(), name: shot.name, sz: SHOT_SIZES[shot.size] ?? SHOT_SIZES.waist, moved: r.how !== "here", allowLive: ok.allowLive, status: say });
-        say(f.ok ? `Following ${shot.name}${r.how === "here" ? "" : " (found somewhere else on stage)"}${f.tiltLock ? ", with Tilt Lock to keep the headroom" : ""}.` : `Found ${shot.name}, but the camera didn't start tracking.`);
-        if (f.ok) lastGo = shot.name;
-        loadTrackSize();
-      }
-    } catch (err) { say(`Couldn't follow ${shot.name}: ${err.message}`); }
-    finally { b.disabled = false; b.textContent = label; setTimeout(() => { $("#followState").hidden = true; }, 15000); refresh(); }
+    try { await followPerson(shot, ok.allowLive); }
+    finally { b.disabled = false; b.textContent = label; }
     return;
   }
   if (b.dataset.follow) {
@@ -390,6 +382,49 @@ async function shotClick(e) {
   refresh();
 }
 $("#places").onclick = shotClick;
+
+/** Follow a person from Stage Scan: find them (even if they moved), frame, follow. */
+let busyFollowing = false;
+async function followPerson(shot, allowLive) {
+  if (busyFollowing) return { ok: false, message: "Already looking for someone." };
+  busyFollowing = true;
+  const say = (t) => { $("#followState").hidden = false; $("#followState").textContent = t; };
+  let message = "";
+  try {
+    if (cam()?.tracking) await tracking(false);
+    const r = await findAndFollow({ cam: cam(), shot, status: say, pick: (img, scored) => pickWho(img, scored, shot), allowLive });
+    if (["here", "search", "picked"].includes(r.how)) {
+      const f = await followKeeping({ cam: cam(), name: shot.name, sz: SHOT_SIZES[shot.size] ?? SHOT_SIZES.waist, moved: r.how !== "here", allowLive, status: say });
+      message = f.ok ? `Following ${shot.name}${r.how === "here" ? "" : " (found somewhere else on stage)"}${f.tiltLock ? ", with Tilt Lock to keep the headroom" : ""}.` : `Found ${shot.name}, but the camera didn't start tracking.`;
+      say(message);
+      if (f.ok) lastGo = shot.name;
+      loadTrackSize();
+      return { ok: f.ok, message };
+    }
+    return { ok: false, message: $("#followState").textContent };
+  } catch (err) { message = `Couldn't follow ${shot.name}: ${err.message}`; say(message); return { ok: false, message }; }
+  finally { busyFollowing = false; setTimeout(() => { $("#followState").hidden = true; }, 15000); refresh(); }
+}
+
+// Requests from Companion (or anything without a browser) that need person detection: this
+// page takes them, if it's the first to see them.
+let takingRequest = false;
+async function takeRequest(c) {
+  const req = c.request;
+  if (!req || takingRequest || busyFollowing || closing) return;
+  takingRequest = true;
+  try {
+    const claim = await api(`/api/cam/${c.id}/request/claim`, { id: req.id });
+    if (!claim.ok) return;
+    let r = { ok: false, message: "" };
+    if (req.kind === "follow") {
+      const shot = c.shots.find((s) => s.name === req.name);
+      if (shot?.look && shot.position && c.calibration) r = await followPerson(shot, req.allowLive);
+      else { const g = await api(`/api/cam/${c.id}/shot/recall`, { name: req.name, follow: true, allowLive: req.allowLive }); r = { ok: !!g.ok, message: g.ok ? `Following ${req.name}.` : g.error }; }
+    } else if (req.kind === "close") { await runClose(req.allowLive); r = { ok: true, message: $("#trackState").textContent }; }
+    await api(`/api/cam/${c.id}/request/done`, { id: req.id, ok: r.ok, message: `From Companion: ${r.message || (r.ok ? "done" : "didn't work")}` });
+  } finally { takingRequest = false; }
+}
 
 /** Asks the operator to tap the person (Follow wasn't sure who it is). */
 function pickWho(img, scored, shot) {
