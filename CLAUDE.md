@@ -103,6 +103,15 @@ One camera today; more may be added, so keep camera config a list.
   600-count zoom over 10 s took 10.1 s and moved linearly; 400-count pan (drive) over 10 s took
   10.1 s. Not yet judged by eye on the program output (creep could show tiny steps when zoomed
   in). Last run's samples: `web/glide-last.json`.
+  **Focus on moving shots** (user: "focus not remaining on subject", Dec 4). Measured: the
+  camera's focus follows its own zoom curve but sits ~50–90 counts soft the whole zoom, and its
+  autofocus (mode answers 4 after a one-push, 2 auto, 3 manual) doesn't act until the zoom stops
+  (then fixes it over ~2 s); one-push during the zoom is ignored. Zoom and focus share the lens
+  command buffer: a focus command right after a zoom command cancels the zoom, so they alternate.
+  Now: first run of a shot records the camera's zoom→focus curve (`focusCurve`) and one-pushes the
+  end (`focus1`/`focus2`); later runs set manual focus = curve + offset interpolated so both ends
+  are sharp, then restore autofocus and one-push. **Verified Dec 4:** steered focus stayed within
+  ~20 counts of target through a 3886→7001 zoom and ended exactly on the autofocus value.
 - After a camera reboot, the Swift app lost control until restarted. The web app's
   VISCA connection must reconnect on its own.
 
