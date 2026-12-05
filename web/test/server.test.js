@@ -236,3 +236,41 @@ test("the Live rule: a camera on program doesn't move unless the operator says s
   atem.program = 1; atem.sendTally();
   await wait(300);
 });
+
+test("Moving shots: saves two positions, glides between them in about the time asked, can be sped up and stopped", async () => {
+  cam.motion = true; cam.panSign = -1; // this pretend camera counts pan the other way round
+  try {
+    atem.program = 1; atem.sendTally(); await wait(200); // camera not on Live
+    cam.vel = null; cam.pan = 0; cam.tilt = 0; cam.zoom = 1000;
+    const a = await post("/api/cam/cam1/move/save", { name: "Pan across", from: { pan: 0, tilt: 0, zoom: 1000 }, to: { pan: 600, tilt: -60, zoom: 2600 }, seconds: 6 });
+    assert.equal(a.ok, true, a.error);
+    const shot = (await get("/api/state")).cameras[0].shots.find((s) => s.name === "Pan across");
+    assert.equal(shot.kind, "move"); assert.equal(shot.seconds, 6);
+    const t0 = Date.now();
+    assert.equal((await post("/api/cam/cam1/move/run", { name: "Pan across" })).ok, true);
+    await wait(2500);
+    const mid = (await get("/api/state")).cameras[0].moving;
+    assert.ok(mid && mid.progress > 0.2 && mid.progress < 0.7, `part way: ${JSON.stringify(mid)}`);
+    const p = cam.pan;
+    assert.ok(p > 100 && p < 500, `pan part way (${Math.round(p)})`);
+    for (let i = 0; i < 60 && (await get("/api/state")).cameras[0].moving; i++) await wait(200);
+    const took = (Date.now() - t0) / 1000;
+    assert.ok(took > 4.5 && took < 9, `took about 6 s (${took.toFixed(1)})`);
+    await wait(300);
+    assert.ok(Math.abs(cam.pan - 600) <= 6 && Math.abs(cam.tilt + 60) <= 6 && Math.abs(cam.zoom - 2600) <= 60, `ended at position 2 (${Math.round(cam.pan)}, ${Math.round(cam.tilt)}, ${Math.round(cam.zoom)})`);
+    // Backwards, then faster while it runs, then stop.
+    await post("/api/cam/cam1/move/run", { name: "Pan across", reverse: true });
+    await wait(1200);
+    assert.equal((await post("/api/cam/cam1/move/speed", { name: "Pan across", seconds: 3 })).seconds, 3);
+    await wait(800);
+    assert.equal((await post("/api/cam/cam1/move/stop")).was, true);
+    await wait(300);
+    const stopped = cam.pan; await wait(400);
+    assert.ok(Math.abs(cam.pan - stopped) < 2, "stopped moving");
+    assert.equal((await get("/api/state")).cameras[0].moving, null);
+    // It's a move like any other: refused on Live.
+    atem.program = 3; atem.sendTally(); await wait(300);
+    assert.equal((await post("/api/cam/cam1/move/run", { name: "Pan across" })).live, true);
+    atem.program = 1; atem.sendTally(); await wait(200);
+  } finally { cam.motion = false; cam.panSign = 1; await post("/api/cam/cam1/shot/delete", { name: "Pan across" }); }
+});

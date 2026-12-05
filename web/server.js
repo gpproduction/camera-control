@@ -16,6 +16,7 @@ import { Atem } from "./lib/atem.js";
 import { NdiTally } from "./lib/ndi-tally.js";
 import { Obs } from "./lib/obs.js";
 import { Pco, okPhoto } from "./lib/pco.js";
+import { glide, defaultRates } from "./lib/glide.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG = process.env.CAMERA_CONTROL_CONFIG || path.join(here, "config.json");
@@ -215,6 +216,15 @@ async function trackingStopped(l, ms = 2500) {
   await new Promise((r) => setTimeout(r, 300));
 }
 
+const clampSeconds = (v) => Math.max(2, Math.min(600, Math.round(Number(v) || 20)));
+/** Stops a running Moving shot (the operator took over, or started something else). */
+function stopMove(l, why) {
+  if (!l.moving) return;
+  l.moving.ctl.abort();
+  note(`${l.cam.name}: moving shot "${l.moving.name}" stopped (${why})`);
+  l.moving = null;
+}
+
 /** Moves to a position and checks it got there; sends the move again if the camera didn't
  *  take it (it can ignore one, e.g. just after tracking stops). */
 async function moveTo(l, p, fast = false, ms = 10000) {
@@ -299,7 +309,8 @@ async function readBody(req) {
 }
 const publicCam = (l) => ({
   id: l.cam.id, name: l.cam.name, host: l.cam.host, online: l.visca.online,
-  tracking: l.tracking, shots: l.cam.shots.map((s) => ({ name: s.name, preset: s.preset, position: s.position ?? s.at ?? null, scanned: !!s.scanned, kind: s.kind ?? "one", members: s.members ?? null, person: s.person ?? null, look: s.look ?? null, size: s.size ?? null, thumb: s.thumbAt ?? null })),
+  tracking: l.tracking, shots: l.cam.shots.map((s) => ({ name: s.name, preset: s.preset, position: s.position ?? s.at ?? null, scanned: !!s.scanned, kind: s.kind ?? "one", members: s.members ?? null, person: s.person ?? null, look: s.look ?? null, size: s.size ?? null, thumb: s.thumbAt ?? null, ...(s.kind === "move" ? { from: s.from, to: s.to, seconds: s.seconds } : {}) })),
+  moving: l.moving ? { name: l.moving.name, reverse: l.moving.reverse, progress: +l.moving.progress.toFixed(3), stage: l.moving.stage } : null,
   hasLogin: !!l.login?.user, video: !!l.video, calibration: l.cam.calibration ?? null,
   atemInput: l.cam.atemInput ?? null, live: onLive(l), preview: onPreview(l), tally: l.cam.tally !== false,
   liveGuard: l.cam.liveGuard !== false,
@@ -336,6 +347,7 @@ const routes = {
   // Joystick: the page re-sends while held. If it stops hearing from the page (tab closed,
   // network dropped), the camera stops by itself after 600 ms.
   "POST /api/cam/:id/drive": (l, b) => {
+    if ((b.pan || b.tilt) && l.moving) stopMove(l, "joystick");
     const pan = Math.max(-1, Math.min(1, Number(b.pan) || 0)), tilt = Math.max(-1, Math.min(1, Number(b.tilt) || 0));
     l.visca.drive(pan, tilt);
     clearTimeout(l.driveTimer);
@@ -343,18 +355,71 @@ const routes = {
     return { ok: true };
   },
   "POST /api/cam/:id/zoom": (l, b) => {
+    if (b.v && l.moving) stopMove(l, "zoom");
     const v = Math.max(-1, Math.min(1, Number(b.v) || 0));
     l.visca.zoom(v);
     clearTimeout(l.zoomTimer);
     if (v) l.zoomTimer = setTimeout(() => l.visca.zoom(0), 600);
     return { ok: true };
   },
-  "POST /api/cam/:id/stop": (l) => { l.visca.stop(); l.visca.zoom(0); return { ok: true }; },
-  "POST /api/cam/:id/home": (l) => { l.visca.home(); return { ok: true }; },
+  "POST /api/cam/:id/stop": (l) => { stopMove(l, "stop"); l.visca.stop(); l.visca.zoom(0); return { ok: true }; },
+  "POST /api/cam/:id/home": (l) => { stopMove(l, "home"); l.visca.home(); return { ok: true }; },
   "POST /api/cam/:id/focus": (l) => { l.visca.focusOnce(); return { ok: true }; },
   "GET /api/cam/:id/position": async (l) => ({ position: await l.visca.position() }),
 
-  "POST /api/cam/:id/tracking": async (l, b) => setTracking(l, !!b.on),
+  "POST /api/cam/:id/tracking": async (l, b) => { if (b.on) stopMove(l, "tracking"); return setTracking(l, !!b.on); },
+
+  // ---------- Moving shots: a slow move from position 1 to position 2 ----------
+  // Saved with move/save { name, from, to, seconds } (from/to: positions, or "here" for where
+  // the camera is now). Run with move/run { name, reverse }: goes to the start, then glides to
+  // the end over `seconds`. move/speed changes the time, also while it runs. move/stop stops.
+  "POST /api/cam/:id/move/save": async (l, b) => {
+    const name = String(b.name || "").trim().slice(0, 40);
+    if (!name) return { ok: false, error: "Name the moving shot." };
+    const pos = async (p) => (p === "here" ? await l.visca.position() : p && typeof p === "object" ? { pan: int16(p.pan), tilt: int16(p.tilt), zoom: Math.max(0, Math.min(0x7fff, Math.round(Number(p.zoom) || 0))) } : null);
+    const old = l.cam.shots.find((x) => x.name.toLowerCase() === name.toLowerCase());
+    if (old && old.kind !== "move" && !b.replace) return { ok: false, error: `There's already a shot called "${name}".` };
+    const from = await pos(b.from) ?? old?.from, to = await pos(b.to) ?? old?.to;
+    if (!from || !to) return { ok: false, error: "Set position 1 and position 2." };
+    const shot = { name, kind: "move", from, to, seconds: clampSeconds(b.seconds ?? old?.seconds ?? 20) };
+    l.cam.shots = l.cam.shots.filter((x) => x !== old).concat(shot);
+    saveConfig();
+    note(`${l.cam.name}: moving shot "${name}" saved (${shot.seconds} s)`);
+    return { ok: true, shot };
+  },
+  "POST /api/cam/:id/move/speed": (l, b) => {
+    const s = l.cam.shots.find((x) => x.name === b.name && x.kind === "move");
+    if (!s) return { ok: false, error: `No moving shot "${b.name}".` };
+    s.seconds = clampSeconds(b.seconds);
+    saveConfig();
+    return { ok: true, seconds: s.seconds };
+  },
+  "POST /api/cam/:id/move/stop": (l) => { const was = !!l.moving; stopMove(l, "stop button"); return { ok: true, was }; },
+  "POST /api/cam/:id/move/run": async (l, b) => {
+    const s = l.cam.shots.find((x) => x.name === b.name && x.kind === "move");
+    if (!s) return { ok: false, error: `No moving shot "${b.name}".` };
+    stopMove(l, "another move");
+    if (l.tracking) await setTracking(l, false);
+    const [start, end] = b.reverse ? [s.to, s.from] : [s.from, s.to];
+    const ctl = new AbortController();
+    const run = (l.moving = { name: s.name, reverse: !!b.reverse, progress: 0, stage: "cue", ctl });
+    l.lastShot = s.name;
+    note(`${l.cam.name}: moving shot "${s.name}"${b.reverse ? " (backwards)" : ""}, ${s.seconds} s`);
+    (async () => {
+      // To the start first (unless it's already there), then the slow move.
+      const here = await l.visca.position();
+      const near = here && Math.abs(here.pan - start.pan) <= 6 && Math.abs(here.tilt - start.tilt) <= 6 && Math.abs(here.zoom - start.zoom) <= 120;
+      if (!near) { await moveTo(l, start, true); await new Promise((r) => setTimeout(r, 500)); }
+      if (ctl.signal.aborted) return;
+      run.stage = "moving";
+      const rates = (l.cam.glideRates ??= defaultRates());
+      const r = await glide(l.visca, { from: start, to: end, seconds: () => s.seconds, signal: ctl.signal, rates, onProgress: (f) => { run.progress = f; } });
+      saveConfig(); // keep what it learnt about this camera's speeds
+      if (r.ok) note(`${l.cam.name}: "${s.name}" done in ${Math.round(r.took)} s`);
+      else if (!r.stopped) note(`${l.cam.name}: "${s.name}" stopped: ${r.error}`);
+    })().catch((e) => note(`${l.cam.name}: moving shot failed: ${e.message}`)).finally(() => { if (l.moving === run) l.moving = null; });
+    return { ok: true };
+  },
 
   // The Live warning on or off for this camera: { on: true | false }. Saved, so it applies to
   // every browser. Off means moves go straight through while the camera is on program.
@@ -523,7 +588,8 @@ const routes = {
     // change since. So shots go to their saved position instead. A shot with no saved position
     // recalls its preset once, puts the picture settings back as they were, and keeps the
     // position for next time.
-    const pos = s.position ?? s.at;
+    stopMove(l, "go to a shot");
+    const pos = s.kind === "move" ? s.from : s.position ?? s.at;
     let arrived;
     if (pos) {
       arrived = moveTo(l, pos, true).then(async (m) => {
@@ -694,7 +760,7 @@ const routes = {
 // says so (allowLive: true, which the page asks for with a confirm), or has turned the Live
 // warning off for that camera (liveGuard: false, the checkbox under the joystick).
 // Changing a Live camera's colour shows too, so it follows the same rule.
-const MOVES = new Set(["drive", "zoom", "home", "goto", "zoom-end", "shot/recall", "color", "look/apply", "follow-here", "request"]);
+const MOVES = new Set(["drive", "zoom", "home", "goto", "zoom-end", "shot/recall", "color", "look/apply", "follow-here", "request", "move/run"]);
 for (const key of Object.keys(routes)) {
   const what = key.replace("POST /api/cam/:id/", "");
   const moves = key.startsWith("POST /api/cam/:id/") && (MOVES.has(what) || what === "tracking");

@@ -129,6 +129,13 @@ Camera Control. It reads the camera's RTSP stream (`rtsp://<camera>:554/1`, no l
   held, the camera stops on its own within 0.6 s. Stopping the server stops the camera.
 - **Setup → Status → Check camera** shows which camera commands answer.
 
+## Moving shots
+
+Under Shots, **New moving shot**: aim the camera and press **Set position 1**, aim again and press
+**Set position 2**, set how long it takes, name it, save. Each moving shot has **Cue 1** (go to the
+start, e.g. while it's on Next), **▶ 1 → 2**, **◀ 2 → 1**, **■ Stop**, and a **Takes** slider that
+can change the time even while it's moving. Using the joystick, zoom or another shot stops it.
+
 ## Bitfocus Companion
 
 `../companion/` is a Companion module (Companion 4.0 or newer). Build it with

@@ -366,6 +366,29 @@ dialog.pickwho canvas { width: 100%; height: auto; display: block; border-radius
 .shotsdeck #places { max-height: 260px; overflow: auto; padding: 6px 6px 0 6px; margin: -6px -6px 12px; }
 .shotsdeck #faces { padding: 6px 0 0 6px; margin-left: -6px; }
 
+/* Moving shots: position 1 → 2, with a speed (time) slider */
+.moves { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin: 0 0 12px; }
+.mv { position: relative; min-width: 0; overflow: hidden; background: var(--raised); border: 2px solid var(--line); border-radius: 10px; padding: 8px 10px 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.mv.on { border-color: var(--accent); }
+.mv.running { border-color: var(--preview); }
+.mv:hover .del, .mv .del:focus-visible { opacity: 1; }
+.mv .mvhead { display: flex; align-items: center; gap: 8px; font-weight: 800; }
+.mv .mvhead span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mv .mvbtns { display: flex; gap: 6px; }
+.mv .mvbtns button { flex: 1 1 0; min-width: 0; white-space: nowrap; letter-spacing: .02em; border-radius: 8px; padding: 6px 4px; font-size: 12px; font-weight: 700; }
+.mv .mvbtns .run { background: var(--go); border-color: var(--go); color: #0b1f0b; }
+.mv .mvbtns .halt { background: var(--stop); border-color: var(--stop); color: #fff; }
+.mv .bar { height: 4px; border-radius: 2px; background: var(--sunken); overflow: hidden; }
+.mv .bar i { display: block; height: 100%; background: var(--preview); transition: width .5s linear; }
+.mvtime { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.mvtime input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent-strong); }
+.mvtime b { color: var(--text); min-width: 52px; text-align: right; }
+.mv .mvedit { display: flex; gap: 10px; font-size: 11px; }
+.newmove { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.newmove summary { cursor: pointer; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.newmove[open] { display: grid; gap: 8px; }
+.newmove .pillbtn.set { border-color: var(--preview); color: var(--preview); }
+
 /* One Track / Stop tracking button */
 .trackbtn { width: 100%; min-height: 96px; }
 .trackbtn.active { background: var(--program); border-color: var(--program); color: #fff; }

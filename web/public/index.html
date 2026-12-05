@@ -28,10 +28,24 @@
       <div class="deckhead"><span class="label">Shots</span><span id="followState" class="muted nomargin small" hidden></span></div>
       <div id="faces" class="faces" hidden></div>
       <div id="places" class="places"></div>
+      <div id="moves" class="moves" hidden></div>
       <form id="saveShot" class="row">
         <input id="shotName" placeholder="Name this shot, e.g. Pastor" maxlength="40" autocomplete="off">
         <button type="submit" class="pillbtn">Save where it is</button>
       </form>
+      <details id="newMove" class="newmove">
+        <summary>New moving shot</summary>
+        <p class="muted small nomargin">A slow move from position 1 to position 2. Aim the camera, set 1; aim again, set 2.</p>
+        <div class="row">
+          <button type="button" id="mvSet1" class="pillbtn">Set position 1</button>
+          <button type="button" id="mvSet2" class="pillbtn">Set position 2</button>
+        </div>
+        <label class="mvtime">Takes <input type="range" id="mvTime" min="0" max="100" step="1"> <b id="mvTimeLabel"></b></label>
+        <form id="mvSave" class="row">
+          <input id="mvName" placeholder="Name it, e.g. Slow pan left" maxlength="40" autocomplete="off">
+          <button type="submit" class="pillbtn">Save moving shot</button>
+        </form>
+      </details>
     </div>
 
     <div class="deckpanel movedeck">

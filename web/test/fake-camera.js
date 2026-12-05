@@ -10,7 +10,7 @@ const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
 export async function fakeCamera({ user = "admin", pass = "secret", snapshot = null, render = null } = {}) {
   const cam = { snapshot, presets: new Map(), color: { wb: 0x03, k: 0x31, 0x12: 8, 0x13: 13, 0x49: 4, 0x4f: 7, 0xa1: 8 }, commands: [], http: [], pan: 0, tilt: 0, zoom: 0, sockets: new Set(),
     track: { trackMode: "off", boundingBoxes: "select-target", trackingZoomLevel: "mediumshot", verticalComposition: "top", tiltLock: "off", lossPosition: "home", lossTime: 6 } };
-  const nib = (v) => { v &= 0xffff; return [12, 8, 4, 0].map((s) => (v >> s) & 0x0f); };
+  const nib = (v) => { v = Math.round(v) & 0xffff; return [12, 8, 4, 0].map((s) => (v >> s) & 0x0f); };
 
   const visca = net.createServer((s) => {
     cam.sockets.add(s);
@@ -39,6 +39,10 @@ export async function fakeCamera({ user = "admin", pass = "secret", snapshot = n
           const word = (at) => { const v = ((m[at] & 15) << 12) | ((m[at + 1] & 15) << 8) | ((m[at + 2] & 15) << 4) | (m[at + 3] & 15); return v >= 0x8000 ? v - 0x10000 : v; };
           if (m[2] === 0x06 && m[3] === 0x02 && m.length >= 15) { if (cam.ignoreMoves > 0) cam.ignoreMoves--; else { cam.pan = word(6); cam.tilt = word(10); } }
           else if (m[2] === 0x04 && m[3] === 0x47 && m.length >= 9) cam.zoom = word(4);
+          // With cam.motion on: driving and zooming really move it (pan step s = 30·s counts/s,
+          // tilt 20·s, zoom (s+1)·200), "right" raising pan unless cam.panSign is -1.
+          else if (m[2] === 0x06 && m[3] === 0x01 && m.length >= 9) cam.vel = { pan: m[6] === 3 ? 0 : (m[6] === 2 ? 1 : -1) * 30 * m[4] * (cam.panSign ?? 1), tilt: m[7] === 3 ? 0 : (m[7] === 1 ? 1 : -1) * 20 * m[5], zoom: cam.vel?.zoom ?? 0 };
+          else if (m[2] === 0x04 && m[3] === 0x07) cam.vel = { pan: cam.vel?.pan ?? 0, tilt: cam.vel?.tilt ?? 0, zoom: m[4] === 0 ? 0 : ((m[4] >> 4) === 2 ? 1 : -1) * ((m[4] & 15) + 1) * 200 };
           // Presets keep the position and, like a PTZOptics camera, the picture settings.
           else if (m[2] === 0x04 && m[3] === 0x3f && m[4] === 0x01) cam.presets.set(m[5], { pan: cam.pan, tilt: cam.tilt, zoom: cam.zoom, color: { ...cam.color } });
           else if (m[2] === 0x04 && m[3] === 0x3f && m[4] === 0x02 && cam.presets.has(m[5])) { const p = cam.presets.get(m[5]); cam.pan = p.pan; cam.tilt = p.tilt; cam.zoom = p.zoom; Object.assign(cam.color, p.color); }
@@ -73,7 +77,13 @@ export async function fakeCamera({ user = "admin", pass = "secret", snapshot = n
 
   cam.viscaPort = visca.address().port;
   cam.httpPort = web.address().port;
-  cam.close = () => { for (const s of cam.sockets) s.destroy(); visca.close(); web.close(); };
+  let lastMove = Date.now();
+  const mover = setInterval(() => {
+    const dt = (Date.now() - lastMove) / 1000; lastMove = Date.now();
+    if (!cam.motion || !cam.vel) return;
+    cam.pan += cam.vel.pan * dt; cam.tilt += cam.vel.tilt * dt; cam.zoom = Math.max(0, cam.zoom + cam.vel.zoom * dt);
+  }, 20);
+  cam.close = () => { clearInterval(mover); for (const s of cam.sockets) s.destroy(); visca.close(); web.close(); };
   cam.dropConnections = () => { for (const s of cam.sockets) s.destroy(); };
   return cam;
 }

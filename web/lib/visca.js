@@ -122,6 +122,17 @@ export class Visca extends EventEmitter {
     return this.send([0x81, 0x01, 0x06, 0x01, ps, ts, p, t, 0xff]);
   }
   stop() { return this.drive(0, 0); }
+  /** Drive at the camera's own speed steps: pan -24..24 (right positive), tilt -20..20 (up
+   *  positive); 0 stops that axis. For Moving shots, which pick the step themselves. */
+  driveSteps(pan, tilt) {
+    const p = pan === 0 ? 0x03 : pan < 0 ? 0x01 : 0x02, t = tilt === 0 ? 0x03 : tilt > 0 ? 0x01 : 0x02;
+    return this.send([0x81, 0x01, 0x06, 0x01, clamp(Math.abs(pan) || 1, 1, 0x18), clamp(Math.abs(tilt) || 1, 1, 0x14), p, t, 0xff]);
+  }
+  /** Zoom at speed step 0..7, dir 1 in / -1 out / 0 stop. */
+  zoomStep(dir, s) {
+    if (!dir) return this.send([0x81, 0x01, 0x04, 0x07, 0x00, 0xff]);
+    return this.send([0x81, 0x01, 0x04, 0x07, (dir > 0 ? 0x20 : 0x30) | clamp(s, 0, 7), 0xff]);
+  }
 
   /** Zoom -1 (wide) to 1 (tight); 0 stops. */
   zoom(v) {

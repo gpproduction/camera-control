@@ -51,7 +51,7 @@ function render() {
   // tap to go there. A blinking green light marks who's being followed.
   const isPerson = (s) => !!(s.person || s.look || (s.scanned && s.kind !== "two"));
   const people = c.shots.filter((s) => isPerson(s) || s.kind === "two");
-  const places = c.shots.filter((s) => !isPerson(s) && s.kind !== "two");
+  const places = c.shots.filter((s) => !isPerson(s) && s.kind !== "two" && s.kind !== "move");
   const following = c.tracking ? c.following : null;
   const avatar = (s) => s?.person?.photo ? `<img src="${esc(s.person.photo)}" alt="" referrerpolicy="no-referrer">` : SILHOUETTE;
   const faces = people.map((s) => {
@@ -80,6 +80,7 @@ function render() {
   // Only redraw when something changed, so a tap isn't lost to a redraw and a button that says
   // "Looking…" keeps saying it.
   if ($("#places").dataset.html !== placesHtml) { $("#places").innerHTML = placesHtml; $("#places").dataset.html = placesHtml; }
+  renderMoves(c);
   showVideo(c);
   document.dispatchEvent(new CustomEvent("cc:state", { detail: { state, cam: c } }));
 }
@@ -453,6 +454,91 @@ function pickWho(img, scored, shot) {
   });
 }
 $("#faces").onclick = shotClick;
+
+// ---------- Moving shots ----------
+// Position 1 → position 2 over a set time. ▶ runs 1 → 2, ◀ runs 2 → 1 (each goes to its start
+// first), ■ stops. The slider sets how long it takes, and can change it while it runs.
+// The slider is logarithmic: 2 s to 10 min, with fine control at the short end.
+const toSeconds = (x) => Math.round(2 * 300 ** (x / 100));
+const toSlider = (sec) => Math.round(100 * Math.log(Math.max(2, sec) / 2) / Math.log(300));
+const timeLabel = (sec) => sec < 60 ? `${sec} s` : `${Math.floor(sec / 60)} min${sec % 60 ? ` ${sec % 60} s` : ""}`;
+
+function renderMoves(c) {
+  const box = $("#moves");
+  // Don't redraw under a slider being dragged.
+  if (box.contains(document.activeElement) && document.activeElement.type === "range") return;
+  const moves = c.shots.filter((s) => s.kind === "move");
+  const m = c.moving;
+  const html = moves.map((s) => {
+    const run = m?.name === s.name ? m : null;
+    return `
+    <div class="mv ${s.name === lastGo ? "on" : ""} ${run ? "running" : ""}" data-mv="${esc(s.name)}">
+      <div class="mvhead"><span title="${esc(s.name)}">${esc(s.name)}</span>${run ? `<small class="muted">${run.stage === "cue" ? "going to start…" : `${Math.round(run.progress * 100)}%`}</small>` : ""}</div>
+      <div class="mvbtns">
+        <button class="pillbtn" data-act="cue" title="Go to position 1 (to set up the shot before it's live)">Cue 1</button>
+        ${run ? `<button class="halt" data-act="stop" title="Stop where it is">■ Stop</button>`
+          : `<button class="run" data-act="run" title="Move from position 1 to position 2">▶ 1 → 2</button><button class="pillbtn" data-act="back" title="Move from position 2 back to position 1">◀ 2 → 1</button>`}
+      </div>
+      ${run ? `<div class="bar"><i style="width:${Math.round(run.progress * 100)}%"></i></div>` : ""}
+      <label class="mvtime">Takes <input type="range" min="0" max="100" step="1" value="${toSlider(s.seconds)}" data-act="time" aria-label="How long ${esc(s.name)} takes"> <b>${timeLabel(s.seconds)}</b></label>
+      <div class="mvedit"><button class="link" data-act="set1" title="Make where the camera is now position 1">Set 1 here</button><button class="link" data-act="set2" title="Make where the camera is now position 2">Set 2 here</button></div>
+      <button class="del" data-act="del" aria-label="Delete ${esc(s.name)}" title="Delete">×</button>
+    </div>`; }).join("");
+  if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+  box.hidden = !moves.length;
+}
+
+$("#moves").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const name = b.closest("[data-mv]").dataset.mv, act = b.dataset.act;
+  if (act === "run" || act === "back") {
+    const r = await camApi("move/run", { name, reverse: act === "back" });
+    if (r.ok) lastGo = name; else if (!r.cancelled) alert(r.error);
+  } else if (act === "stop") await camApi("move/stop", {});
+  else if (act === "cue") { if (cam()?.tracking) await tracking(false); const r = await camApi("shot/recall", { name }); if (r.ok) lastGo = name; }
+  else if (act === "set1" || act === "set2") {
+    if (!confirm(`Make where the camera is now position ${act === "set1" ? 1 : 2} of "${name}"?`)) return;
+    const r = await camApi("move/save", { name, [act === "set1" ? "from" : "to"]: "here" });
+    if (!r.ok) alert(r.error);
+  } else if (act === "del" && confirm(`Delete the moving shot "${name}"?`)) await camApi("shot/delete", { name });
+  refresh();
+});
+// The time slider: the label follows the drag, the new time is saved when it settles.
+let timeSave = null;
+$("#moves").addEventListener("input", (e) => {
+  if (e.target.dataset.act !== "time") return;
+  const sec = toSeconds(Number(e.target.value)), name = e.target.closest("[data-mv]").dataset.mv;
+  e.target.nextElementSibling.textContent = timeLabel(sec);
+  clearTimeout(timeSave);
+  timeSave = setTimeout(() => camApi("move/speed", { name, seconds: sec }), 250);
+});
+$("#moves").addEventListener("change", (e) => { if (e.target.dataset.act === "time") { e.target.blur(); setTimeout(refresh, 400); } });
+
+// New moving shot: capture position 1 and 2 from where the camera is, pick a time, name it.
+const newMove = { from: null, to: null, seconds: 20 };
+$("#mvTime").value = toSlider(newMove.seconds); $("#mvTimeLabel").textContent = timeLabel(newMove.seconds);
+$("#mvTime").oninput = () => { newMove.seconds = toSeconds(Number($("#mvTime").value)); $("#mvTimeLabel").textContent = timeLabel(newMove.seconds); };
+for (const [btn, key, n] of [["#mvSet1", "from", 1], ["#mvSet2", "to", 2]]) {
+  $(btn).onclick = async () => {
+    const r = await camApi("position");
+    if (!r?.position) return alert("The camera didn't say where it is.");
+    newMove[key] = r.position;
+    $(btn).textContent = `Position ${n} set ✓`; $(btn).classList.add("set");
+  };
+}
+$("#mvSave").onsubmit = async (e) => {
+  e.preventDefault();
+  const name = $("#mvName").value.trim();
+  if (!name) return alert("Name the moving shot.");
+  if (!newMove.from || !newMove.to) return alert("Set position 1 and position 2 first.");
+  const r = await camApi("move/save", { name, from: newMove.from, to: newMove.to, seconds: newMove.seconds });
+  if (!r.ok) return alert(r.error);
+  newMove.from = newMove.to = null;
+  $("#mvName").value = "";
+  for (const [btn, n] of [["#mvSet1", 1], ["#mvSet2", 2]]) { $(btn).textContent = `Set position ${n}`; $(btn).classList.remove("set"); }
+  $("#newMove").open = false;
+  refresh();
+};
 $("#saveShot").onsubmit = async (e) => {
   e.preventDefault();
   const name = $("#shotName").value.trim(); if (!name) return;
