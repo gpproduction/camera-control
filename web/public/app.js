@@ -28,7 +28,7 @@ function render() {
   if (c.request) takeRequest(c);
   // Camera strip: one tile per camera, with its tally. Tap to control that camera.
   const strip = state.cameras.map((x) => `<button class="camtile ${x.id === c.id ? "on" : ""} ${x.live ? "live" : x.preview ? "pv" : ""}" data-cam="${esc(x.id)}">
-      <span class="dot ${x.online ? "on" : "bad"}"></span>${esc(x.name)}${x.live ? " <b>LIVE</b>" : x.preview ? " <b>NEXT</b>" : ""}${x.tracking ? ' <i class="lamp"></i>' : ""}</button>`).join("");
+      <span class="dot ${x.online ? "on" : "bad"}"></span>${esc(x.name)}${x.live ? " <b>PROGRAM</b>" : x.preview ? " <b>PREVIEW</b>" : ""}${x.tracking ? ' <i class="lamp"></i>' : ""}</button>`).join("");
   if ($("#camStrip").dataset.html !== strip) { $("#camStrip").innerHTML = strip; $("#camStrip").dataset.html = strip; }
   $("#camStrip").hidden = state.cameras.length < 2;
   $("#camCaption").textContent = c.name + (c.online ? "" : " · not answering");
@@ -44,7 +44,7 @@ function render() {
   }
   $(".frame").classList.toggle("live", !!c.live);
   if (document.activeElement !== $("#liveGuard")) $("#liveGuard").checked = c.liveGuard !== false;
-  $("#onair").textContent = c.live ? "LIVE" : c.preview ? "NEXT" : "";
+  $("#onair").textContent = c.live ? "PROGRAM" : c.preview ? "PREVIEW" : "";
   $("#onair").className = "onair " + (c.live ? "live" : c.preview ? "pv" : "");
   if (!closing && Date.now() > trackSaidUntil) $("#trackState").textContent = "";
   // People (Stage Scan, with their Planning Center photo or a silhouette) as tiles: tap to go

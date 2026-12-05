@@ -339,7 +339,7 @@ async function loadObs() {
 async function refresh() {
   try { state = await api("/api/state"); showStatus(state); } catch { showStatus(null); $("#camName").textContent = "Server offline"; return; }
   const c = cam();
-  $("#camName").textContent = c ? `${c.name}${c.live ? " · LIVE" : ""}` : "No camera";
+  $("#camName").textContent = c ? `${c.name}${c.live ? " · PROGRAM" : ""}` : "No camera";
   $("#camName").classList.toggle("live", !!c?.live);
   renderLooks();
 }

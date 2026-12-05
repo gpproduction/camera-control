@@ -63,11 +63,11 @@ export function showStatus(state) {
   // has the big picture, so there it's just the tally. Click one to go to Operate.
   const box = document.querySelector("#camTally");
   const html = state.cameras.map((c) => page === "operate" ? `
-    <span class="ct ${c.live ? "live" : c.preview ? "pv" : ""}" title="${esc(c.name)}${c.live ? " is on Live" : c.preview ? " is on Next (preview)" : ""}">
-      ${c.live ? "<b>LIVE</b>" : c.preview ? "<b>NEXT</b>" : ""}${c.tracking ? '<i class="lamp"></i>' : ""}${esc(c.name)}</span>` : `
+    <span class="ct ${c.live ? "live" : c.preview ? "pv" : ""}" title="${esc(c.name)}${c.live ? " is on Program" : c.preview ? " is on Preview" : ""}">
+      ${c.live ? "<b>PROGRAM</b>" : c.preview ? "<b>PREVIEW</b>" : ""}${c.tracking ? '<i class="lamp"></i>' : ""}${esc(c.name)}</span>` : `
     <a class="mon ${c.live ? "live" : c.preview ? "pv" : ""}" href="index.html?cam=${encodeURIComponent(c.id)}" title="${esc(c.name)}: go to Operate">
       <img data-cam="${esc(c.id)}" alt="">
-      ${c.live ? '<b class="tag">LIVE</b>' : c.preview ? '<b class="tag">NEXT</b>' : ""}${c.tracking ? '<i class="lamp"></i>' : ""}
+      ${c.live ? '<b class="tag">PROGRAM</b>' : c.preview ? '<b class="tag">PREVIEW</b>' : ""}${c.tracking ? '<i class="lamp"></i>' : ""}
       <span>${esc(c.name)}</span></a>`).join("");
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; refreshMonitors(); }
 }

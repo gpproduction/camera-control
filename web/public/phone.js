@@ -37,7 +37,7 @@ function render() {
   const c = cam(), wk = state.week;
   if (state.operator?.on && !state.operator.allow.phone) { document.body.innerHTML = `<p class="phonemsg warn">This page is off in operator mode.</p>`; return; }
   $("#plan").textContent = wk?.plan ? wk.plan.dates : "";
-  $("#camPill").textContent = c ? `${c.name}${c.live ? " · LIVE" : c.online ? "" : " · offline"}` : "No camera";
+  $("#camPill").textContent = c ? `${c.name}${c.live ? " · PROGRAM" : c.online ? "" : " · offline"}` : "No camera";
   $("#camPill").className = "pill " + (c?.live ? "live" : "");
   $("#scanAll").disabled = busy || !!blocked();
   $("#scanAll").textContent = busy ? "Working…" : scan ? "Scan again" : "Scan the stage";
@@ -68,7 +68,7 @@ async function picture() {
     const k = getKey(), img = new Image();
     img.onload = () => { $("#pic").src = img.src; };
     img.src = `/api/cam/${encodeURIComponent(c.id)}/frame?after=1${k ? `&key=${encodeURIComponent(k)}` : ""}&t=${Date.now()}`;
-    $("#picTag").textContent = c.live ? "LIVE" : c.tracking ? "TRACKING" : "";
+    $("#picTag").textContent = c.live ? "PROGRAM" : c.tracking ? "TRACKING" : "";
   }
   setTimeout(picture, document.hidden ? 3000 : 1000);
 }
