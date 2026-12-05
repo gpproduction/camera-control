@@ -90,6 +90,8 @@ $("#cut").onclick = () => send("cut");
 $("#auto").onclick = () => send("auto");
 $("#ftb").onclick = () => send("ftb");
 $("#stopMacro").onclick = () => send("stopMacro");
+$("#rateDown").onclick = () => send("rate", { value: (sw.me[me].mixRate ?? 30) - 5 });
+$("#rateUp").onclick = () => send("rate", { value: (sw.me[me].mixRate ?? 30) + 5 });
 // The mix rate: click it and type seconds:frames (e.g. 0:15 or 1:00), as on the ATEM.
 $("#rate").onclick = () => {
   const now = rate(sw.me[me].mixRate ?? 30);
