@@ -22,7 +22,7 @@ export const isAuxSource = (id) => isBusSource(id) || (id >= 7000 && id < 7100) 
 
 function freshState() {
   return { product: "", version: "", inputs: new Map(), program: {}, preview: {}, position: {}, inTransition: {}, style: {}, nextSelection: {}, mixRate: {},
-    keyOnAir: {}, dskOnAir: {}, dskInTransition: {}, dskTie: {}, ftbBlack: {}, ftbInTransition: {}, aux: {}, macros: new Map(), macroRunning: null };
+    keyOnAir: {}, dskOnAir: {}, dskInTransition: {}, dskTie: {}, dskRate: {}, ftbBlack: {}, ftbInTransition: {}, ftbRate: {}, aux: {}, macros: new Map(), macroRunning: null };
 }
 
 export class Atem extends EventEmitter {
@@ -145,7 +145,8 @@ export class Atem extends EventEmitter {
         case "TMxP": if (d.length >= 2) s.mixRate[d[0]] = d[1]; break;
         case "KeOn": if (d.length >= 3) (s.keyOnAir[d[0]] ??= {})[d[1]] = d[2] !== 0; break;
         case "DskS": if (d.length >= 3) { s.dskOnAir[d[0]] = d[1] !== 0; s.dskInTransition[d[0]] = d[2] !== 0; } break;
-        case "DskP": if (d.length >= 2) s.dskTie[d[0]] = d[1] !== 0; break;
+        case "DskP": if (d.length >= 2) { s.dskTie[d[0]] = d[1] !== 0; if (d.length >= 3) s.dskRate[d[0]] = d[2]; } break;
+        case "FtbP": if (d.length >= 2) s.ftbRate[d[0]] = d[1]; break;
         case "FtbS": if (d.length >= 3) { s.ftbBlack[d[0]] = d[1] !== 0; s.ftbInTransition[d[0]] = d[2] !== 0; } break;
         case "AuxS": if (d.length >= 4) s.aux[d[0]] = u16(2); break;
         case "MPrp": if (d.length >= 8) { const i = u16(0); if (d[2]) s.macros.set(i, str(d, 8, 8 + u16(4)) || `Macro ${i + 1}`); else s.macros.delete(i); } break;
@@ -219,9 +220,9 @@ export class Atem extends EventEmitter {
       program: s.program[i] ?? null, preview: s.preview[i] ?? null, inTransition: !!s.inTransition[i], position: s.position[i] ?? 0,
       style: s.style[i] ?? 0, nextSelection: s.nextSelection[i] ?? 1, mixRate: s.mixRate[i] ?? 30,
       keys: Object.keys(s.keyOnAir[i] ?? {}).map(Number).sort((a, b) => a - b).map((k) => !!s.keyOnAir[i][k]),
-      ftbBlack: !!s.ftbBlack[i], ftbInTransition: !!s.ftbInTransition[i],
+      ftbBlack: !!s.ftbBlack[i], ftbInTransition: !!s.ftbInTransition[i], ftbRate: s.ftbRate[i] ?? 30,
     }));
-    const dsk = Object.keys(s.dskOnAir).map(Number).sort((a, b) => a - b).map((d) => ({ onAir: !!s.dskOnAir[d], inTransition: !!s.dskInTransition[d], tie: !!s.dskTie[d] }));
+    const dsk = Object.keys(s.dskOnAir).map(Number).sort((a, b) => a - b).map((d) => ({ onAir: !!s.dskOnAir[d], inTransition: !!s.dskInTransition[d], tie: !!s.dskTie[d], rate: s.dskRate[d] ?? 30 }));
     const aux = Object.keys(s.aux).map(Number).sort((a, b) => a - b).map((a) => s.aux[a]);
     const macros = [...s.macros].sort((a, b) => a[0] - b[0]).map(([i, name]) => ({ i, name }));
     return { online: this.online && this.ready, product: s.product, inputs, me, dsk, aux, macros, macroRunning: s.macroRunning };

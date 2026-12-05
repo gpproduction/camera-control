@@ -29,31 +29,42 @@ function render() {
   $("#swProduct").textContent = sw?.product || "ATEM";
   if (off) return;
   const m = sw.me[me] ?? {};
-  const bus = sw.inputs.filter((i) => i.bus);
-  const row = (sel, cls, cmd) => bus.map((i) => `<button class="pbtn ${i.id === sel ? cls : ""}" data-cmd="${cmd}" data-src="${i.id}" title="${esc(i.long)}">${esc(i.short)}</button>`).join("");
-  set($("#busProgram"), row(m.program, "lit-pgm", "program"));
-  set($("#busPreview"), row(m.preview, "lit-pvw", "preview"));
-  set($("#styles"), [[0, "MIX"], [1, "DIP"], [2, "WIPE"], [3, "DVE"]].map(([id, n]) => `<button class="pbtn small ${m.style === id ? "lit-amb" : ""}" data-style="${id}">${n}</button>`).join(""));
+  const name = (id) => sw.inputs.find((i) => i.id === id);
+  // Like ATEM Software Control: the inputs on the left (two rows of ten), then black / bars,
+  // then colours / media players.
+  const ext = sw.inputs.filter((i) => i.bus && i.id >= 1 && i.id <= 999);
+  const cols = Math.max(10, Math.ceil(ext.length / 2));
+  const rows = [ext.slice(0, cols), ext.slice(cols, cols * 2)];
+  const special = [[name(0), name(2001), name(2002)], [name(1000), name(3010), name(3020)]];
+  const btn = (i, sel, cls, cmd) => i
+    ? `<button class="ab ${i.id === sel ? cls : ""}" data-cmd="${cmd}" data-src="${i.id}" title="${esc(i.long)}">${esc(i.short || i.long)}</button>`
+    : `<span class="ab dead"></span>`;
+  const bus = (sel, cls, cmd) => `<div class="abusgrid" style="--cols:${cols}">` + [0, 1].map((r) =>
+    Array.from({ length: cols }, (_, c) => btn(rows[r][c], sel, cls, cmd)).join("")
+    + `<span></span>${btn(special[r][0], sel, cls, cmd)}<span></span>${btn(special[r][1], sel, cls, cmd)}${btn(special[r][2], sel, cls, cmd)}`).join("") + `</div>`;
+  set($("#busProgram"), bus(m.program, "lit-pgm", "program"));
+  set($("#busPreview"), bus(m.preview, "lit-pvw", "preview"));
+  // Next transition: keys on air above, what the next transition takes below.
+  const keys = m.keys ?? [], sel = m.nextSelection ?? 1;
+  set($("#nextTrans"), `<div class="arow"><span class="ab dead hidden"></span>${keys.map((on, k) => `<button class="ab two ${on ? "lit-pgm" : ""}" data-key="${k}" data-on="${on ? 0 : 1}">ON<br>AIR</button>`).join("")}</div>
+    <div class="arow"><button class="ab ${sel & 1 ? "lit-amb" : ""}" data-next="1">BKGD</button>${keys.map((_, k) => `<button class="ab ${sel & (2 << k) ? "lit-amb" : ""}" data-next="${2 << k}">KEY ${k + 1}</button>`).join("")}</div>`);
+  set($("#styles"), [[0, "MIX"], [1, "DIP"], [2, "WIPE"], [4, "STING"], [3, "DVE"]].map(([id, n]) => `<button class="ab ${m.style === id ? "lit-amb" : ""}" data-style="${id}">${n}</button>`).join(""));
   $("#auto").classList.toggle("lit-pgm", m.inTransition);
+  $("#rate").textContent = rate(m.mixRate ?? 30);
   $("#ftb").classList.toggle("lit-pgm", m.ftbBlack || m.ftbInTransition);
   $("#ftb").classList.toggle("blink", m.ftbBlack);
-  $("#rate").textContent = rate(m.mixRate ?? 30);
+  $("#ftbRate").textContent = rate(m.ftbRate ?? 30);
   if (!dragging) placeKnob(m.inTransition ? (atTop ? 1 - m.position : m.position) : (atTop ? 1 : 0));
   if (wasIn && !m.inTransition && lastPos > 0.5) atTop = !atTop; // the T-bar's rest end flips after a transition
   wasIn = m.inTransition; lastPos = m.inTransition ? m.position : 0;
-  // Keys: what the next transition takes, keys on air, downstream keys.
-  const sel = m.nextSelection ?? 1;
-  const keys = m.keys ?? [];
-  const keyHtml = (keys.length ? `<div class="keyrow"><small>Next transition takes</small>
-      <button class="pbtn small ${sel & 1 ? "lit-amb" : ""}" data-next="1">BKGD</button>
-      ${keys.map((_, k) => `<button class="pbtn small ${sel & (2 << k) ? "lit-amb" : ""}" data-next="${2 << k}">KEY ${k + 1}</button>`).join("")}</div>
-    <div class="keyrow"><small>On air</small>${keys.map((on, k) => `<button class="pbtn small ${on ? "lit-pgm" : ""}" data-key="${k}" data-on="${on ? 0 : 1}">KEY ${k + 1}</button>`).join("")}</div>` : "")
-    + sw.dsk.map((d, i) => `<div class="keyrow"><small>DSK ${i + 1}</small>
-      <button class="pbtn small ${d.tie ? "lit-amb" : ""}" data-dsktie="${i}" data-on="${d.tie ? 0 : 1}">TIE</button>
-      <button class="pbtn small ${d.onAir ? "lit-pgm" : ""}" data-dsk="${i}" data-on="${d.onAir ? 0 : 1}">CUT</button>
-      <button class="pbtn small ${d.inTransition ? "lit-pgm blink" : ""}" data-dskauto="${i}">AUTO</button></div>`).join("");
-  $("#keysCard").hidden = !keyHtml;
-  set($("#keys"), keyHtml);
+  // Downstream keys, one column each.
+  $("#dskBlock").hidden = !sw.dsk.length;
+  set($("#dskLabels"), sw.dsk.map((_, i) => `<span>DSK ${i + 1}</span>`).join(""));
+  set($("#dsks"), sw.dsk.map((d, i) => `<div class="adsk">
+      <button class="ab ${d.tie ? "lit-amb" : ""}" data-dsktie="${i}" data-on="${d.tie ? 0 : 1}">TIE</button>
+      <div class="arate"><small>Rate</small><span class="rateval">${rate(d.rate ?? 30)}</span></div>
+      <button class="ab two ${d.onAir ? "lit-pgm" : ""}" data-dsk="${i}" data-on="${d.onAir ? 0 : 1}">ON<br>AIR</button>
+      <button class="ab ${d.inTransition ? "lit-pgm blink" : ""}" data-dskauto="${i}">AUTO</button></div>`).join(""));
   $("#macrosCard").hidden = !sw.macros.length;
   set($("#macros"), sw.macros.map((x) => `<button class="pbtn macro ${sw.macroRunning === x.i ? "lit-amb blink" : ""}" data-macro="${x.i}" title="Macro ${x.i + 1}"><small>${x.i + 1}</small>${esc(x.name)}</button>`).join(""));
   $("#stopMacro").hidden = sw.macroRunning == null;
@@ -79,8 +90,15 @@ $("#cut").onclick = () => send("cut");
 $("#auto").onclick = () => send("auto");
 $("#ftb").onclick = () => send("ftb");
 $("#stopMacro").onclick = () => send("stopMacro");
-$("#rateDown").onclick = () => send("rate", { value: (sw.me[me].mixRate ?? 30) - 5 });
-$("#rateUp").onclick = () => send("rate", { value: (sw.me[me].mixRate ?? 30) + 5 });
+// The mix rate: click it and type seconds:frames (e.g. 0:15 or 1:00), as on the ATEM.
+$("#rate").onclick = () => {
+  const now = rate(sw.me[me].mixRate ?? 30);
+  const v = prompt("Mix rate (seconds:frames, e.g. 0:15 or 1:00)", now);
+  if (!v) return;
+  const mm = /^(\d+)(?::(\d{1,2}))?$/.exec(v.trim());
+  if (!mm) return note("Use seconds:frames, like 0:15.");
+  send("rate", { value: Number(mm[1]) * 30 + Number(mm[2] ?? 0) });
+};
 $("#aux").addEventListener("change", (e) => { const s = e.target.closest("[data-aux]"); if (s) { send("aux", { aux: Number(s.dataset.aux), source: Number(s.value) }); s.blur(); } });
 // Keyboard: space = CUT, Enter = AUTO, 1–9 = preview (as on many panels).
 document.addEventListener("keydown", (e) => {
