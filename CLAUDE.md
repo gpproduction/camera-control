@@ -19,6 +19,14 @@ Switching is normally done by a separate ATEM app. Camera Control listens to the
 auto, FTB, T-bar, style, rate, keys, DSKs, macros, aux. Allowed in Setup → ATEM (`atem.control`,
 on by default); commands are only sent from the Switcher tab (`POST /api/switcher`).
 
+**Switcher additions (Dec 5):** Program/Preview laid out as ATEM Software Control (10 inputs over 10
+blanks, BLK/BARS, COL1 COL2 / MP1 MP2, square buttons); **PREV TRANS** (`CTPr` / state `TrPr`,
+verified on the real ATEM: on then off). **HyperDeck panel** (`web/lib/hyperdeck.js`, `GET/POST
+/api/hyperdeck`, Setup → ATEM → HyperDeck, Find scans port 9993): record (stop asks first), prev /
+play / next clip, loop (sent with the next Play), clip list. Reading verified on the real deck
+(model, 3 clips, recording time); transport commands **not tried** on it (it records services).
+Operator switches `allow.macros / aux / hyperdeck`.
+
 **Other links (Dec 4):**
 - **GrowPoint Backstage** (`web/lib/backstage.js`, github.com/gpproduction/backstage, runs at
   http://192.168.1.100:8080 on the NAS): Camera Control reads its public `GET /api/dashboard`
@@ -62,7 +70,8 @@ on by default); commands are only sent from the Switcher tab (`POST /api/switche
 | Device | Address | Notes |
 | --- | --- | --- |
 | PTZOptics Move 4K (SKU PT20X-4K-WH-G3) | 192.168.1.190 | VISCA over TCP port 5678. Web UI needs a login. Built-in AI auto tracking. |
-| Blackmagic ATEM 1 M/E Production Studio 4K | 192.168.1.15 | Cam 1 on input 1. Not controlled from here. |
+| Blackmagic ATEM 1 M/E Production Studio 4K | 192.168.1.15 | Cam 1 on input 1. Switcher tab controls it. |
+| Blackmagic HyperDeck Studio Mini | 192.168.1.10 | HyperDeck Ethernet protocol 1.9, TCP 9993 (no login). Records the service (GP_AUTO_… clips). |
 
 One camera today; more may be added, so keep camera config a list.
 
