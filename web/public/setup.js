@@ -319,6 +319,7 @@ function loadAccess() {
     : "Chrome marks this plain address \"Not Secure\" (and shows it in the Chrome app's title bar). The secure address fixes that: each computer trusts Camera Control's certificate once.";
   $("#httpsSteps").hidden = !hs.port;
   $("#httpsLink").textContent = addr; $("#httpsLink").href = addr;
+  $("#caCmd").textContent = `curl -s ${location.protocol}//${location.host}/camera-control-ca.crt -o /tmp/cc-ca.crt && security add-trusted-cert -r trustRoot -k ~/Library/Keychains/login.keychain-db /tmp/cc-ca.crt`;
   $("#caName").textContent = `Camera Control (${(hs.names?.[1]) ?? "Mac"})`;
   $("#httpsFp").textContent = hs.fingerprint ? `Certificate fingerprint (SHA-256): ${hs.fingerprint}. Valid for ${(hs.ips ?? []).filter((a) => a !== "127.0.0.1").join(", ")}${hs.names ? ", " + hs.names.slice(1).join(", ") : ""}; renewed by itself before ${new Date(hs.until).toLocaleDateString()}.` : "";
   $("#accessPw").value = $("#accessPw2").value = ""; $("#accessMsg").hidden = true;
@@ -368,3 +369,6 @@ for (const b of document.querySelectorAll("[data-tally]")) b.onclick = async () 
 await refresh();
 show(location.hash.slice(1));
 setInterval(refresh, 2000);
+
+// Click the Terminal command to copy it.
+document.addEventListener("click", async (e) => { const c = e.target.closest?.("code.copy"); if (!c) return; try { await navigator.clipboard.writeText(c.textContent); c.dataset.copied = "1"; setTimeout(() => delete c.dataset.copied, 1500); } catch { getSelection().selectAllChildren(c); } });

@@ -632,3 +632,5 @@ ol.steps .sub { display: block; margin-top: 4px; }
 ol.steps a.pillbtn { display: inline-flex; align-items: center; min-height: 34px; padding: 0 16px; border-radius: 999px; background: var(--ctl); color: var(--text); font-weight: 600; text-decoration: none; transition: background .15s, transform .1s; }
 ol.steps a.pillbtn:hover { background: var(--ctl-hi); } ol.steps a.pillbtn:active { transform: scale(.97); }
 #httpsFp { word-break: break-all; }
+code.copy { display: block; margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: var(--ctl); color: var(--text); font-size: 12px; word-break: break-all; cursor: copy; user-select: all; }
+code.copy:hover { filter: brightness(1.2); } code.copy[data-copied]::after { content: "  Copied"; color: var(--ok, #30d158); }
