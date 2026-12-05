@@ -103,3 +103,25 @@ export function fullName(state, name, personId) {
   const p = state?.week?.people?.find((x) => personId != null && x.personId === String(personId)) ?? state?.week?.people?.find((x) => x.name === name);
   return p?.prefix && !String(name).startsWith(p.prefix) ? `${p.prefix} ${name}` : String(name);
 }
+
+// "Pastor" → "Ps." wherever a name would otherwise be cut off (tiles, the top bar, lists).
+// Runs after each change to the page, before it's drawn, so there's no flicker.
+const PREFIX = /\bPastor(?= \S)/g;
+function cutOff(el) {
+  for (let e = el, n = 0; e && n < 4; e = e.parentElement, n++) {
+    if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== "visible") return true;
+  }
+  return false;
+}
+function fitPrefixes() {
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: (t) => (PREFIX.lastIndex = 0, PREFIX.test(t.data)) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+  const hits = [];
+  for (let t; (t = walk.nextNode());) if (t.parentElement && !t.parentElement.closest("input, textarea, select, option, script, style, [data-nofit]") && cutOff(t.parentElement)) hits.push(t);
+  for (const t of hits) t.data = t.data.replace(PREFIX, "Ps.");
+}
+if (typeof document !== "undefined" && typeof MutationObserver !== "undefined") {
+  let queued = false;
+  const queue = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; fitPrefixes(); }); } };
+  const start = () => { new MutationObserver(queue).observe(document.body, { childList: true, subtree: true, characterData: true }); addEventListener("resize", queue); queue(); };
+  if (document.body) start(); else addEventListener("DOMContentLoaded", start);
+}
