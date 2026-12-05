@@ -74,7 +74,14 @@ async function picture() {
 }
 
 // ---------- scan ----------
-const stageShot = (c = cam()) => c?.shots.find((s) => ["stage", "wide"].includes(s.name.toLowerCase()) && s.position);
+const stageShot = (c = cam()) => c?.shots.find((s) => ["stage", "wide", "full stage"].includes(s.name.toLowerCase()) && (s.position || s.preset != null));
+/** To the stage view (a preset-only shot is recalled the way any shot is). */
+async function toStage(st, c) {
+  if (st?.position) return camApi("goto", { ...st.position, wait: true });
+  if (st) { await camApi("shot/recall", { name: st.name }); return sleep(3000); }
+  const at0 = (await camApi("position")).position;
+  return camApi("goto", { pan: at0.pan, tilt: at0.tilt, zoom: c.calibration.zoomMin, wait: true });
+}
 
 async function scanStage() {
   const c = cam(), why = blocked(c);
@@ -86,8 +93,7 @@ async function scanStage() {
     const det = F.detector((t) => say(t));
     const st = stageShot(c);
     say(st ? "Going to the stage view…" : "No Stage shot yet: zooming all the way out.");
-    const at0 = (await camApi("position")).position;
-    await camApi("goto", { ...(st ? st.position : { pan: at0.pan, tilt: at0.tilt, zoom: c.calibration.zoomMin }), wait: true });
+    await toStage(st, c);
     await sleep(900);
     const at = (await camApi("position")).position;
     const img = await F.grab(c.id, { full: true });
@@ -149,7 +155,7 @@ async function place(person, q) {
     finding = null;
     // Back to the stage view for the next person.
     const st = stageShot();
-    if (st && !cam()?.live) await camApi("goto", { ...st.position, wait: true });
+    if (st && !cam()?.live) await toStage(st, cam());
   } catch (e) { say(`Couldn't save the shot: ${e.message}`, true); }
   finally { busy = false; await refresh(); drawScan(); }
 }

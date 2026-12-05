@@ -1,6 +1,7 @@
 import { api, camCaller, esc, getKey, shortName, fullName, $ } from "./client.js";
-import { findAndFollow, followKeeping, closeUp, personNearMiddle, looks, detector } from "./finder.js";
+import { findAndFollow, followKeeping, closeUp, personNearMiddle, looks, detector, findPeople, frameOn, grab } from "./finder.js";
 import { SHOT_SIZES } from "./shotmath.js";
+import * as M from "./shotmath.js";
 import { topBar, showStatus } from "./shell.js";
 
 topBar("operate");
@@ -458,19 +459,20 @@ async function takeRequest(c) {
 }
 
 /** Asks the operator to tap the person (Follow wasn't sure who it is). */
-function pickWho(img, scored, shot) {
+function pickWho(img, scored, shot, { title = null, hint = null } = {}) {
   return new Promise((resolve) => {
     const d = $("#pickWho"), cv = $("#pickPic"), g = cv.getContext("2d");
-    $("#pickTitle").textContent = `Which one is ${shot.name}?`;
+    $("#pickTitle").textContent = title ?? `Which one is ${shot.name}?`;
+    $("#pickHint").textContent = hint ?? "Tap the person to follow. The numbers show how alike each one looks to the scan.";
     cv.width = Math.min(1280, img.width); cv.height = Math.round(cv.width * img.height / img.width);
     g.drawImage(img, 0, 0, cv.width, cv.height);
     const lw = Math.max(2, cv.width / 500);
     for (const [i, { q, score }] of scored.entries()) {
       const x = q.box.x * cv.width, y = q.box.y * cv.height, w = q.box.w * cv.width, h = q.box.h * cv.height;
-      g.strokeStyle = i === 0 ? "#7ee2a8" : "#4ea1ff"; g.lineWidth = lw; g.strokeRect(x - lw * 2, y - lw * 2, w + lw * 4, h + lw * 4);
+      g.strokeStyle = i === 0 && score != null ? "#7ee2a8" : "#4ea1ff"; g.lineWidth = lw; g.strokeRect(x - lw * 2, y - lw * 2, w + lw * 4, h + lw * 4);
       g.fillStyle = "rgba(0,0,0,.7)"; g.fillRect(x + w / 2 - lw * 16, y - lw * 15, lw * 32, lw * 11);
       g.fillStyle = "#fff"; g.font = `bold ${Math.round(lw * 7)}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
-      g.fillText(`${Math.round(score * 100)}%`, x + w / 2, y - lw * 9.5);
+      g.fillText(score == null ? String(i + 1) : `${Math.round(score * 100)}%`, x + w / 2, y - lw * 9.5);
     }
     const done = (v) => { d.close(); cv.onclick = null; $("#pickCancel").onclick = null; resolve(v); };
     cv.onclick = (e) => {
@@ -508,8 +510,49 @@ function useSpot(p) {
   };
   $("#spotList").onclick = (e) => { const b = e.target.closest("[data-spot]"); if (b) make(b.dataset.spot); };
   $("#spotHere").onclick = () => make("here");
+  $("#spotFind").onclick = () => { d.close(); findOnStage(p); };
   $("#spotCancel").onclick = () => d.close();
   d.showModal();
+}
+
+/** Find someone on stage (as the phone page's Find does): the stage view, everyone the camera
+ *  sees, tap them, and their shot is framed close up and saved with their photo and look. */
+async function findOnStage(p) {
+  const c = cam();
+  const why = !c ? "no camera" : !c.online ? "it isn't connected" : !c.calibration ? "it isn't calibrated yet (Stage Scan → Calibrate camera, once)" : null;
+  if (why) return alert(`${c?.name ?? "The camera"} can't look for ${p.name} now: ${why}.`);
+  const ok = liveOk("Look over the stage for them"); if (!ok.ok) return;
+  const say = (t) => { $("#followState").hidden = !t; $("#followState").textContent = t; };
+  const who = shortName(state, p.name, p.personId);
+  try {
+    if (c.tracking) await tracking(false);
+    await detector(say);
+    // The stage view: a shot called Stage, Wide or Full Stage; else all the way out.
+    const stage = c.shots.find((s) => ["stage", "wide", "full stage"].includes(s.name.toLowerCase()) && (s.position || s.preset != null));
+    say(`Looking over the stage for ${who}…`);
+    if (stage) await api(`/api/cam/${c.id}/shot/recall`, { name: stage.name, allowLive: ok.allowLive });
+    else { const at0 = (await camApi("position")).position; await api(`/api/cam/${c.id}/goto`, { pan: at0.pan, tilt: at0.tilt, zoom: c.calibration.zoomMin ?? 0, wait: true, allowLive: ok.allowLive }); }
+    await new Promise((r) => setTimeout(r, stage?.position ? 3000 : 3500)); // move, then focus and exposure
+    const at = (await camApi("position")).position ?? view0;
+    const img = await grab(c.id, { full: true });
+    const people = (await findPeople(img)).sort((a, b) => a.eye.x - b.eye.x);
+    if (!people.length) { say(`No one found on the stage view. Check the lights, or use Where the camera points now.`); return; }
+    say(`Tap ${who}`);
+    const q = await pickWho(img, people.map((q) => ({ q, score: null })), { name: p.name }, { title: `Which one is ${who}?`, hint: "Tap them. The camera frames them close up and saves their shot." });
+    if (!q) { say(""); return; }
+    say(`Framing ${who}…`);
+    const sz = SHOT_SIZES.waist, aspect = img.height / img.width, view = M.viewOf(c.calibration, at);
+    const f = await frameOn({ camId: c.id, cal: c.calibration, eye: q.eye, scale: q.scale, view, sz, aspect, allowLive: ok.allowLive });
+    const position = f.ok ? f.position : M.positionOf(c.calibration, M.shot({ eye: q.eye, scale: q.scale, from: view, eyeLine: sz.eyeLine, wantScale: sz.scale, aspect, limits: M.fovLimits(c.calibration) }));
+    const look = f.ok ? looks(f.last.img, f.last.q) : looks(img, q);
+    const old = c.shots.find((s) => String(s.person?.id ?? "") === p.personId);
+    if (old && old.name !== p.name) await camApi("shot/delete", { name: old.name });
+    const r = await camApi("shot/put", { name: p.name, position, scanned: true, replace: true, size: "waist", look, here: true,
+      person: { id: p.personId, photo: p.photo, position: [...p.positions, ...p.leads].join(", ") } });
+    say(r.ok ? `${who}'s shot is saved${f.ok ? "" : " (from the wide view only: check it)"}.` : `Couldn't save: ${r.error}`);
+    if (r.ok) lastGo = p.name;
+  } catch (e) { say(`Find stopped: ${e.message}`); }
+  finally { setTimeout(() => say(""), 12000); refresh(); }
 }
 
 /** After following someone at their stand-in spot: remember what they look like, so next time

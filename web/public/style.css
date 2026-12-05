@@ -503,3 +503,5 @@ dialog.spotdlg p { margin: 0; }
 .spotgrid .pillbtn { width: 100%; min-height: 40px; }
 .dlgfoot { display: flex; justify-content: flex-end; padding-top: 4px; border-top: 1px solid var(--line); }
 .dlgfoot .pillbtn { margin-top: 8px; }
+.spotmain { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.spotmain button { min-height: 44px; }
