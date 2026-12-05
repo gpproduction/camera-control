@@ -49,7 +49,7 @@ function render() {
   $("#trackOn").classList.toggle("active", on);
   if (!closing) {
     $("#trackOn span").textContent = on ? "Stop tracking" : "Track";
-    $("#trackOn small").textContent = on ? (c.following ? `Following ${shortName(state, c.following, c.shots.find((x) => x.name === c.following)?.person?.id)}` : "Camera's own tracking is on") : c.closeMode ? "Close: shoulders up" : "";
+    $("#trackOn small").textContent = on ? (c.following ? `Following ${shortName(state, c.following, c.shots.find((x) => x.name === c.following)?.person?.id)}` : "") : c.closeMode ? "Close: shoulders up" : "";
   }
   $(".frame").classList.toggle("live", !!c.live);
   if (document.activeElement !== $("#liveGuard")) $("#liveGuard").checked = c.liveGuard !== false;
