@@ -146,8 +146,10 @@ Camera Control. It reads the camera's RTSP stream (`rtsp://<camera>:554/1`, no l
 - **Switcher**: program, preview, cut, auto, fade to black, T-bar, transition style and rate, keys,
   downstream keys, macros and aux outputs. Space = CUT, Enter = AUTO, 1–9 = preview (Shift = program).
   Turn it off in Setup → ATEM.
-- **Operator mode** (Setup → Operator mode): locks Setup and shows only what you allow. It's turned
-  off with the access password, so set one first (Setup → Access).
+- **Operator mode** (Setup → Operator mode): turned on per browser (e.g. the operator's iPad). That
+  browser can't change Setup and shows only what you allow; other browsers keep everything. It's
+  turned off there with the access password (set one first in Setup → Access), or from Setup in
+  another browser.
 
 ## Bitfocus Companion
 

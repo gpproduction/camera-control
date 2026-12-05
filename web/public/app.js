@@ -499,14 +499,15 @@ function useSpot(p) {
   $("#spotTitle").textContent = `${fullName(state, p.name, p.personId)} has no shot yet`;
   $("#spotList").innerHTML = places.length
     ? places.map((s) => `<button class="pillbtn" data-spot="${esc(s.name)}">${esc(s.name)}</button>`).join("")
-    : `<p class="muted">Save a shot of their spot first (aim at the podium, name it, Save shot).</p>`;
-  $("#spotList").onclick = async (e) => {
-    const b = e.target.closest("[data-spot]"); if (!b) return;
-    const r = await camApi("shot/standin", { personId: p.personId, name: p.name, photo: p.photo, positions: [...p.positions, ...p.leads].join(", "), spot: b.dataset.spot });
+    : `<p class="muted nomargin">No place shots saved yet.</p>`;
+  const make = async (spot) => {
+    const r = await camApi("shot/standin", { personId: p.personId, name: p.name, photo: p.photo, positions: [...p.positions, ...p.leads].join(", "), spot });
     d.close();
     if (!r.ok) alert(r.error);
     refresh();
   };
+  $("#spotList").onclick = (e) => { const b = e.target.closest("[data-spot]"); if (b) make(b.dataset.spot); };
+  $("#spotHere").onclick = () => make("here");
   $("#spotCancel").onclick = () => d.close();
   d.showModal();
 }

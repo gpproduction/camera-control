@@ -9,10 +9,15 @@ const fromLink = new URLSearchParams(location.hash.slice(1)).get("key");
 if (fromLink) { key = fromLink; try { localStorage.setItem("key", key); } catch {} history.replaceState(null, "", location.pathname + location.search); }
 export const getKey = () => key;
 
+// This browser's own id, so operator mode can lock one device (the operator's iPad) and not others.
+let device = null;
+try { device = localStorage.getItem("device"); if (!device) { device = crypto.randomUUID(); localStorage.setItem("device", device); } } catch {}
+export const getDevice = () => device;
+
 export function setKey(k) { key = k; try { k ? localStorage.setItem("key", k) : localStorage.removeItem("key"); } catch {} }
 
 export async function api(path, body) {
-  const headers = { "Content-Type": "application/json", ...(key ? { "X-Access-Key": key } : {}) };
+  const headers = { "Content-Type": "application/json", ...(key ? { "X-Access-Key": key } : {}), ...(device ? { "X-Device": device } : {}) };
   const r = await fetch(path, body === undefined ? { headers } : { method: "POST", headers, body: JSON.stringify(body) });
   if (r.status === 401 && path !== "/api/login") {
     const j = await r.json().catch(() => ({}));

@@ -124,17 +124,24 @@
     <!-- Operator mode -->
     <section data-s="operator" hidden>
       <h2 class="pagehead">Operator mode</h2>
-      <p class="lead" id="opLead">A simpler, locked-down Camera Control for volunteers. Setup can't be changed while it's on, and only what you tick below is shown. It's turned off with the access password.</p>
+      <p class="lead" id="opLead"></p>
       <div class="panel" id="opAllowBox">
         <p class="label">In operator mode, allow</p>
         <div id="opAllow" class="checklist"></div>
       </div>
       <div class="panel" id="opOnBox">
-        <button id="opOn" class="primary">Turn operator mode on</button>
+        <div class="row">
+          <input id="opName" placeholder="Name this browser, e.g. Operator iPad" maxlength="40" autocomplete="off">
+          <button id="opOn" class="primary">Turn operator mode on for this browser</button>
+        </div>
         <p id="opNeedPw" class="warn" hidden>Set an access password first (Access): it's what turns operator mode off.</p>
       </div>
+      <div class="panel" id="opListBox" hidden>
+        <p class="label">Browsers in operator mode</p>
+        <div id="opList" class="statuslist"></div>
+      </div>
       <div class="panel" id="opOffBox" hidden>
-        <p class="label">Operator mode is on</p>
+        <p class="label">Operator mode is on in this browser</p>
         <div class="row">
           <input id="opPw" type="password" placeholder="Access password" autocomplete="current-password">
           <button id="opOff" class="primary">Turn operator mode off</button>

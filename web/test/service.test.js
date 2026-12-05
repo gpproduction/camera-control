@@ -111,21 +111,32 @@ test("this week's people: on-stage positions plus item leaders (the pastor), las
   assert.ok(shot.look);
 });
 
-test("operator mode: Setup locked, allowed things only, off only with the access password", async () => {
-  assert.match((await post("/api/operator", { on: true })).error, /access password/);
+test("operator mode: per browser; Setup locked there, allowed things only, off only with the access password", async () => {
+  const ipad = "ipad-0000-1111-2222", mine = "laptop-3333-4444-5555";
+  const as = (dev) => async (p, b = {}) => (await fetch(base + p, { method: "POST", headers: { "Content-Type": "application/json", "X-Device": dev }, body: JSON.stringify(b) })).json();
+  const asGet = (dev) => async (p) => (await fetch(base + p, { headers: { "X-Device": dev } })).json();
+  const ip = as(ipad), me = as(mine);
+  assert.match((await ip("/api/operator", { on: true })).error, /access password/);
   assert.equal((await fetch(base + "/api/access-password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: "letmein1" }) }).then((r) => r.json())).ok, true);
-  await post("/api/operator", { allow: { deleteShots: false, saveShots: true } });
-  assert.equal((await post("/api/operator", { on: true })).ok, true);
-  assert.equal((await get("/api/state")).operator.on, true);
-  assert.equal((await post("/api/setup", { atemHost: "10.0.0.9" })).operator, true, "Setup is locked");
-  assert.equal((await post("/api/backstage/setup", { url: "" })).operator, true);
-  assert.equal((await post("/api/cam/cam1/shot/delete", { name: "Podium" })).operator, true, "deleting is off");
-  assert.equal((await post("/api/cam/cam1/shot/save", { name: "Wide" })).ok, true, "saving is allowed");
-  assert.equal((await post("/api/operator", { allow: { deleteShots: true } })).ok, false, "can't change what's allowed while it's on");
-  assert.equal((await post("/api/operator", { on: false, password: "nope" })).ok, false);
-  assert.equal((await post("/api/operator", { on: false, password: "letmein1" })).ok, true);
-  assert.equal((await get("/api/state")).operator.on, false);
-  assert.equal((await post("/api/cam/cam1/shot/delete", { name: "Wide" })).ok, true);
+  await me("/api/operator", { allow: { deleteShots: false, saveShots: true } });
+  assert.equal((await ip("/api/operator", { on: true, name: "Operator iPad" })).ok, true);
+  assert.equal((await asGet(ipad)("/api/state")).operator.on, true, "the iPad is locked");
+  const mineState = (await asGet(mine)("/api/state")).operator;
+  assert.equal(mineState.on, false, "other browsers aren't");
+  assert.deepEqual(mineState.devices.map((d) => d.name), ["Operator iPad"]);
+  assert.equal((await ip("/api/setup", { atemHost: "10.0.0.9" })).operator, true, "Setup is locked on the iPad");
+  assert.equal((await ip("/api/backstage/setup", { url: "" })).operator, true);
+  assert.equal((await ip("/api/cam/cam1/shot/delete", { name: "Podium" })).operator, true, "deleting is off");
+  assert.equal((await ip("/api/cam/cam1/shot/save", { name: "Wide" })).ok, true, "saving is allowed");
+  assert.equal((await ip("/api/operator", { allow: { deleteShots: true } })).ok, false, "the iPad can't change what's allowed");
+  assert.equal((await me("/api/cam/cam1/shot/delete", { name: "Wide" })).ok, true, "the laptop still can");
+  assert.equal((await ip("/api/operator", { on: false, password: "nope" })).ok, false);
+  assert.equal((await ip("/api/operator", { on: false, password: "letmein1" })).ok, true);
+  assert.equal((await asGet(ipad)("/api/state")).operator.on, false);
+  // Locked again, then turned off from the laptop's Setup.
+  await ip("/api/operator", { on: true, name: "Operator iPad" });
+  await me("/api/operator", { unlock: ipad });
+  assert.equal((await asGet(ipad)("/api/state")).operator.on, false, "unlocked from another browser");
 });
 
 test("Switcher: program, preview, cut and the T-bar reach the ATEM", async () => {

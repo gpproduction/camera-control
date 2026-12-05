@@ -179,13 +179,14 @@ function useSpot(p) {
   const places = c.shots.filter((s) => !s.person && !s.look && !s.scanned && s.kind !== "two" && s.kind !== "move" && (s.position || s.preset != null));
   $("#spotTitle").textContent = fullName(state, p.name, p.personId);
   $("#spotList").innerHTML = places.length ? places.map((s) => `<button class="pillbtn" data-pick="${esc(s.name)}">${esc(s.name)}</button>`).join("")
-    : `<p class="muted">Save a shot of their spot first (e.g. aim at the podium and save it as Podium on the main page).</p>`;
-  $("#spotList").onclick = async (e) => {
-    const b = e.target.closest("[data-pick]"); if (!b) return;
-    const r = await camApi("shot/standin", { personId: p.personId, name: p.name, photo: p.photo, positions: [...p.positions, ...p.leads].join(", "), spot: b.dataset.pick });
+    : `<p class="muted nomargin">No place shots saved yet.</p>`;
+  const make = async (spot) => {
+    const r = await camApi("shot/standin", { personId: p.personId, name: p.name, photo: p.photo, positions: [...p.positions, ...p.leads].join(", "), spot });
     $("#spotDlg").close();
     if (!r.ok) say(r.error, true); else refresh();
   };
+  $("#spotList").onclick = (e) => { const b = e.target.closest("[data-pick]"); if (b) make(b.dataset.pick); };
+  $("#spotHere").onclick = () => make("here");
   $("#spotCancel").onclick = () => $("#spotDlg").close();
   $("#spotDlg").showModal();
 }

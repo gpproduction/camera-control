@@ -30,7 +30,8 @@ function dots() {
   set("obs", !state.obs?.set ? "" : state.obs.state === "connected" ? "on" : state.obs.state === "not set up" ? "" : "warn", `OBS: ${state.obs?.state ?? "not set up"}`);
   set("access", !state.access?.network ? "" : state.access.password ? "on" : "warn", !state.access?.network ? "Only this Mac" : state.access.password ? "Password set" : "No password yet");
   set("backstage", !state.service ? "" : state.service.state === "connected" ? "on" : "bad", state.service?.state ?? "Not set up");
-  set("operator", state.operator?.on ? "warn" : "", state.operator?.on ? "On" : "Off");
+  const nOp = state.operator?.devices?.length ?? 0;
+  set("operator", state.operator?.on || nOp ? "warn" : "", state.operator?.on ? "On in this browser" : nOp ? `On in ${nOp} browser${nOp === 1 ? "" : "s"}` : "Off");
   set("status", down.length || (state.atem && !state.atem.online) ? "bad" : "on", "");
 }
 
@@ -194,17 +195,22 @@ const OP_LABELS = {
   liveWarning: "Turning the Live warning off",
 };
 function loadOperator() {
-  const o = state?.operator ?? { on: false, allow: {} };
-  $("#opAllow").innerHTML = Object.entries(OP_LABELS).map(([k, label]) => `<label class="check"><input type="checkbox" data-k="${k}" ${o.allow[k] ? "checked" : ""} ${o.on ? "disabled" : ""}> ${esc(label)}</label>`).join("");
+  const o = state?.operator ?? { on: false, allow: {}, devices: [] };
+  $("#opAllow").innerHTML = Object.entries(OP_LABELS).map(([k, label]) => `<label class="check"><input type="checkbox" data-k="${k}" ${o.allow[k] ? "checked" : ""}> ${esc(label)}</label>`).join("");
   for (const cb of $("#opAllow").querySelectorAll("input")) cb.onchange = () => api("/api/operator", { allow: { [cb.dataset.k]: cb.checked } }).then(refresh);
   $("#opOnBox").hidden = o.on; $("#opOffBox").hidden = !o.on; $("#opAllowBox").hidden = o.on;
+  $("#opListBox").hidden = o.on || !o.devices?.length;
+  $("#opList").innerHTML = (o.devices ?? []).map((d) => `<div class="srow"><i class="dot warn"></i><b>${esc(d.name)}</b><span>since ${esc(new Date(d.at).toLocaleString())}</span><button class="pillbtn" data-unlock="${esc(d.id)}">Turn off</button></div>`).join("");
+  for (const b of $("#opList").querySelectorAll("[data-unlock]")) b.onclick = async () => { await api("/api/operator", { unlock: b.dataset.unlock }); await refresh(); loadOperator(); };
   $("#opNeedPw").hidden = !!state?.access?.password;
   $("#opOn").disabled = !state?.access?.password;
-  $("#opLead").textContent = o.on ? "Operator mode is on: Setup is locked. Enter the access password to turn it off." : "A simpler, locked-down Camera Control for volunteers. Setup can't be changed while it's on, and only what you tick below is shown. It's turned off with the access password.";
+  $("#opLead").textContent = o.on
+    ? "Operator mode is on in this browser: Setup is locked here. Enter the access password to turn it off."
+    : "A simpler, locked-down Camera Control for volunteers, turned on per browser (e.g. the operator's iPad); other browsers keep everything. Setup can't be changed in a locked browser, and it only shows what you tick below. It's turned off there with the access password, or from here.";
 }
 $("#opOn").onclick = async () => {
-  if (!confirm("Turn operator mode on? Setup will be locked until someone enters the access password.")) return;
-  const r = await api("/api/operator", { on: true });
+  if (!confirm("Turn operator mode on for this browser? Setup will be locked here until someone enters the access password.")) return;
+  const r = await api("/api/operator", { on: true, name: $("#opName").value });
   if (!r.ok) return alert(r.error);
   await refresh(); show("operator");
 };

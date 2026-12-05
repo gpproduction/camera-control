@@ -317,7 +317,7 @@ const publicCam = (l) => ({
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".wasm": "application/wasm", ".task": "application/octet-stream", ".ttf": "font/ttf", ".txt": "text/plain; charset=utf-8" };
 
 const routes = {
-  "GET /api/state": () => ({ cameras: [...live.values()].map(publicCam), log: log.slice(0, 30),
+  "GET /api/state": (_, __, req) => ({ cameras: [...live.values()].map(publicCam), log: log.slice(0, 30),
     atem: config.atem?.host ? { host: config.atem.host, online: !!atem?.online, product: atem?.product || "", ...(atem?.online ? atem.onAir() : {}) } : null,
     ndiTally: ndiTally ? { state: ndiTally.state, sources: Object.fromEntries(ndiTally.sources) } : null,
     speed: config.ptzSpeed ?? 1,
@@ -328,7 +328,7 @@ const routes = {
     // Where we are in the service (Backstage) and this week's people (Planning Center).
     service: serviceSummary(),
     week: weekSummary(),
-    operator: operatorPublic(),
+    operator: operatorPublic(req),
     switcher: !!(config.atem?.host && config.atem.control !== false),
     detection: vendor.ready() ? "ready" : vendor.pending ? "downloading" : vendor.error ? `unavailable: ${vendor.error}` : "missing" }),
   // How fast the joystick, zoom and arrow keys move the cameras (0.25 slow and fine, 1 normal,
@@ -696,8 +696,11 @@ const routes = {
   // Someone who isn't on stage at soundcheck (a speaking pastor): their shot is a place shot
   // (e.g. Podium) until they've been seen there. Follow then follows whoever is at that spot,
   // and the first time it does, it remembers what they look like (shot/look).
-  "POST /api/cam/:id/shot/standin": (l, b) => {
-    const spot = l.cam.shots.find((x) => x.name === b.spot && (x.position || x.at || x.preset != null));
+  // spot "here": their shot is where the camera points now (a shot of their own, not a stand-in).
+  "POST /api/cam/:id/shot/standin": async (l, b) => {
+    const here = b.spot === "here" ? await l.visca.position() : null;
+    if (b.spot === "here" && !here) return { ok: false, error: "The camera didn't say where it points." };
+    const spot = here ? { name: null, position: here } : l.cam.shots.find((x) => x.name === b.spot && (x.position || x.at || x.preset != null));
     if (!spot) return { ok: false, error: `No shot called "${b.spot}".` };
     const name = String(b.name || "").trim().slice(0, 40);
     const personId = String(b.personId ?? "").replace(/\D/g, "").slice(0, 20);
@@ -705,11 +708,12 @@ const routes = {
     // A spot saved before shots kept their position has only its camera preset: the stand-in
     // uses the same preset (recalled once, then kept as a position, like any preset-only shot).
     const p = spot.position ?? spot.at;
-    const shot = { name, ...(p ? { position: { pan: int16(p.pan), tilt: int16(p.tilt), zoom: Math.max(0, Math.round(Number(p.zoom) || 0)) } } : { preset: spot.preset }), standIn: spot.name,
+    const shot = { name, ...(p ? { position: { pan: int16(p.pan), tilt: int16(p.tilt), zoom: Math.max(0, Math.round(Number(p.zoom) || 0)) } } : { preset: spot.preset }), ...(spot.name ? { standIn: spot.name } : {}),
       person: { id: personId, position: String(b.positions ?? "").slice(0, 60), ...(okPhoto(b.photo) ? { photo: b.photo } : {}) } };
     l.cam.shots = l.cam.shots.filter((x) => x.person?.id !== personId && x.name.toLowerCase() !== name.toLowerCase()).concat(shot);
     saveConfig();
-    note(`${l.cam.name}: ${name} will use the "${spot.name}" spot until they're seen there`);
+    note(spot.name ? `${l.cam.name}: ${name} will use the "${spot.name}" spot until they're seen there` : `${l.cam.name}: saved ${name}'s shot where the camera points`);
+    if (!spot.name) await captureThumb(l, shot);
     return { ok: true, shot };
   },
   // What a person looks like, learnt when they were first followed at their stand-in spot.
@@ -756,23 +760,33 @@ const routes = {
   // ---------- Operator mode ----------
   // A locked-down Camera Control for volunteers: Setup can't be changed, and only what's
   // allowed here shows. Turning it off needs the access password (from any browser).
+  // Per browser: turning it on locks this browser (its device id, and its sign-in, so clearing
+  // the browser's storage means signing in with the access password again). Turning it off
+  // needs the access password. An unlocked browser can unlock any locked one in Setup.
   "POST /api/operator": async (_, b, req) => {
-    const o = (config.operator ??= { on: false, allow: { ...OPERATOR_DEFAULTS } });
+    const o = (config.operator ??= { allow: { ...OPERATOR_DEFAULTS }, devices: {} });
+    o.devices ??= {}; delete o.on;
+    const me = deviceOf(req), locked = isLocked(req);
     if (b.allow && typeof b.allow === "object") {
-      if (o.on) return { ok: false, error: "Turn operator mode off first." };
+      if (locked) return { ok: false, error: "Not from a browser in operator mode." };
       for (const k of Object.keys(OPERATOR_DEFAULTS)) if (k in b.allow) o.allow[k] = !!b.allow[k];
     }
-    if (b.on === true && !o.on) {
+    if (b.on === true && !locked) {
       if (!access.hasPassword()) return { ok: false, error: "Set an access password first (Setup → Access): it's what turns operator mode off." };
-      o.on = true; note("Operator mode on");
-    } else if (b.on === false && o.on) {
+      if (!me) return { ok: false, error: "This browser can't be told apart from others (no storage). Try another browser." };
+      const token = req.headers["x-access-key"] || null;
+      o.devices[me] = { name: String(b.name ?? "").trim().slice(0, 40) || "A browser", at: new Date().toISOString(), ...(token && access.valid(token) ? { session: access.digest(token) } : {}) };
+      note(`Operator mode on for ${o.devices[me].name}`);
+    } else if (b.on === false && locked) {
       const addr = req?.socket?.remoteAddress || "";
       if (access.limited(addr)) return { ok: false, error: "Too many wrong passwords. Wait a few minutes." };
       if (!access.check(b.password, addr)) { note(`Wrong password to leave operator mode from ${addr}`); return { ok: false, error: "Wrong password." }; }
-      o.on = false; note("Operator mode off");
+      for (const id of lockedIds(req)) { note(`Operator mode off for ${o.devices[id]?.name ?? "a browser"}`); delete o.devices[id]; }
+    } else if (b.unlock && !locked) {
+      if (o.devices[b.unlock]) { note(`Operator mode off for ${o.devices[b.unlock].name} (from Setup)`); delete o.devices[b.unlock]; }
     }
     saveConfig();
-    return { ok: true, operator: operatorPublic() };
+    return { ok: true, operator: operatorPublic(req) };
   },
 
   "GET /api/setup": () => ({ atemHost: config.atem?.host ?? "", atemControl: config.atem?.control !== false, cameras: config.cameras.map((c) => ({ id: c.id, name: c.name, host: c.host, viscaPort: c.viscaPort ?? 5678, user: c.user ?? "", hasPassword: !!live.get(c.id)?.login?.pass, atemInput: c.atemInput ?? "", tally: c.tally !== false })) }),
@@ -926,14 +940,27 @@ backstage.on("change", async (where, was) => {
   }
 });
 
-// ---------- operator mode ----------
+// ---------- operator mode (per browser) ----------
 const OPERATOR_DEFAULTS = { scan: false, phone: true, match: false, switcher: true, saveShots: true, deleteShots: false, liveWarning: false };
-const operatorPublic = () => ({ on: !!config.operator?.on, allow: { ...OPERATOR_DEFAULTS, ...(config.operator?.allow ?? {}) } });
+const deviceOf = (req) => { const d = String(req?.headers?.["x-device"] ?? ""); return /^[A-Za-z0-9-]{8,64}$/.test(d) ? d : null; };
+/** The locked entries this request belongs to: its device id, or its sign-in. */
+function lockedIds(req) {
+  const devs = config.operator?.devices ?? {}, me = deviceOf(req);
+  const token = req?.headers?.["x-access-key"], dig = token ? access.digest(token) : null;
+  return Object.keys(devs).filter((id) => id === me || (dig && devs[id].session === dig));
+}
+const isLocked = (req) => !!req && lockedIds(req).length > 0;
+const operatorPublic = (req) => {
+  const devs = config.operator?.devices ?? {};
+  const on = isLocked(req);
+  return { on, allow: { ...OPERATOR_DEFAULTS, ...(config.operator?.allow ?? {}) },
+    // Unlocked browsers see which browsers are locked (to unlock one from Setup).
+    devices: on ? [] : Object.entries(devs).map(([id, d]) => ({ id, name: d.name, at: d.at })) };
+};
 /** Why operator mode refuses this request, or null. */
-function operatorBlocks(method, key) {
-  const o = operatorPublic();
-  if (!o.on || method !== "POST") return null;
-  const a = o.allow;
+function operatorBlocks(method, key, req) {
+  if (method !== "POST" || !isLocked(req)) return null;
+  const a = operatorPublic(req).allow;
   const setup = ["POST /api/setup", "POST /api/obs/setup", "POST /api/pco/setup", "POST /api/backstage/setup", "POST /api/backstage/find", "POST /api/week/settings", "POST /api/access-password",
     "POST /api/cam/:id/calibration", "POST /api/cam/:id/tally-test", "POST /api/cam/:id/track-settings/advanced"];
   if (setup.includes(key)) return "Setup is locked in operator mode.";
@@ -992,7 +1019,7 @@ const server = http.createServer(async (req, res) => {
       // Signing in with the password is the one call allowed without the key.
       if (req.method === "POST" && url.pathname === "/api/login") return login(req, res);
       if (KEY && !sameKey(given, KEY) && !access.valid(given)) return send(res, 401, { error: "Access key needed.", password: access.hasPassword() });
-      if (req.method === "POST" && url.pathname === "/api/access-password") { if (operatorPublic().on) return send(res, 200, { ok: false, operator: true, error: "Setup is locked in operator mode." }); return changePassword(req, res, given); }
+      if (req.method === "POST" && url.pathname === "/api/access-password") { if (isLocked(req)) return send(res, 200, { ok: false, operator: true, error: "Setup is locked in operator mode." }); return changePassword(req, res, given); }
       if (req.method === "POST" && url.pathname === "/api/logout") { access.signOut(given); return send(res, 200, { ok: true }); }
       if (parts[1] === "cam" && parts[3] === "snapshot" && req.method === "GET") {
         const l = camOr404(parts[2], res); if (l) await snapshot(l, res); return;
@@ -1030,7 +1057,7 @@ const server = http.createServer(async (req, res) => {
       const key = `${req.method} /api/${parts[1] === "cam" ? `cam/:id/${parts.slice(3).join("/")}` : parts.slice(1).join("/")}`;
       const fn = routes[key];
       if (!fn) return send(res, 404, { error: "Not found" });
-      const blocked = operatorBlocks(req.method, key);
+      const blocked = operatorBlocks(req.method, key, req);
       if (blocked) return send(res, 200, { ok: false, operator: true, error: blocked });
       const body = req.method === "POST" ? await readBody(req) : {};
       if (parts[1] === "cam") { const l = camOr404(parts[2], res); if (!l) return; return send(res, 200, await fn(l, body)); }

@@ -34,9 +34,12 @@ on by default); commands are only sent from the Switcher tab (`POST /api/switche
   tap Find + tap the person, the shot is framed close (frameOn) and saved with photo and look.
 - **OBS chapter markers**: at each new Backstage item while OBS records (`CreateRecordChapter`,
   OBS 30.2+, Hybrid MP4). The only change Camera Control makes in OBS.
-- **Operator mode** (Setup → Operator mode): server-enforced lock (`operatorBlocks` in server.js);
-  Setup can't be changed, tabs/saving/deleting/Live warning as allowed; off only with the access
-  password.
+- **Operator mode** (Setup → Operator mode): **per browser** (user, Dec 5). The page sends a
+  random device id (`X-Device`, localStorage); locking stores it (and the browser's sign-in, so
+  clearing storage means signing in with the password) in `config.operator.devices`. Server-enforced
+  for those requests (`operatorBlocks` in server.js): Setup locked, tabs/saving/deleting/Live
+  warning as allowed. Off with the access password there, or from an unlocked browser's Setup.
+  Companion and other browsers are unaffected.
 
 ## Hardware
 

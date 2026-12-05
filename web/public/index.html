@@ -81,11 +81,13 @@
   <div class="row end"><button id="pickCancel" class="ghost">Cancel</button></div>
 </dialog>
 <script src="app.js" type="module"></script>
-<dialog id="spotDlg" class="dlg">
+<dialog id="spotDlg" class="dlg spotdlg">
   <h3 id="spotTitle"></h3>
-  <p class="muted">Pick their spot. Follow uses it until they've been followed there once; then Camera Control knows what they look like.</p>
-  <div id="spotList" class="row wrap"></div>
-  <div class="row end"><button id="spotCancel" class="pillbtn">Cancel</button></div>
+  <p class="muted">Use where the camera points now, or one of your shots as their spot. Follow uses it until they've been followed there once; then Camera Control knows what they look like.</p>
+  <button id="spotHere" class="primary spothere">Where the camera points now</button>
+  <p class="label spotor">Or their spot</p>
+  <div id="spotList" class="spotgrid"></div>
+  <div class="dlgfoot"><button id="spotCancel" class="pillbtn">Cancel</button></div>
 </dialog>
 </body>
 </html>

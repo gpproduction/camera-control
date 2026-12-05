@@ -41,11 +41,13 @@
   <p class="muted small"><a href="index.html">Full Camera Control</a> · <a href="scan.html">Stage Scan</a></p>
 </main>
 
-<dialog id="spotDlg" class="dlg">
+<dialog id="spotDlg" class="dlg spotdlg">
   <h3 id="spotTitle"></h3>
-  <p class="muted">Not here for soundcheck? Pick their spot. Follow uses it until they've been followed there once.</p>
-  <div id="spotList" class="row wrap"></div>
-  <div class="row end"><button id="spotCancel" class="pillbtn">Cancel</button></div>
+  <p class="muted">Not here for soundcheck? Use where the camera points now, or one of your shots as their spot. Follow uses it until they've been followed there once; then Camera Control knows what they look like.</p>
+  <button id="spotHere" class="primary spothere">Where the camera points now</button>
+  <p class="label spotor">Or their spot</p>
+  <div id="spotList" class="spotgrid"></div>
+  <div class="dlgfoot"><button id="spotCancel" class="pillbtn">Cancel</button></div>
 </dialog>
 <script src="phone.js" type="module"></script>
 </body>
