@@ -129,6 +129,16 @@ Camera Control. It reads the camera's RTSP stream (`rtsp://<camera>:554/1`, no l
   held, the camera stops on its own within 0.6 s. Stopping the server stops the camera.
 - **Setup → Status → Check camera** shows which camera commands answer.
 
+## Camera Control Server (menu-bar app)
+
+`mac/Camera Control Server.app` runs Camera Control without a Terminal window. Open it once
+(right-click → Open the first time if macOS asks), then tick **Start at login** in its menu.
+A camera icon with a dot sits in the menu bar: green all answering, amber a camera or the ATEM
+not answering, red not running. Its menu: Open Camera Control, Copy address for iPads and
+phones, Restart, Stop/Start, Update (git pull + restart), View log, Start at login, Quit.
+It restarts Camera Control by itself if it stops. If Camera Control is already running in
+Terminal it offers **Take over from Terminal**. Output goes to `web/camera-control.log`.
+
 ## Following the service (Backstage), this week's people, Soundcheck page
 
 - **Setup → Backstage**: the address of GrowPoint Backstage (Find it, or e.g. `http://192.168.1.100:8080`).

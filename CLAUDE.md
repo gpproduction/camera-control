@@ -194,3 +194,6 @@ the camera to report off, and `moveTo` checks arrival and resends once.
 
   If it was set up to start at login instead (launch agent), restart it with:
   `launchctl kickstart -k gui/$(id -u)/com.gpproduction.camera-control`
+  If it runs from the **menu-bar app** (`mac/Camera Control Server.app`, Dec 5): menu-bar camera
+  icon → **Restart Camera Control** (or **Update**, which pulls and restarts). The app is JXA
+  (`Contents/Resources/menubar.js`, osascript): no compiling. Its log: `web/camera-control.log`.
