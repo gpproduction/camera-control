@@ -152,9 +152,8 @@ let lastLine = "";
 
 function draw() {
   if (!item) return;
-  const colour = { green: $.NSColor.systemGreenColor, amber: $.NSColor.systemOrangeColor, red: $.NSColor.systemRedColor }[status.level];
-  const dot = $.NSAttributedString.alloc.initWithStringAttributes(" ●", $.NSDictionary.dictionaryWithObjectForKey(colour, $.NSForegroundColorAttributeName));
-  item.button.attributedTitle = dot;
+  // A coloured dot beside the camera (emoji: the bridge can't make attributed strings here).
+  item.button.title = { green: " 🟢", amber: " 🟠", red: " 🔴" }[status.level];
   item.button.toolTip = `Camera Control: ${status.line}`;
   items.status.title = status.line;
   for (const it of items.detail) menu.removeItem(it);
