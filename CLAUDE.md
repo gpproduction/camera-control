@@ -194,6 +194,9 @@ the camera to report off, and `moveTo` checks arrival and resends once.
 
   If it was set up to start at login instead (launch agent), restart it with:
   `launchctl kickstart -k gui/$(id -u)/com.gpproduction.camera-control`
-  If it runs from the **menu-bar app** (`mac/Camera Control Server.app`, Dec 5): menu-bar camera
-  icon → **Restart Camera Control** (or **Update**, which pulls and restarts). The app is JXA
-  (`Contents/Resources/menubar.js`, osascript): no compiling. Its log: `web/camera-control.log`.
+  If it runs from the **menu-bar app** (Dec 5): menu-bar camera icon → **Restart Camera Control**
+  (or **Update**, which pulls and restarts). The app is JXA (`mac/menubar.js`) compiled on the Mac
+  into a stay-open applet by `mac/build-menubar.sh` (run by `mac/Install Camera Control Server.app`)
+  at `~/Applications/Camera Control Server.app`. Not a bash launcher that execs osascript: on macOS
+  26 a status item doesn't show from an exec trampoline (Apple FB21015611; seen Dec 5). Its log:
+  `web/camera-control.log`.

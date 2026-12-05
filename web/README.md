@@ -131,8 +131,10 @@ Camera Control. It reads the camera's RTSP stream (`rtsp://<camera>:554/1`, no l
 
 ## Camera Control Server (menu-bar app)
 
-`mac/Camera Control Server.app` runs Camera Control without a Terminal window. Open it once
-(right-click → Open the first time if macOS asks), then tick **Start at login** in its menu.
+The Camera Control Server menu-bar app runs Camera Control without a Terminal window. To install
+it, open `mac/Install Camera Control Server` (right-click → Open the first time if macOS asks): it
+builds the app on this Mac into `~/Applications/Camera Control Server.app` and opens it. Then tick
+**Start at login** in its menu.
 A camera icon with a dot sits in the menu bar: green all answering, amber a camera or the ATEM
 not answering, red not running. Its menu: Open Camera Control, Copy address for iPads and
 phones, Restart, Stop/Start, Update (git pull + restart), View log, Start at login, Quit.

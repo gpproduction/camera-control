@@ -1,6 +1,8 @@
 // Camera Control Server: runs Camera Control (web/server.js) on the production Mac from the
-// menu bar, so nobody needs a Terminal window. JavaScript for Automation (osascript -l
-// JavaScript) with the Objective-C bridge: no compiling, and `git pull` updates it.
+// menu bar, so nobody needs a Terminal window. JavaScript for Automation with the Objective-C
+// bridge, compiled on the Mac into a stay-open applet by build-menubar.sh (which the
+// "Install Camera Control Server" app runs) into ~/Applications/Camera Control Server.app.
+// (A launcher that execs osascript can't show a menu-bar item on macOS 26: Apple FB21015611.)
 //
 // - Starts the server (HOST=0.0.0.0, so iPads and phones can reach it) and restarts it if it
 //   stops unexpectedly. Its output goes to web/camera-control.log.
@@ -200,12 +202,22 @@ function setLogin(on) {
 }
 
 function update() {
+  const before = (sh(`cd ${q(REPO)} && /usr/bin/git rev-parse HEAD`) || "").trim();
   const out = sh(`cd ${q(REPO)} && /usr/bin/git pull --ff-only 2>&1`);
   if (out == null) { alert("Update didn't work", "git pull failed. Check the log, or update from Terminal."); return; }
   say(`update: ${out.split("\n").slice(-1)[0]}`);
   if (/Already up to date/i.test(out)) { alert("Camera Control is up to date", "Nothing new to install."); return; }
+  const changed = sh(`cd ${q(REPO)} && /usr/bin/git diff --name-only ${q(before)} HEAD`) || "";
+  if (/^mac\//m.test(changed)) {
+    // This app changed too: rebuild it, and the new one starts Camera Control.
+    say("update: the menu-bar app changed, rebuilding it");
+    stop();
+    sh(`(${q(REPO + "/mac/build-menubar.sh")} && sleep 1 && /usr/bin/open ${q(APP)}) >> ${q(LOG)} 2>&1 &`);
+    $.NSApplication.sharedApplication.terminate(null);
+    return;
+  }
   restart();
-  alert("Camera Control updated", "The update is installed and Camera Control has restarted. If the menu-bar app itself changed, quit it and open it again.");
+  alert("Camera Control updated", "The update is installed and Camera Control has restarted.");
 }
 
 ObjC.registerSubclass({
@@ -229,18 +241,18 @@ ObjC.registerSubclass({
   },
 });
 
-function run(argv) {
-  try { main(argv); }
+function run() {
+  try { main(); }
   catch (e) { say(`menu-bar app failed: ${e && e.message ? e.message : e} ${e && e.line ? `(line ${e.line})` : ""}`); alert("Camera Control Server stopped", String(e && e.message ? e.message : e)); }
 }
 
-function main(argv) {
-  const macDir = ObjC.unwrap($(argv[0] || "").stringByStandardizingPath);
-  REPO = exists(`${macDir}/../web/server.js`) ? ObjC.unwrap($(`${macDir}/..`).stringByStandardizingPath) : `${HOME}/Documents/camera-control`;
+function main() {
+  // build-menubar.sh puts the camera-control folder's path at the top of the compiled script.
+  REPO = typeof REPO_HINT === "string" && exists(`${REPO_HINT}/web/server.js`) ? REPO_HINT : `${HOME}/Documents/camera-control`;
   WEB = `${REPO}/web`;
   LOG = `${WEB}/camera-control.log`;
-  APP = ObjC.unwrap($(`${macDir}/Camera Control Server.app`).stringByStandardizingPath);
-  if (!exists(`${WEB}/server.js`)) { alert("Camera Control not found", `Expected it at ${WEB}. Keep this app in the camera-control folder's "mac" folder.`); return; }
+  APP = ObjC.unwrap($.NSBundle.mainBundle.bundlePath);
+  if (!exists(`${WEB}/server.js`)) { alert("Camera Control not found", `Expected it at ${WEB}. Run "Install Camera Control Server" from the camera-control folder's "mac" folder again.`); return; }
 
   const nsapp = $.NSApplication.sharedApplication;
   nsapp.setActivationPolicy(1); // accessory: menu bar only
@@ -280,5 +292,7 @@ function main(argv) {
   if (!listener()) start();
   check();
   $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(4, target, "tick:", $(), true);
-  nsapp.run;
+  keep.push(target, item, menu);
+  // A stay-open applet keeps running after run() returns; its run loop drives the timer and menu.
 }
+const keep = []; // objects that must live as long as the app
