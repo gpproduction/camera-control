@@ -153,13 +153,23 @@ Terminal it offers **Take over from Terminal**. Output goes to `web/camera-contr
   tap each person to save their shot before the operators arrive.
 - **OBS chapters**: a chapter at each new service item while OBS records (OBS 30.2+, Hybrid MP4).
 
+## Camera controls on Operate
+
+Beside the picture: Track (the camera's own tracking), shot size and framing (Left / Center / Right),
+the joystick with **nudge** arrows (one small step, the same size on screen zoomed in or out) and the
+zoom rocker with a zoom nudge, **Focus** (Auto / Manual, Near and Far, Once), **Brightness** (the
+camera's exposure compensation, −7…+7, and backlight), Move speed, **Go speed** (Fast, or Smooth for
+going to a shot while it's on Program), Tilt Lock and the Live warning. Under it, the item on now from
+Backstage with the time left. The sidebar button at the top left shows the service flow (this browser).
+
 ## Switcher tab and operator mode
 
 - **Switcher**: program, preview, cut, auto, fade to black, T-bar, transition style and rate, keys,
   downstream keys, macros and aux outputs. Space = CUT, Enter = AUTO, 1–9 = preview (Shift = program).
   Turn it off in Setup → ATEM.
 - **Operator mode** (Setup → Operator mode): turned on per browser (e.g. the operator's iPad). That
-  browser can't change Setup and shows only what you allow; other browsers keep everything. It's
+  browser can't change Setup and shows only what you allow (tabs, saving and deleting shots, and each of
+  the extra camera controls: nudge, go speed, manual focus, brightness, framing); other browsers keep everything. It's
   turned off there with the access password (set one first in Setup → Access), or from Setup in
   another browser.
 
