@@ -838,7 +838,12 @@ const routes = {
     if (config.atem.control === false) return { ok: false, error: "Switching is turned off in Setup → ATEM." };
     return { ok: true, ...(atem?.panel() ?? { online: false }) };
   },
-  "POST /api/switcher": (_, b) => {
+  "POST /api/switcher": (_, b, req) => {
+    if (isLocked(req)) {
+      const a = operatorPublic(req).allow;
+      if (!a.macros && (b.cmd === "macro" || b.cmd === "stopMacro")) return { ok: false, operator: true, error: "Macros are off in operator mode." };
+      if (!a.aux && b.cmd === "aux") return { ok: false, operator: true, error: "Aux outputs are off in operator mode." };
+    }
     if (!atem || config.atem?.control === false) return { ok: false, error: "Switching is turned off in Setup → ATEM." };
     if (!atem.online) return { ok: false, error: "The ATEM isn't answering." };
     const me = Math.max(0, Math.min(3, Math.round(Number(b.me) || 0)));
@@ -1057,7 +1062,7 @@ backstage.on("change", async (where, was) => {
 });
 
 // ---------- operator mode (per browser) ----------
-const OPERATOR_DEFAULTS = { scan: false, phone: true, match: false, switcher: true, saveShots: true, deleteShots: false, liveWarning: false,
+const OPERATOR_DEFAULTS = { scan: false, phone: true, match: false, switcher: true, macros: true, aux: true, saveShots: true, deleteShots: false, liveWarning: false,
   nudge: true, goSpeed: true, manualFocus: false, brightness: false, framing: true };
 const deviceOf = (req) => { const d = String(req?.headers?.["x-device"] ?? ""); return /^[A-Za-z0-9-]{8,64}$/.test(d) ? d : null; };
 /** The locked entries this request belongs to: its device id, or its sign-in. */

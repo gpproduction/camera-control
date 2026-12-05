@@ -5,6 +5,7 @@
 
 import { api, esc, $ } from "./client.js";
 import { topBar, showStatus } from "./shell.js";
+import { renderFlow } from "./flow.js";
 
 topBar("switcher");
 const me = 0;
@@ -46,7 +47,7 @@ function render() {
   set($("#busPreview"), bus(m.preview, "lit-pvw", "preview"));
   // Next transition: keys on air above, what the next transition takes below.
   const keys = m.keys ?? [], sel = m.nextSelection ?? 1;
-  set($("#nextTrans"), `<div class="arow"><span class="ab dead hidden"></span>${keys.map((on, k) => `<button class="ab two ${on ? "lit-pgm" : ""}" data-key="${k}" data-on="${on ? 0 : 1}">ON<br>AIR</button>`).join("")}</div>
+  set($("#nextTrans"), `<div class="arow"><span class="ab dead hidden"></span>${keys.map((on, k) => `<button class="ab two ${on ? "lit-pgm" : ""}" data-key="${k}" data-on="${on ? 0 : 1}">ON AIR</button>`).join("")}</div>
     <div class="arow"><button class="ab ${sel & 1 ? "lit-amb" : ""}" data-next="1">BKGD</button>${keys.map((_, k) => `<button class="ab ${sel & (2 << k) ? "lit-amb" : ""}" data-next="${2 << k}">KEY ${k + 1}</button>`).join("")}</div>`);
   set($("#styles"), [[0, "MIX"], [1, "DIP"], [2, "WIPE"], [4, "STING"], [3, "DVE"]].map(([id, n]) => `<button class="ab ${m.style === id ? "lit-amb" : ""}" data-style="${id}">${n}</button>`).join(""));
   $("#auto").classList.toggle("lit-pgm", m.inTransition);
@@ -63,7 +64,7 @@ function render() {
   set($("#dsks"), sw.dsk.map((d, i) => `<div class="adsk">
       <button class="ab ${d.tie ? "lit-amb" : ""}" data-dsktie="${i}" data-on="${d.tie ? 0 : 1}">TIE</button>
       <div class="arate"><small>Rate</small><span class="rateval">${rate(d.rate ?? 30)}</span></div>
-      <button class="ab two ${d.onAir ? "lit-pgm" : ""}" data-dsk="${i}" data-on="${d.onAir ? 0 : 1}">ON<br>AIR</button>
+      <button class="ab two ${d.onAir ? "lit-pgm" : ""}" data-dsk="${i}" data-on="${d.onAir ? 0 : 1}">ON AIR</button>
       <button class="ab ${d.inTransition ? "lit-pgm blink" : ""}" data-dskauto="${i}">AUTO</button></div>`).join(""));
   $("#macrosCard").hidden = !sw.macros.length;
   set($("#macros"), sw.macros.map((x) => `<button class="pbtn macro ${sw.macroRunning === x.i ? "lit-amb blink" : ""}" data-macro="${x.i}" title="Macro ${x.i + 1}"><small>${x.i + 1}</small>${esc(x.name)}</button>`).join(""));
@@ -125,6 +126,13 @@ function moveBar(e) {
   if (Date.now() - lastSent > 40 || f === 0 || f === 1) { lastSent = Date.now(); api("/api/switcher", { cmd: "position", me, value: atTop ? 1 - f : f }); }
 }
 
-async function status() { try { showStatus(await api("/api/state")); } catch { showStatus(null); } }
+async function status() {
+  try {
+    const st = await api("/api/state");
+    showStatus(st); renderFlow(st);
+    const op = st.operator;
+    for (const k of ["macros", "aux"]) document.body.classList.toggle(`deny-${k}`, !!op?.on && op.allow?.[k] === false);
+  } catch { showStatus(null); }
+}
 status(); setInterval(status, 2000);
 poll(); setInterval(poll, 200);

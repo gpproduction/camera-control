@@ -3,6 +3,7 @@ import { findAndFollow, followKeeping, closeUp, personNearMiddle, looks, detecto
 import { SHOT_SIZES } from "./shotmath.js";
 import * as M from "./shotmath.js";
 import { topBar, showStatus } from "./shell.js";
+import { renderFlow, itemNote } from "./flow.js";
 
 topBar("operate");
 
@@ -40,7 +41,7 @@ function render() {
   // Operator mode can hide each of the extra camera controls (Setup → Operator mode).
   const op = state.operator;
   for (const k of ["nudge", "goSpeed", "manualFocus", "brightness", "framing"]) document.body.classList.toggle(`deny-${k}`, !!op?.on && op.allow?.[k] === false);
-  renderFlow(); renderTimer();
+  renderFlow(state); renderTimer();
   $(".frame").classList.toggle("tracking", c.tracking === true);
   // Flashing light while the camera's own tracking is on.
   const on = c.tracking === true;
@@ -667,27 +668,6 @@ $("#speedUp").onclick = () => stepSpeed(1);
 
 // ---------- service flow (optional, per browser) and the item timer (Backstage) ----------
 
-const flowOn = () => { try { return localStorage.getItem("flow") === "1"; } catch { return false; } };
-$("#flowToggle").onclick = () => { try { localStorage.setItem("flow", flowOn() ? "0" : "1"); } catch {} renderFlow(); };
-function renderFlow() {
-  const on = flowOn(), sv = state.service?.state === "connected" ? state.service : null;
-  $("#flowToggle").setAttribute("aria-pressed", String(on));
-  $("#flowToggle").classList.toggle("on", on);
-  $("#flowToggle").hidden = !sv;
-  $("#flowCol").hidden = !on || !sv;
-  if ($("#flowCol").hidden) return;
-  $("#flowPlan").textContent = sv.plan?.dates ?? "";
-  const who = (it) => (it.leaders ?? []).map((l) => (l.prefix ? `${l.prefix} ${l.short}` : l.short)).join(", ");
-  const html = (sv.items ?? []).map((it) => it.type === "header"
-    ? `<div class="fhead"><i></i><span>${esc(it.title)}</span><i></i></div>`
-    : `<div class="fitem ${it.id === sv.now?.id ? "now" : ""}"><div class="fmain"><span class="ft">${esc(it.title)}</span><span class="grow"></span><span class="fw">${esc(shortList(who(it)))}</span>${it.id === sv.now?.id ? '<b class="ftag now">ON NOW</b>' : it.id === sv.next?.id ? '<b class="ftag next">NEXT</b>' : ""}</div>${it.note ? `<div class="fnote"><b>NOTE</b>${esc(it.note)}</div>` : ""}</div>`).join("")
-    || '<p class="sub">No plan items.</p>';
-  if ($("#flowList").dataset.html !== html) { $("#flowList").innerHTML = html; $("#flowList").dataset.html = html; }
-}
-/** As Backstage: only a song's note (its item description) shows, with a yellow NOTE tag. */
-const itemNote = (it) => (it?.type === "song" ? it.note || "" : "");
-const shortList = (t) => (t.length > 22 ? t.slice(0, 21) + "…" : t);
-
 const mmss = (sec) => { const a = Math.abs(Math.round(sec)); return `${Math.floor(a / 60)}:${String(a % 60).padStart(2, "0")}`; };
 function renderTimer() {
   const sv = state.service?.state === "connected" ? state.service : null, t = sv?.timing;
@@ -707,20 +687,3 @@ function renderTimer() {
 }
 setInterval(renderTimer, 1000);
 
-// The service flow column's width: drag its right edge; remembered in this browser.
-{
-  const col = $("#flowCol"), grip = $("#flowGrip");
-  const set = (w) => {
-    if (w == null) { col.style.flexBasis = ""; col.style.width = ""; try { localStorage.removeItem("flowW"); } catch {} return; }
-    w = Math.round(Math.max(200, Math.min(520, w)));
-    col.style.flex = `0 0 ${w}px`;
-    try { localStorage.setItem("flowW", String(w)); } catch {}
-  };
-  try { const w = Number(localStorage.getItem("flowW")); if (w) set(w); } catch {}
-  let start = null;
-  grip.addEventListener("pointerdown", (e) => { e.preventDefault(); grip.setPointerCapture(e.pointerId); start = { x: e.clientX, w: col.getBoundingClientRect().width }; grip.classList.add("dragging"); document.body.style.cursor = "col-resize"; });
-  grip.addEventListener("pointermove", (e) => { if (start) set(start.w + e.clientX - start.x); });
-  const end = () => { start = null; grip.classList.remove("dragging"); document.body.style.cursor = ""; };
-  grip.addEventListener("pointerup", end); grip.addEventListener("pointercancel", end);
-  grip.addEventListener("dblclick", () => { col.style.flex = ""; set(null); });
-}

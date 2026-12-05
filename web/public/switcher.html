@@ -7,8 +7,14 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="switchwin">
-<div class="pagetitle"><h1>Switcher</h1><span id="swProduct" class="pill">…</span><span id="swNote" class="muted nomargin"></span></div>
+<div class="pagetitle"><button id="flowToggle" class="sqbtn" title="Show or hide the service flow (this browser)" aria-label="Service flow" aria-pressed="false" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button><h1>Switcher</h1><span id="swProduct" class="pill">…</span><span id="swNote" class="muted nomargin"></span></div>
 
+<div class="swwrap">
+<aside id="flowCol" class="panel flowcol" hidden aria-label="Service flow">
+  <div class="phead"><b>Service Flow</b><span id="flowPlan" class="sub"></span></div>
+  <div id="flowList" class="flowlist"></div>
+  <div id="flowGrip" class="flowgrip" role="separator" aria-orientation="vertical" aria-label="Drag to make the service flow wider or narrower" title="Drag to resize. Double-click to reset."></div>
+</aside>
 <main class="switchpage">
   <p id="swOff" class="warn" hidden></p>
   <!-- Laid out like ATEM Software Control's switcher page. -->
@@ -46,17 +52,18 @@
   </div>
 
   <div class="swbottom">
-    <section class="swcard" id="macrosCard" hidden>
+    <section class="swcard op-macros" id="macrosCard" hidden>
       <span class="label">Macros</span>
       <div id="macros" class="macrogrid"></div>
       <button id="stopMacro" class="pillbtn" hidden>Stop the macro</button>
     </section>
-    <section class="swcard" id="auxCard" hidden>
+    <section class="swcard op-aux" id="auxCard" hidden>
       <span class="label">Aux outputs</span>
       <div id="aux" class="auxgrid"></div>
     </section>
   </div>
 </main>
+</div>
 <script src="switcher.js" type="module"></script>
 </body>
 </html>

@@ -230,6 +230,8 @@ const OP_LABELS = {
   scan: "Stage Scan tab",
   match: "Match Color tab",
   switcher: "Switcher tab",
+  macros: "Switcher: macros",
+  aux: "Switcher: aux outputs",
   saveShots: "Saving shots",
   deleteShots: "Deleting shots",
   liveWarning: "Turning the Live warning off",

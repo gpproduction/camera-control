@@ -534,3 +534,21 @@ fieldset.access input { flex: 1; min-width: 140px; }
 .tnote b { margin-right: 6px; padding: 1px 5px; border-radius: 4px; background: var(--gold); color: #1a1a1c; font-size: 9px; letter-spacing: .06em; vertical-align: 1px; }
 .fnote { white-space: normal; align-items: flex-start; } .fnote b { flex: none; margin-top: 2px; }
 .trackbtn span { white-space: nowrap; }
+/* Switcher: keys line up in fixed columns, text centred; flow column beside it */
+.ab { display: grid; place-items: center; text-align: center; }
+.ab.two { line-height: 1.2; }
+#nextTrans .arow, #styles { display: grid; grid-auto-flow: column; grid-auto-columns: 64px; gap: 8px; }
+#nextTrans .ab, #styles .ab { width: 64px; min-width: 0; height: 56px; }
+.atrans .arow:not(#styles) { gap: 8px; }
+.atrans .aspacer { width: 64px; flex: none; }
+.adsk .ab { width: 64px; }
+.swwrap { display: flex; gap: 10px; padding: 0 0 0 10px; align-items: stretch; }
+.swwrap .switchpage { flex: 999 1 0; min-width: 0; }
+.swwrap .flowcol { margin-top: 10px; max-height: calc(100vh - 120px); }
+body.deny-macros .op-macros, body.deny-aux .op-aux { display: none !important; }
+.ab.two { white-space: nowrap; font-size: 11px; }
+.abusgrid { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)) 10px minmax(0, 1fr) 10px minmax(0, 1fr) minmax(0, 1fr); }
+.abusgrid .ab { font-size: 11px; padding: 0 2px; }
+.atem { grid-template-columns: minmax(360px, 1fr) auto 88px auto; }
+#cut, #auto { min-width: 64px; width: 64px; }
+.atrans .arate { margin-left: 4px; }

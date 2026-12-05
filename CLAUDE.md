@@ -36,11 +36,11 @@ on by default); commands are only sent from the Switcher tab (`POST /api/switche
   the "Camera Control – design mockups" design canvas). Floating charcoal panels, grey controls, an
   off-white button for the main action, checkboxes drawn as switches, colour only for meaning (red
   Program, green Preview/on, amber Up next/missing). No blue. Every button brightens on hover and
-  shrinks a touch on press. Operate: optional **Service Flow** column (toggle top-left, per browser,
-  `localStorage.flow`), people tiles as before (box, cue over the photo, Follow/Find pills), Shots as
+  shrinks a touch on press. Operate and Switcher: optional **Service Flow** column (`public/flow.js`; toggle top-left, per
+  browser, `localStorage.flow`, width dragged, `flowW`), people tiles as before (box, cue over the photo, Follow/Find pills), Shots as
   picture tiles under a veil that lifts on hover, Camera Controls column, Backstage item timer.
 - **Extra camera controls (Dec 5)**, each switchable for locked browsers in Setup → Operator mode
-  (`allow.nudge / goSpeed / manualFocus / brightness / framing`): nudge (`POST nudge`, relative VISCA
+  (`allow.nudge / goSpeed / manualFocus / brightness / framing`; Switcher `allow.macros / aux`): nudge (`POST nudge`, relative VISCA
   move `81 01 06 03`, ~2.5% of the picture from the lens calibration; zoom ±3%), Go speed (`go-speed`,
   per camera; smooth = pan/tilt speed 4/3), manual focus (`focus-mode`, `focus-move` near/far 0.25 s at
   speed 2), brightness = exposure compensation (`exposure`, `04 4E`, 0..14 shown as −7..+7; this camera
