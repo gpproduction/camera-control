@@ -761,7 +761,11 @@ const routes = {
       const st = out.serviceTypeId || out.serviceTypes.find((t) => /sunday/i.test(t.name))?.id || out.serviceTypes[0]?.id;
       out.serviceTypeId = st ?? "";
       if (st) {
-        out.plan = await pco.nextPlan(st);
+        // Backstage's plan when it has one (it moves to next week after the service), so this
+        // week's people and the item leaders always come from the same Sunday.
+        const bsPlan = backstage.summary()?.plan;
+        if (bsPlan?.id) out.plan = await pco.plan(st, bsPlan.id);
+        if (!out.plan) out.plan = await pco.nextPlan(st);
         if (out.plan) out.people = await pco.people(st, out.plan.id);
       }
     } catch (e) { out.error = e.message; }
@@ -1057,6 +1061,7 @@ function serviceSummary() {
 // Planning Center; Vocals by default) plus anyone leading an item (from Backstage, e.g. the
 // speaking pastor). Refreshed every 10 minutes.
 let week = { at: 0, plan: null, people: [], all: [], prefixes: new Map(), error: null };
+let weekRefreshing = false;
 async function refreshWeek() {
   const out = { at: Date.now(), plan: null, people: [], all: [], prefixes: new Map(), error: null };
   try {
@@ -1066,7 +1071,9 @@ async function refreshWeek() {
       let st = c.serviceTypeId;
       if (!st) { const types = await pco.serviceTypes(); st = types.find((t) => /sunday/i.test(t.name))?.id || types[0]?.id; }
       if (st) {
-        out.plan = await pco.nextPlan(st);
+        const bsPlan = backstage.summary()?.plan; // same Sunday as Backstage (see GET /api/pco)
+        if (bsPlan?.id) out.plan = await pco.plan(st, bsPlan.id);
+        if (!out.plan) out.plan = await pco.nextPlan(st);
         if (out.plan) out.all = await pco.people(st, out.plan.id);
         // "Pastor Josh": prefixes for everyone on the plan and every item leader.
         const ids = [...out.all.map((p) => p.personId), ...(backstage.summary()?.leaders ?? []).map((l) => l.personId)];
@@ -1093,6 +1100,10 @@ function weekSummary() {
       if (!e.leads.includes(item.title)) e.leads.push(item.title);
       people.set(id, e);
     }
+  }
+  // Backstage moved to another Sunday than the people we have: fetch again (once at a time).
+  if (bs?.plan?.id && week.plan && String(bs.plan.id) !== String(week.plan.id) && !weekRefreshing && Date.now() - week.at > 15000) {
+    weekRefreshing = true; refreshWeek().catch(() => {}).finally(() => { weekRefreshing = false; });
   }
   return { plan: week.plan ? { title: week.plan.title, dates: week.plan.dates } : bs?.plan ? { title: bs.plan.title, dates: bs.plan.dates } : null,
     people: [...people.values()], error: week.error, at: week.at, positions: pos };

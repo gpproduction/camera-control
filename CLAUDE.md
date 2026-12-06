@@ -35,7 +35,11 @@ Operator switches `allow.macros / aux / hyperdeck`.
   Shown as "UP NEXT: item – leader" in the top bar and as ON NOW / UP NEXT tags on people's shots.
 - **This week's people**: Planning Center's next plan, people in the on-stage positions (Setup →
   Planning Center, default Vocals) plus item leaders from Backstage (the speaking pastor).
-  Only their person shots show on Operate; others stay saved but hidden. Scheduled people with no
+  Only their person shots show on Operate; others stay saved but hidden. **Same Sunday as Backstage**
+  (Dec 6 fix): PCO's `filter=future` keeps today's plan all day while Backstage moves on after the
+  service, so the list mixed today's vocalists with next week's leaders (and Stage Scan's roster stayed
+  on today). Now both `refreshWeek` and `GET /api/pco` use Backstage's plan id when it has one
+  (`pco.plan`), else `nextPlan` skips a plan that started >4 h ago; a Backstage plan change refetches. Scheduled people with no
   shot show as flagged tiles. Someone not at soundcheck gets a **stand-in spot** (`shot/standin`,
   e.g. Podium); the first Follow there learns their look (`shot/look`).
 - **Soundcheck page** (`public/phone.html`): Stage Scan on a phone: this week's people, scan once,

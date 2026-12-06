@@ -27,10 +27,21 @@ export class Pco {
   /** The next plan (today's counts as next until it's over), or the latest one if none is ahead. */
   async nextPlan(serviceTypeId) {
     const st = encodeURIComponent(serviceTypeId);
-    let j = await this.get(`/services/v2/service_types/${st}/plans?filter=future&order=sort_date&per_page=1`);
+    // "future" includes today's plan all day (seen Dec 6: still today's people that afternoon),
+    // so skip a plan whose service started more than 4 hours ago when there's a later one.
+    let j = await this.get(`/services/v2/service_types/${st}/plans?filter=future&order=sort_date&per_page=2`);
     if (!j.data.length) j = await this.get(`/services/v2/service_types/${st}/plans?filter=past&order=-sort_date&per_page=1`);
-    const p = j.data[0];
+    const started = (x) => Date.parse(x?.attributes?.sort_date || "") || Infinity;
+    const p = j.data.length > 1 && Date.now() - started(j.data[0]) > 4 * 3600_000 ? j.data[1] : j.data[0];
     return p ? { id: p.id, title: p.attributes.title || "", dates: p.attributes.dates || "", sortDate: p.attributes.sort_date } : null;
+  }
+
+  /** One plan by id (Backstage's plan, so both agree on which Sunday it is), or null. */
+  async plan(serviceTypeId, planId) {
+    try {
+      const j = await this.get(`/services/v2/service_types/${encodeURIComponent(serviceTypeId)}/plans/${encodeURIComponent(planId)}`);
+      const p = j.data; return p ? { id: p.id, title: p.attributes.title || "", dates: p.attributes.dates || "", sortDate: p.attributes.sort_date } : null;
+    } catch { return null; }
   }
 
   /** People on a plan, one entry per person (positions joined), without those who declined. */

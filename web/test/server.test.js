@@ -259,3 +259,17 @@ test("https: makes a certificate authority and a server certificate that it sign
   srv.close();
   assert.equal(body, "ok");
 });
+
+// Planning Center's "future" plans include today's all day: once today's service started more than
+// 4 hours ago and a later plan exists, that one is next (Dec 6: today's vocalists stayed all afternoon).
+test("pco: next plan skips today's once the service is over", async () => {
+  const { Pco: PCO } = await import("../lib/pco.js");
+  const plan = (id, hoursAgo) => ({ id, attributes: { title: id, dates: id, sort_date: new Date(Date.now() - hoursAgo * 3600_000).toISOString() } });
+  const make = (data) => Object.assign(Object.create(PCO.prototype), { get: async (path) => ({ data: /filter=future/.test(path) ? data : [] }) });
+  assert.equal((await make([plan("today", 6), plan("next", -160)]).nextPlan("1")).id, "next");
+  assert.equal((await make([plan("today", 2), plan("next", -160)]).nextPlan("1")).id, "today", "during the service it's still today");
+  assert.equal((await make([plan("only", 6)]).nextPlan("1")).id, "only");
+  const one = Object.assign(Object.create(PCO.prototype), { get: async (path) => { if (/plans\/90179756$/.test(path)) return { data: plan("90179756", -160) }; throw new Error("404"); } });
+  assert.equal((await one.plan("1", "90179756")).id, "90179756");
+  assert.equal(await one.plan("1", "nope"), null);
+});
