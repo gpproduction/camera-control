@@ -4,6 +4,8 @@ import { SHOT_SIZES } from "./shotmath.js";
 import * as M from "./shotmath.js";
 import { topBar, showStatus } from "./shell.js";
 import { itemNote } from "./flow.js";
+import { startHold } from "./hold.js";
+let holdStop = null, holdCam = null, holdSay = ""; // Hold inside lines (see startHolding)
 
 // Safety marks over the picture, on or off per browser (Dec 6).
 {
@@ -49,17 +51,18 @@ function render() {
   for (const b of document.querySelectorAll("#goSpeed button")) b.classList.toggle("on", b.dataset.gs === (c.goSpeed ?? "fast"));
   // Operator mode can hide each of the extra camera controls (Setup → Operator mode).
   const op = state.operator;
-  for (const k of ["nudge", "goSpeed", "manualFocus", "brightness", "framing", "sensitivity"]) document.body.classList.toggle(`deny-${k}`, !!op?.on && op.allow?.[k] === false);
+  for (const k of ["nudge", "goSpeed", "manualFocus", "brightness", "framing", "sensitivity", "hold"]) document.body.classList.toggle(`deny-${k}`, !!op?.on && op.allow?.[k] === false);
   renderTimer();
   $(".frame").classList.toggle("tracking", c.tracking === true);
-  // Flashing light while the camera's own tracking is on.
-  const on = c.tracking === true;
+  // Flashing light while the camera's own tracking (or Hold inside lines) is on.
+  if (holdStop && holdCam !== c.id) stopHolding();
+  const on = c.tracking === true || !!holdStop;
   $("#trackBadge").hidden = !on;
   // One button: Track to start, Stop tracking to stop.
   $("#trackOn").classList.toggle("active", on);
   if (!closing) {
     $("#trackOn span").textContent = on ? "Stop tracking" : "Track";
-    $("#trackOn small").textContent = on ? (c.following ? `Following ${shortName(state, c.following, c.shots.find((x) => x.name === c.following)?.person?.id)}` : "") : c.closeMode ? "Close: shoulders up" : "";
+    $("#trackOn small").textContent = holdStop ? holdSay : on ? (c.following ? `Following ${shortName(state, c.following, c.shots.find((x) => x.name === c.following)?.person?.id)}` : "") : c.closeMode ? "Close: shoulders up" : "";
   }
   $(".frame").classList.toggle("live", !!c.live);
   if (document.activeElement !== $("#liveGuard")) $("#liveGuard").checked = c.liveGuard !== false;
@@ -207,7 +210,22 @@ async function tracking(on) {
   if (!r.ok) alert(`The camera didn't accept the tracking command.\n\n${JSON.stringify(r.tried, null, 1)}`);
   refresh();
 }
-$("#trackOn").onclick = () => (cam()?.tracking ? tracking(false) : cam()?.closeMode ? runClose() : tracking(true));
+// Hold inside the lines (hold.js): our own pan-only follow with a dead zone between the inner
+// safety lines; the camera's tracking stays off. Switch per browser.
+const holdOn = () => { try { return localStorage.getItem("holdLines") === "1"; } catch { return false; } };
+$("#holdLines").checked = holdOn();
+$("#holdLines").onchange = (e) => { try { localStorage.setItem("holdLines", e.target.checked ? "1" : "0"); } catch {} if (!e.target.checked && holdStop) stopHolding(); };
+function stopHolding() { holdStop?.(); holdStop = null; holdCam = null; render(); }
+async function startHolding() {
+  const c = cam();
+  if (!c?.calibration) return sayCtl("Hold inside lines needs the lens calibration (Stage Scan, step 1).");
+  if (c.tracking) await tracking(false);
+  holdCam = c.id; holdSay = "Holding";
+  holdStop = startHold({ cam: c, status: (t) => { holdSay = t; render(); } });
+  render();
+}
+const holdAllowed = () => !document.body.classList.contains("deny-hold");
+$("#trackOn").onclick = () => (holdStop ? stopHolding() : cam()?.tracking ? tracking(false) : holdOn() && holdAllowed() ? startHolding() : cam()?.closeMode ? runClose() : tracking(true));
 
 /** Close: our own shoulders-up framing, then follow (the camera's Close leaves too much headroom). */
 async function runClose(remoteAllowLive) {
@@ -413,7 +431,7 @@ $("#focus").onclick = () => camApi("focus", {});
 let lastGo = null;
 async function shotClick(e) {
   const b = e.target.closest("button"); if (!b) return;
-  if (b.dataset.go) { if (cam()?.tracking) await tracking(false); const r = await camApi("shot/recall", { name: b.dataset.go }); if (r.ok) lastGo = b.dataset.go; }
+  if (b.dataset.go) { if (holdStop) stopHolding(); if (cam()?.tracking) await tracking(false); const r = await camApi("shot/recall", { name: b.dataset.go }); if (r.ok) lastGo = b.dataset.go; }
   const shot = b.dataset.follow && cam()?.shots.find((s) => s.name === b.dataset.follow);
   if (shot?.look && shot.position && cam()?.calibration) {
     // A person from Stage Scan: find them even if they've moved, then follow.
@@ -425,6 +443,7 @@ async function shotClick(e) {
   }
   if (b.dataset.follow) {
     b.disabled = true; b.textContent = "Going…";
+    if (holdStop) stopHolding();
     const r = await camApi("shot/recall", { name: b.dataset.follow, follow: true });
     if (r.ok || r.settled) lastGo = b.dataset.follow;
     const was = cam()?.shots.find((s) => s.name === b.dataset.follow);

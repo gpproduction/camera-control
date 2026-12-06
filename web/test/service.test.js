@@ -187,16 +187,20 @@ test("extra camera controls: nudge, brightness, go speed, framing, and operator 
   const sv = await post("/api/cam/cam1/track-settings", { trackingSensitivity: "low" });
   assert.equal(sv.ok, true); assert.equal(sv.settings.trackingSensitivity, "low");
   assert.equal((await get("/api/state")).cameras.find((c) => c.id === "cam1").sensitivity, "low");
-  await post("/api/operator", { allow: { nudge: false, brightness: false, sensitivity: false } });
+  // Hold inside lines re-centres with a smooth goto (pan only).
+  const sm = await post("/api/cam/cam1/goto", { pan: 40, tilt: 0, zoom: 0, wait: true, smooth: true, allowLive: true });
+  assert.equal(sm.ok, true); assert.equal(sm.arrived, true);
+  await post("/api/operator", { allow: { nudge: false, brightness: false, sensitivity: false, hold: false } });
   const ipad = (p, b) => fetch(base + p, { method: "POST", headers: { "Content-Type": "application/json", "X-Device": "ipad-test-0002" }, body: JSON.stringify(b) }).then((r) => r.json());
   const lock = await ipad("/api/operator", { on: true, name: "Test iPad" });
   if (lock.ok) {
     assert.equal((await ipad("/api/cam/cam1/nudge", { dir: "left", allowLive: true })).operator, true);
     assert.equal((await ipad("/api/cam/cam1/exposure", { step: 1, allowLive: true })).operator, true);
     assert.equal((await ipad("/api/cam/cam1/track-settings", { trackingSensitivity: "high" })).operator, true);
+    assert.equal((await ipad("/api/cam/cam1/goto", { pan: 0, tilt: 0, zoom: 0, wait: true, smooth: true, allowLive: true })).operator, true);
     assert.equal((await post("/api/cam/cam1/nudge", { dir: "left", allowLive: true })).ok, true, "other browsers unaffected");
   }
-  await post("/api/operator", { allow: { nudge: true, brightness: false, sensitivity: true } });
+  await post("/api/operator", { allow: { nudge: true, brightness: false, sensitivity: true, hold: true } });
 });
 
 test("operator mode: each locked browser has its own settings (switcher computer vs camera computer)", async () => {

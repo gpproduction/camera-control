@@ -75,8 +75,17 @@ Operator switches `allow.macros / aux / hyperdeck`.
   (`localStorage.safeMarks`). The SVG is shown with `toggleAttribute("hidden")`: SVG has no `.hidden`.
   Tracking sensitivity was set to **low** on the real camera Dec 6 (was medium; "robotic" adjustments
   during the sermon). **Sensitivity control** on the panel (Dec 6: Low / Medium / High → `trackingSensitivity`, read back by
-  `pollTracking`; operator switch `allow.sensitivity`, on by default). Next: a dead zone (hold still between the
-  4:3 lines, re-centre when crossed), to test on the camera outside a service.
+  `pollTracking`; operator switch `allow.sensitivity`, on by default). **Hold inside lines** (Dec 6, user: "tracking to start at
+  the inmost bounding lines"; `public/hold.js`, switch under Camera Controls, per browser `localStorage.holdLines`,
+  operator switch `allow.hold`): the camera has no dead-zone setting (every track option checked in its
+  webware JS), so Track with Hold on turns the camera's tracking off and runs our loop in that browser:
+  every ~350 ms grab a frame, detect (NEAR_CROPS), follow the person nearest the last place; when the
+  eyes cross 16.25 % / 83.75 %, smooth `goto` (pan speed 4, `smooth: true`) to re-centre, pan only.
+  **Not yet tried on the real camera** (built during a service). Also fixed: the live-guard wrapper
+  dropped `req`, so per-browser operator checks inside camera MOVE routes never saw the browser.
+- **Green box on SDI** (Dec 6): the camera's Presenter Lock mode `boundingBoxes: "select-target"`
+  ("momentarily displays a green bounding box around a newly acquired target" on the output). Set to
+  **off** on the real camera Dec 6 (only hides the box; options off / select-target / multi-target / debug).
 - **OBS chapter markers**: at each new Backstage item while OBS records (`CreateRecordChapter`,
   OBS 30.2+, Hybrid MP4). The only change Camera Control makes in OBS.
 - **Operator mode** (Setup → Operator mode): **per browser** (user, Dec 5). The page sends a

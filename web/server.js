@@ -515,9 +515,11 @@ const routes = {
 
   // Straight to a position in the camera's own counts (Stage Scan and calibration use this).
   // With wait: true, answers once the camera has stopped, with where it ended up.
-  "POST /api/cam/:id/goto": async (l, b) => {
-    if (!b.wait) { goToPosition(l, b, !!b.fast); return { ok: true }; }
-    const m = await moveTo(l, b, !!b.fast);
+  "POST /api/cam/:id/goto": async (l, b, req) => {
+    if (b.smooth && isLocked(req) && !operatorPublic(req).allow.hold) return { ok: false, operator: true, error: "Hold inside lines is off in operator mode." };
+    const how = b.smooth ? "smooth" : !!b.fast; // smooth: Hold inside the lines re-centring (hold.js)
+    if (!b.wait) { goToPosition(l, b, how); return { ok: true }; }
+    const m = await moveTo(l, b, how, b.smooth ? 30000 : 10000);
     return { ok: true, settled: m.settled, arrived: m.arrived, position: m.position };
   },
   // Zoom all the way out or in (for finding the zoom range), then report where it stopped.
@@ -1021,12 +1023,12 @@ for (const key of Object.keys(routes)) {
   const moves = key.startsWith("POST /api/cam/:id/") && (MOVES.has(what) || what === "tracking");
   if (!moves) continue;
   const fn = routes[key];
-  routes[key] = (l, b) => {
+  routes[key] = (l, b, req) => {
     const starts = what !== "tracking" || b.on; // turning tracking off never moves anything
     if (starts && onLive(l) && l.cam.liveGuard !== false && !b.allowLive && !(what === "drive" && !b.pan && !b.tilt) && !(what === "zoom" && !b.v)) {
       return { ok: false, live: true, error: `${l.cam.name} is on Live (ATEM input ${l.cam.atemInput}).` };
     }
-    return fn(l, b);
+    return fn(l, b, req);
   };
 }
 
@@ -1120,7 +1122,7 @@ backstage.on("change", async (where, was) => {
 
 // ---------- operator mode (per browser) ----------
 const OPERATOR_DEFAULTS = { operate: true, scan: false, phone: true, match: false, switcher: true, macros: true, aux: true, hyperdeck: true, saveShots: true, deleteShots: false, liveWarning: false,
-  nudge: true, goSpeed: true, manualFocus: false, brightness: false, framing: true, sensitivity: true };
+  nudge: true, goSpeed: true, manualFocus: false, brightness: false, framing: true, sensitivity: true, hold: true };
 const deviceOf = (req) => { const d = String(req?.headers?.["x-device"] ?? ""); return /^[A-Za-z0-9-]{8,64}$/.test(d) ? d : null; };
 /** The locked entries this request belongs to: its device id, or its sign-in. */
 function lockedIds(req) {

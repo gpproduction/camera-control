@@ -270,7 +270,7 @@ body.resizing { cursor: row-resize; user-select: none; }
 .stepper b { flex: 1; text-align: center; font-weight: 600; }
 .tool input[type=range] { width: 100%; }
 .tool .link { align-self: center; }
-.switches { display: flex; gap: 8px; }
+.switches { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .switches .check { flex: 1; justify-content: space-between; min-height: 36px; padding: 0 10px; background: var(--raised); border-radius: 8px; font-size: 12px; }
 #trackState:empty { display: none; }
 .timercard { display: flex; flex-direction: column; gap: 4px; }
@@ -279,7 +279,7 @@ body.resizing { cursor: row-resize; user-select: none; }
 .tbig { font-size: 34px; line-height: 40px; font-weight: 600; letter-spacing: -.02em; }
 .tbig.over { color: var(--warning); }
 /* Operator mode can hide each extra control (Setup → Operator mode) */
-body.deny-nudge .op-nudge, body.deny-goSpeed .op-gospeed, body.deny-brightness .op-brightness, body.deny-framing .op-framing, body.deny-sensitivity .op-sensitivity { display: none !important; }
+body.deny-nudge .op-nudge, body.deny-goSpeed .op-gospeed, body.deny-brightness .op-brightness, body.deny-framing .op-framing, body.deny-sensitivity .op-sensitivity, body.deny-hold .op-hold { display: none !important; }
 body.deny-manualFocus .op-focus { display: none !important; }
 @media (max-width: 760px) { .padwrap { width: 160px; height: 160px; } .n-up, .n-down { left: 66px; } .n-left, .n-right { top: 66px; } }
 
@@ -660,3 +660,4 @@ code.copy:hover { filter: brightness(1.2); } code.copy[data-copied]::after { con
 .safetoggle:hover, .safetoggle:focus-visible { opacity: 1; background: rgba(60,60,64,.85); color: var(--text); }
 .safetoggle:active { transform: scale(.96); }
 .safetoggle[aria-pressed="true"] { color: var(--text); background: rgba(60,60,64,.85); }
+.switches .check.wide { grid-column: 1 / -1; }
