@@ -71,7 +71,7 @@ Operator switches `allow.macros / aux / hyperdeck`.
   server start); `checkBoot` in shell.js reloads when it changes (waits while typing; Stage Scan and the
   phone page don't poll while busy).
 - **Safety marks** (Dec 6, user): faint **Safe** button over the Camera Control picture toggles
-  marks matched to the user's photo of the ATEM multiview (4:3 lines at 12.5/87.5% full height, ~5% ticks in from the middle of each edge; no box, no centre cross), per browser
+  marks measured from the user's photo of the ATEM multiview: 90% box (5% inset), 4:3 of that box (lines at 16.25/83.75%, box top to bottom), ticks ~9% in from the middle of each edge crossing the box; no centre cross, per browser
   (`localStorage.safeMarks`). The SVG is shown with `toggleAttribute("hidden")`: SVG has no `.hidden`.
   Tracking sensitivity was set to **low** on the real camera Dec 6 (was medium; "robotic" adjustments
   during the sermon). Next: a Sensitivity control on the panel and a dead zone (hold still between the

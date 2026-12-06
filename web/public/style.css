@@ -654,7 +654,7 @@ code.copy:hover { filter: brightness(1.2); } code.copy[data-copied]::after { con
 }
 /* Safety marks on the Camera Control picture (Dec 6): like the ATEM multiview's safe area */
 .safemarks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.safemarks * { fill: none; stroke: rgba(255,255,255,.7); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.safemarks * { fill: none; stroke: rgba(255,255,255,.8); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .safetoggle { position: absolute; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: 8px; background: rgba(20,20,22,.7); backdrop-filter: blur(16px); color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; transition: background .15s, color .15s, transform .1s; }
 .safetoggle { opacity: .4; }
 .safetoggle:hover, .safetoggle:focus-visible { opacity: 1; background: rgba(60,60,64,.85); color: var(--text); }
