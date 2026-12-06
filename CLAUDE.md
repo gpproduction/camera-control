@@ -70,6 +70,12 @@ Operator switches `allow.macros / aux / hyperdeck`.
 - **Pages reload themselves after an Update** (user, Dec 5): `/api/state` carries `boot` (new at every
   server start); `checkBoot` in shell.js reloads when it changes (waits while typing; Stage Scan and the
   phone page don't poll while busy).
+- **Safety marks** (Dec 6, user): faint **Safe** button over the Camera Control picture toggles
+  ATEM-multiview-like marks (90% box, 4:3 lines at 12.5/87.5%, centre ticks), per browser
+  (`localStorage.safeMarks`). The SVG is shown with `toggleAttribute("hidden")`: SVG has no `.hidden`.
+  Tracking sensitivity was set to **low** on the real camera Dec 6 (was medium; "robotic" adjustments
+  during the sermon). Next: a Sensitivity control on the panel and a dead zone (hold still between the
+  4:3 lines, re-centre when crossed), to test on the camera outside a service.
 - **OBS chapter markers**: at each new Backstage item while OBS records (`CreateRecordChapter`,
   OBS 30.2+, Hybrid MP4). The only change Camera Control makes in OBS.
 - **Operator mode** (Setup → Operator mode): **per browser** (user, Dec 5). The page sends a

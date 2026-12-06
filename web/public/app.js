@@ -5,6 +5,14 @@ import * as M from "./shotmath.js";
 import { topBar, showStatus } from "./shell.js";
 import { itemNote } from "./flow.js";
 
+// Safety marks over the picture, on or off per browser (Dec 6).
+{
+  const on = () => { try { return localStorage.getItem("safeMarks") === "1"; } catch { return false; } };
+  const show = () => { const v = on(); $("#safeMarks").toggleAttribute("hidden", !v); $("#safeToggle").setAttribute("aria-pressed", String(v)); };
+  $("#safeToggle")?.addEventListener("click", () => { try { localStorage.setItem("safeMarks", on() ? "0" : "1"); } catch {} show(); });
+  show();
+}
+
 topBar("operate");
 
 let state = { cameras: [], log: [] };
@@ -686,4 +694,5 @@ function renderTimer() {
   $("#tNextLen").textContent = sv.next?.length ? mmss(sv.next.length) : "";
 }
 setInterval(renderTimer, 1000);
+
 
