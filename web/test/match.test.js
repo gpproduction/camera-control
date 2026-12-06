@@ -106,7 +106,7 @@ test("Planning Center: next plan's people (no one who declined), read-only, phot
     const r = await get("/api/pco");
     assert.equal(r.serviceTypeId, "22", "picks the Sunday service type");
     assert.equal(r.plan.dates, "December 6, 2026");
-    assert.deepEqual(r.people.map((p) => [p.name, p.positions.join("+")]), [["Ann Example", "Vocals+Keys"], ["Ben Sample", "Vocals"], ["Cy Test", "Drums"]]);
+    assert.deepEqual(r.people.map((p) => [p.name, p.positions.join("+")]), [["Ann Example", "Vocals+Keys"], ["Ben Sample", "Vocals"], ["Cy Test", "Drums"], ["Sam Speaker", "Speaking Pastor"]]);
     assert.equal(r.people[1].photo, null, "a photo from anywhere else is dropped");
     assert.deepEqual(r.positions, ["Vocals"]);
     assert.ok(pco.requests.every((x) => x.startsWith("GET ")), "only reads");

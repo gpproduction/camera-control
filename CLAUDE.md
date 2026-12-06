@@ -39,7 +39,11 @@ Operator switches `allow.macros / aux / hyperdeck`.
   (Dec 6 fix): PCO's `filter=future` keeps today's plan all day while Backstage moves on after the
   service, so the list mixed today's vocalists with next week's leaders (and Stage Scan's roster stayed
   on today). Now both `refreshWeek` and `GET /api/pco` use Backstage's plan id when it has one
-  (`pco.plan`), else `nextPlan` skips a plan that started >4 h ago; a Backstage plan change refetches. Scheduled people with no
+  (`pco.plan`), else `nextPlan` skips a plan that started >4 h ago; a Backstage plan change refetches.
+  **Sermon leader** (Dec 6): in PCO only the songs have item assignments; the Message item has none, so
+  Backstage gives it no leader and the Service Order showed no pastor. `withSpeaker` in server.js fills a
+  leaderless item titled Message / Sermon / Teaching / Preaching from the plan's people in a speaking
+  position (`/speak|preach|teach/`, e.g. "Speaking Pastor") for the Service Order, Up Next and tiles. Scheduled people with no
   shot show as flagged tiles. Someone not at soundcheck gets a **stand-in spot** (`shot/standin`,
   e.g. Podium); the first Follow there learns their look (`shot/look`).
 - **Soundcheck page** (`public/phone.html`): Stage Scan on a phone: this week's people, scan once,

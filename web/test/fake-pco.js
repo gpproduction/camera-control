@@ -16,7 +16,7 @@ export async function fakePco({ appId = "app", secret = "sec" } = {}) {
     if (u.pathname === "/services/v2/service_types") return send(200, { data: [{ id: "11", attributes: { name: "Youth" } }, { id: "22", attributes: { name: "Sunday Morning" } }] });
     if (u.pathname === "/services/v2/service_types/22/plans") return send(200, { data: u.searchParams.get("filter") === "future" ? [{ id: "900", attributes: { title: "Advent 2", dates: "December 6, 2026", sort_date: "2026-12-06T14:00:00Z" } }] : [] });
     if (u.pathname === "/services/v2/service_types/22/plans/900/team_members") return send(200, {
-      data: [person(1, "Ann Example", "Vocals"), person(1, "Ann Example", "Keys"), person(2, "Ben Sample", "Vocals", "U", false), person(3, "Cy Test", "Drums"), person(4, "Dee Nope", "Vocals", "D")],
+      data: [person(1, "Ann Example", "Vocals"), person(1, "Ann Example", "Keys"), person(2, "Ben Sample", "Vocals", "U", false), person(3, "Cy Test", "Drums"), person(4, "Dee Nope", "Vocals", "D"), person(5, "Sam Speaker", "Speaking Pastor", "U")],
       included: [{ type: "Team", id: "t1", attributes: { name: "Worship Team" } }], links: {} });
     const pm = /^\/services\/v2\/people\/(\d+)$/.exec(u.pathname);
     if (pm) return send(200, { data: { type: "Person", id: pm[1], attributes: { name_prefix: pm[1] === "2" ? "Dr." : "" } } });

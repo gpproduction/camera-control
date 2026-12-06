@@ -85,6 +85,20 @@ test("Backstage: Up next in the state, follows ProPresenter, and OBS gets a chap
   assert.ok(!obs.requests.some((t) => /Set|Start|Stop/.test(t)), "OBS: only reads and chapters");
 });
 
+test("a sermon with no one assigned gets the Speaking Pastor from the plan (Service Order, Up Next, tiles)", async () => {
+  await post("/api/pco/setup", { appId: "app", secret: "sec" });
+  dash.plan.items.push({ id: "i9", title: "Message", type: "item" });
+  try {
+    assert.ok(await until(async () => (await get("/api/state")).service?.items?.find((x) => x.id === "i9")?.leaders?.[0]?.name === "Sam Speaker", 8000));
+    const st = await get("/api/state");
+    assert.equal(st.service.items.find((x) => x.id === "i3").leaders[0].name, "Josh Preacher", "an assigned sermon leader stays");
+    assert.deepEqual(st.week.people.find((p) => p.personId === "5")?.leads, ["Message"]);
+  } finally {
+    dash.plan.items.pop();
+    await until(async () => !(await get("/api/state")).service?.items?.some((x) => x.id === "i9"), 8000);
+  }
+});
+
 test("this week's people: on-stage positions plus item leaders (the pastor), last week's shots hidden", async () => {
   await post("/api/pco/setup", { appId: "app", secret: "sec" });
   assert.ok(await until(async () => (await get("/api/state")).week?.people?.find((p) => p.personId === "2")?.prefix, 8000));

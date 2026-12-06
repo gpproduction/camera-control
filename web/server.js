@@ -1050,12 +1050,29 @@ const hyperdeck = new HyperDeck(note);
 hyperdeck.set(config.hyperdeck?.host);
 const backstage = new Backstage(note);
 backstage.set(config.backstage?.url);
+// The sermon usually has no one assigned to the item in Planning Center (Dec 6: only the songs do),
+// so Backstage gives it no leader. Fill it from whoever is scheduled as Speaking Pastor (or another
+// speaking / preaching position) on the same plan, so the Service Order, Up Next and the person's
+// tile show them.
+const SERMON = /\b(message|sermon|teaching|preaching|homily)\b/i;
+const SPEAKER = /speak|preach|teach/i;
+function speakersOnPlan() {
+  return (week.all ?? []).filter((p) => p.positions?.some((x) => SPEAKER.test(x))).map((p) => ({
+    name: p.name, short: String(p.name || "").split(" ")[0], personId: String(p.personId), photo: p.photo || null,
+    prefix: week.prefixes?.get(String(p.personId)) || null }));
+}
+function withSpeaker(item, speakers) {
+  if (!item || item.type === "header" || item.leaders?.length || !SERMON.test(item.title || "") || !speakers.length) return item;
+  return { ...item, leaders: speakers };
+}
 function serviceSummary() {
   const s = backstage.summary();
   if (!s) return null;
   const { leaders, ...rest } = s;
   void leaders;
-  return rest;
+  const sp = speakersOnPlan();
+  if (!sp.length) return rest;
+  return { ...rest, items: rest.items.map((i) => withSpeaker(i, sp)), now: withSpeaker(rest.now, sp), next: withSpeaker(rest.next, sp) };
 }
 // This week's people: Planning Center's next plan, those in the on-stage positions (Setup →
 // Planning Center; Vocals by default) plus anyone leading an item (from Backstage, e.g. the
@@ -1093,7 +1110,8 @@ function weekSummary() {
   const bs = backstage.summary();
   if (c.includeLeaders !== false && bs?.leaders) {
     const byId = new Map(week.all.map((p) => [String(p.personId), p]));
-    for (const item of backstage.dash?.plan?.items ?? []) for (const ld of (item.leaders ?? [])) {
+    const sp = speakersOnPlan();
+    for (const item of backstage.dash?.plan?.items ?? []) for (const ld of (withSpeaker({ ...item, leaders: item.leaders ?? [] }, sp).leaders ?? [])) {
       if (!ld.personId) continue;
       const id = String(ld.personId), known = byId.get(id);
       const e = people.get(id) ?? { personId: id, name: known?.name ?? ld.name, prefix: prefix(id, ld.prefix), photo: known?.photo ?? (okPhoto(ld.photo) ? ld.photo : null), positions: known?.positions ?? [], leads: [] };
