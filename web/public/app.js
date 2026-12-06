@@ -45,10 +45,11 @@ function render() {
   const plan = state.service?.plan;
   $("#planDate").textContent = plan ? [plan.title, plan.dates].filter(Boolean).join(" · ") : "";
   for (const b of document.querySelectorAll("#framing button")) b.classList.toggle("on", b.dataset.h === (c.framing ?? "center"));
+  for (const b of document.querySelectorAll("#sensitivity button")) b.classList.toggle("on", b.dataset.s === c.sensitivity);
   for (const b of document.querySelectorAll("#goSpeed button")) b.classList.toggle("on", b.dataset.gs === (c.goSpeed ?? "fast"));
   // Operator mode can hide each of the extra camera controls (Setup → Operator mode).
   const op = state.operator;
-  for (const k of ["nudge", "goSpeed", "manualFocus", "brightness", "framing"]) document.body.classList.toggle(`deny-${k}`, !!op?.on && op.allow?.[k] === false);
+  for (const k of ["nudge", "goSpeed", "manualFocus", "brightness", "framing", "sensitivity"]) document.body.classList.toggle(`deny-${k}`, !!op?.on && op.allow?.[k] === false);
   renderTimer();
   $(".frame").classList.toggle("tracking", c.tracking === true);
   // Flashing light while the camera's own tracking is on.
@@ -617,6 +618,14 @@ for (const b of document.querySelectorAll("#framing button")) b.onclick = async 
   const r = await camApi("track-settings", { horizontalComposition: b.dataset.h });
   if (!r.ok) return sayCtl(r.error || "The camera didn't take the framing.");
   if (cam()) cam().framing = b.dataset.h;
+  render();
+};
+
+// Tracking sensitivity (Dec 6): how far the person moves before the camera follows.
+for (const b of document.querySelectorAll("#sensitivity button")) b.onclick = async () => {
+  const r = await camApi("track-settings", { trackingSensitivity: b.dataset.s });
+  if (!r.ok) return sayCtl(r.error || "The camera didn't take the sensitivity.");
+  if (cam()) cam().sensitivity = b.dataset.s;
   render();
 };
 

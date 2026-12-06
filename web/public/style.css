@@ -279,7 +279,7 @@ body.resizing { cursor: row-resize; user-select: none; }
 .tbig { font-size: 34px; line-height: 40px; font-weight: 600; letter-spacing: -.02em; }
 .tbig.over { color: var(--warning); }
 /* Operator mode can hide each extra control (Setup → Operator mode) */
-body.deny-nudge .op-nudge, body.deny-goSpeed .op-gospeed, body.deny-brightness .op-brightness, body.deny-framing .op-framing { display: none !important; }
+body.deny-nudge .op-nudge, body.deny-goSpeed .op-gospeed, body.deny-brightness .op-brightness, body.deny-framing .op-framing, body.deny-sensitivity .op-sensitivity { display: none !important; }
 body.deny-manualFocus .op-focus { display: none !important; }
 @media (max-width: 760px) { .padwrap { width: 160px; height: 160px; } .n-up, .n-down { left: 66px; } .n-left, .n-right { top: 66px; } }
 

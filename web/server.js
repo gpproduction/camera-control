@@ -149,6 +149,7 @@ async function setTrackSettings(l, b, { remember = true } = {}) {
   note(`${l.cam.name}: tracking settings ${JSON.stringify(change)} → ${r.status}`);
   if (r.status !== 200) return { ok: false, error: `Camera answered ${r.status}: ${r.body.toString("utf8").slice(0, 200)}` };
   if (change.trackMode) l.tracking = change.trackMode !== "off";
+  if (change.trackingSensitivity) l.sensitivity = change.trackingSensitivity;
   // Remember the framing the operator chose. The Move 4K resets vertical composition to
   // Center whenever the tracking zoom level changes (seen Dec 3), so put it back after.
   const KEEP = ["verticalComposition", "horizontalComposition", "tiltLock"];
@@ -334,6 +335,7 @@ const publicCam = (l) => ({
   liveGuard: l.cam.liveGuard !== false,
   goSpeed: l.cam.goSpeed ?? "fast",
   framing: l.cam.trackPrefs?.horizontalComposition ?? "center",
+  sensitivity: l.sensitivity ?? null,
   power: l.power ?? null,
   following: l.tracking ? l.following ?? null : null,
   closeMode: !!l.cam.trackPrefs?.close,
@@ -502,6 +504,10 @@ const routes = {
     if (b && "horizontalComposition" in b && isLocked(req) && !operatorPublic(req).allow.framing) {
       delete b.horizontalComposition;
       if (Object.keys(b).length === 0) return { ok: false, operator: true, error: "Tracking framing is off in operator mode." };
+    }
+    if (b && "trackingSensitivity" in b && isLocked(req) && !operatorPublic(req).allow.sensitivity) {
+      delete b.trackingSensitivity;
+      if (Object.keys(b).length === 0) return { ok: false, operator: true, error: "Tracking sensitivity is off in operator mode." };
     }
     return setTrackSettings(l, b);
   },
@@ -1114,7 +1120,7 @@ backstage.on("change", async (where, was) => {
 
 // ---------- operator mode (per browser) ----------
 const OPERATOR_DEFAULTS = { operate: true, scan: false, phone: true, match: false, switcher: true, macros: true, aux: true, hyperdeck: true, saveShots: true, deleteShots: false, liveWarning: false,
-  nudge: true, goSpeed: true, manualFocus: false, brightness: false, framing: true };
+  nudge: true, goSpeed: true, manualFocus: false, brightness: false, framing: true, sensitivity: true };
 const deviceOf = (req) => { const d = String(req?.headers?.["x-device"] ?? ""); return /^[A-Za-z0-9-]{8,64}$/.test(d) ? d : null; };
 /** The locked entries this request belongs to: its device id, or its sign-in. */
 function lockedIds(req) {
@@ -1287,7 +1293,7 @@ async function pollTracking() {
       if (r.status === 200) {
         const j = JSON.parse(r.body.toString("utf8")), t = j.trackMode;
         if (typeof t === "string") { l.tracking = t !== "off"; if (!l.tracking) l.following = null; }
-        l.trackSize = j.trackingZoomLevel ?? l.trackSize; l.tiltLock = j.tiltLock ?? l.tiltLock; // for Companion's button lights
+        l.trackSize = j.trackingZoomLevel ?? l.trackSize; l.tiltLock = j.tiltLock ?? l.tiltLock; l.sensitivity = j.trackingSensitivity ?? l.sensitivity; // for Companion's button lights
       }
     } catch {} finally { l.pollingTrack = false; }
   }

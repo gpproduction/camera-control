@@ -183,15 +183,20 @@ test("extra camera controls: nudge, brightness, go speed, framing, and operator 
   assert.equal((await get("/api/state")).cameras[0].goSpeed, "smooth");
   await post("/api/cam/cam1/go-speed", { speed: "fast" });
   // Locked browser with nudge and brightness switched off: refused there, fine elsewhere.
-  await post("/api/operator", { allow: { nudge: false, brightness: false } });
+  // Tracking sensitivity (Dec 6): goes to the camera and shows on the page.
+  const sv = await post("/api/cam/cam1/track-settings", { trackingSensitivity: "low" });
+  assert.equal(sv.ok, true); assert.equal(sv.settings.trackingSensitivity, "low");
+  assert.equal((await get("/api/state")).cameras.find((c) => c.id === "cam1").sensitivity, "low");
+  await post("/api/operator", { allow: { nudge: false, brightness: false, sensitivity: false } });
   const ipad = (p, b) => fetch(base + p, { method: "POST", headers: { "Content-Type": "application/json", "X-Device": "ipad-test-0002" }, body: JSON.stringify(b) }).then((r) => r.json());
   const lock = await ipad("/api/operator", { on: true, name: "Test iPad" });
   if (lock.ok) {
     assert.equal((await ipad("/api/cam/cam1/nudge", { dir: "left", allowLive: true })).operator, true);
     assert.equal((await ipad("/api/cam/cam1/exposure", { step: 1, allowLive: true })).operator, true);
+    assert.equal((await ipad("/api/cam/cam1/track-settings", { trackingSensitivity: "high" })).operator, true);
     assert.equal((await post("/api/cam/cam1/nudge", { dir: "left", allowLive: true })).ok, true, "other browsers unaffected");
   }
-  await post("/api/operator", { allow: { nudge: true, brightness: false } });
+  await post("/api/operator", { allow: { nudge: true, brightness: false, sensitivity: true } });
 });
 
 test("operator mode: each locked browser has its own settings (switcher computer vs camera computer)", async () => {

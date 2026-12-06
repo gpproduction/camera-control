@@ -74,7 +74,8 @@ Operator switches `allow.macros / aux / hyperdeck`.
   marks measured from the user's photo of the ATEM multiview: 90% box (5% inset), 4:3 of that box (lines at 16.25/83.75%, box top to bottom), ticks ~9% in from the middle of each edge crossing the box; no centre cross, per browser
   (`localStorage.safeMarks`). The SVG is shown with `toggleAttribute("hidden")`: SVG has no `.hidden`.
   Tracking sensitivity was set to **low** on the real camera Dec 6 (was medium; "robotic" adjustments
-  during the sermon). Next: a Sensitivity control on the panel and a dead zone (hold still between the
+  during the sermon). **Sensitivity control** on the panel (Dec 6: Low / Medium / High → `trackingSensitivity`, read back by
+  `pollTracking`; operator switch `allow.sensitivity`, on by default). Next: a dead zone (hold still between the
   4:3 lines, re-centre when crossed), to test on the camera outside a service.
 - **OBS chapter markers**: at each new Backstage item while OBS records (`CreateRecordChapter`,
   OBS 30.2+, Hybrid MP4). The only change Camera Control makes in OBS.
