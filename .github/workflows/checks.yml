@@ -24,6 +24,9 @@ jobs:
         run: swift build
       - name: Tests
         run: swift test
+      - name: Web app tests
+        working-directory: web
+        run: npm test
 
   security:
     name: Security
@@ -59,6 +62,25 @@ jobs:
           grep -q 'requiredLocalEndpoint = NWEndpoint.hostPort(host: "127.0.0.1"' "$allowed" \
             || { echo "::error::ControlServer no longer binds to 127.0.0.1 only."; exit 1; }
           echo "Only the control server listens, on 127.0.0.1."
+      - name: Web app stays on this Mac unless opened on purpose
+        # web/server.js may listen on the network only when HOST is set, and then every API
+        # request needs the access key. Any other listener in web/ needs a person's review.
+        run: |
+          set -euo pipefail
+          grep -q 'const HOST = process.env.HOST || "127.0.0.1";' web/server.js \
+            || { echo "::error::web/server.js no longer defaults to 127.0.0.1."; exit 1; }
+          grep -q 'if (KEY && !sameKey(' web/server.js \
+            || { echo "::error::web/server.js no longer checks the access key."; exit 1; }
+          bad=$(grep -rnE '\.listen\(|createServer\(' web --include=*.js | grep -vE '^web/(server\.js|test/)' || true)
+          if [ -n "$bad" ]; then echo "::error::New network listener in web/."; printf '%s\n' "$bad"; exit 1; fi
+          echo "Web app binds to 127.0.0.1 unless HOST is set, and then requires the key."
+      - name: No outside web packages
+        run: |
+          set -euo pipefail
+          if grep -qE '"(dependencies|devDependencies)"' web/package.json; then
+            echo "::error::An outside npm package was added to web/. Name it and why in the PR's Security section, then update this check."; exit 1
+          fi
+          echo "No outside web packages."
       - name: No outside packages
         # Package.resolved would list any outside code built into the app. There is none today.
         run: |

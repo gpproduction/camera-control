@@ -1,0 +1,120 @@
+// The bar across the top of every page, after Churchfront Video's: the page tabs (Operate,
+// Stage Scan, Match Color, Setup), whether the server, ATEM and cameras are up, and each
+// camera's tally (LIVE / NEXT from the ATEM). Each page calls topBar("operate" | …).
+
+import { api, esc, getKey } from "./client.js";
+import { mountFlow, renderFlow } from "./flow.js";
+
+let page = null;
+
+const PAGES = [
+  { id: "operate", title: "Camera Control", href: "index.html", icon: "M3 6h18M3 12h18M3 18h18", help: "Move, frame and follow" },
+  { id: "scan", title: "Stage Scan", href: "scan.html", icon: "M4 4h16v12H4zM8 20h8M12 16v4", help: "Find everyone on stage and save a shot of each" },
+  { id: "switcher", title: "Switcher", href: "switcher.html", icon: "M3 7h18v10H3zM7 11h2M11 11h2M15 11h2M7 14h10", help: "Switch the ATEM: program, preview, cut, auto" },
+  { id: "match", title: "Match Color", href: "match.html", icon: "M12 3a9 9 0 1 0 0 18 4 4 0 0 1 0-8 4 4 0 0 0 0-8", help: "Make the PTZ look like the Canon cameras" },
+  { id: "setup", title: "Setup", href: "setup.html", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-1-3-2 .5-1.5-1.5.5-2-3-1-1 2h-2l-1-2-3 1 .5 2L5 7.5 3 7l-1 3 2 1v2l-2 1 1 3 2-.5L6.5 17 6 19l3 1 1-2h2l1 2 3-1-.5-2 1.5-1.5 2 .5 1-3-2-1z", help: "Cameras, ATEM, Planning Center, OBS, access and status" },
+];
+
+export function topBar(current) {
+  page = current;
+  const camParam = new URLSearchParams(location.search).get("cam");
+  const q = camParam ? `?cam=${encodeURIComponent(camParam)}` : "";
+  const bar = document.createElement("header");
+  bar.className = "topbar";
+  bar.innerHTML = `
+    <button id="flowToggle" class="brand sqbtn" title="Service order (from Backstage): show or hide" aria-label="Service order" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
+    <nav class="tabs">${PAGES.map((p) => `
+      <a href="${p.href}${q}" class="${p.id === current ? "on" : ""}" title="${esc(p.help)}" ${p.id === current ? 'aria-current="page"' : ""}>${esc(p.title)}</a>`).join("")}
+    </nav>
+    <span id="linkPill" class="linkpill">…</span>
+    <span class="grow"></span>
+    <div id="upNext" class="upnext" hidden title="From Backstage (ProPresenter and the Planning Center plan)"></div>
+    <div id="onAir" class="onairbox" hidden title="From the ATEM: what's on program and preview"></div>
+    <div id="camTally" class="camtally"></div>`;
+  document.body.prepend(bar);
+  if (current !== "phone") mountFlow();
+  return bar;
+}
+
+/** Updates the bar from /api/state (pages that already poll it pass theirs in). */
+// After an Update the server restarts with a new boot id: every open page reloads itself to get
+// the new version (waiting while someone is typing in a box, up to 30 s).
+let boot = null, reloading = false;
+function reloadWhenIdle(since = Date.now()) {
+  const typing = document.activeElement?.matches?.("input:not([type=checkbox]):not([type=range]), textarea, select");
+  if (typing && Date.now() - since < 30000) return setTimeout(() => reloadWhenIdle(since), 1000);
+  location.reload();
+}
+export function checkBoot(state) {
+  if (!state?.boot || reloading) return;
+  if (boot && state.boot !== boot) { reloading = true; setTimeout(reloadWhenIdle, 1500); }
+  boot = state.boot;
+}
+
+export function showStatus(state) {
+  checkBoot(state);
+  const pill = document.querySelector("#linkPill");
+  if (!pill) return;
+  if (state) { operatorTabs(state); renderFlow(state); }
+  if (!state) { pill.textContent = "Offline"; pill.className = "linkpill bad"; return; }
+  const down = state.cameras.filter((c) => !c.online).map((c) => c.name);
+  const atemDown = state.atem && !state.atem.online;
+  pill.textContent = down.length ? `${down.join(", ")} not answering` : atemDown ? "ATEM not answering" : "Online";
+  pill.className = "linkpill " + (down.length || atemDown ? "warn" : "ok");
+  // What the ATEM has on program and preview, by its input names (it only listens).
+  const a = state.atem, air = document.querySelector("#onAir");
+  const airHtml = a?.online && a.program ? `<b class="k live">PROGRAM</b><span class="v">${esc(a.program.name)}</span>${a.preview ? `<b class="k pv">PREVIEW</b><span class="v dim">${esc(a.preview.name)}</span>` : ""}` : "";
+  if (air.dataset.html !== airHtml) { air.innerHTML = airHtml; air.dataset.html = airHtml; }
+  air.hidden = !airHtml;
+  // Up next in the service (Backstage): "Up Next: Sermon – Pastor Josh".
+  const sv = state.service, nx = sv?.state === "connected" ? sv.next : null;
+  const who = (it) => it?.leaders?.length ? it.leaders.map((l) => (l.prefix ? `${l.prefix} ${l.short}` : l.name)).join(", ") : "";
+  // Everyone leading it, photos overlapping a little.
+  const face = (it) => { const ls = (it?.leaders ?? []).slice(0, 4); return ls.length ? `<span class="upavs">${ls.map((l) => l.photo ? `<img class="upav" src="${esc(l.photo)}" alt="" title="${esc(l.name)}" referrerpolicy="no-referrer">` : `<span class="upav" title="${esc(l.name)}">${esc((l.short || l.name || "?").slice(0, 2).toUpperCase())}</span>`).join("")}</span>` : ""; };
+  const upHtml = nx ? `${face(nx)}<b class="k">UP NEXT</b><span class="t">${esc(nx.title)}</span>${who(nx) ? `<span class="w">${esc(who(nx))}</span>` : ""}` : "";
+  const up = document.querySelector("#upNext");
+  if (up.dataset.html !== upHtml) { up.innerHTML = upHtml; up.dataset.html = upHtml; up.title = sv?.now ? `On now: ${sv.now.title}${who(sv.now) ? ` – ${who(sv.now)}` : ""}` : "From Backstage"; }
+  up.hidden = !upHtml;
+  // Small live pictures of each camera, top right, with LIVE / NEXT (as in Churchfront). Operate
+  // has the big picture, so there it's just the tally. Click one to go to Operate.
+  const box = document.querySelector("#camTally");
+  const html = state.cameras.map((c) => `
+    <a class="mon ${c.live ? "live" : c.preview ? "pv" : ""}" href="index.html?cam=${encodeURIComponent(c.id)}" title="${esc(c.name)}: go to Camera Control">
+      <img data-cam="${esc(c.id)}" alt="">
+      ${c.live ? '<b class="tag">PROGRAM</b>' : c.preview ? '<b class="tag">PREVIEW</b>' : ""}${c.tracking ? '<i class="lamp"></i>' : ""}
+      <span>${esc(c.name)}</span></a>`).join("");
+  if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; refreshMonitors(); }
+}
+
+// Operator mode: only the tabs that are allowed (Setup stays, to turn it off). A page that isn't
+// allowed goes back to Operate.
+const TAB_ALLOW = { operate: "operate", scan: "scan", match: "match", switcher: "switcher" };
+function operatorTabs(state) {
+  const o = state.operator;
+  const allowed = (id) => !o?.on || !TAB_ALLOW[id] || o.allow[TAB_ALLOW[id]];
+  for (const a of document.querySelectorAll(".topbar .tabs a")) {
+    const id = PAGES.find((p) => a.getAttribute("href").startsWith(p.href))?.id;
+    a.hidden = !allowed(id) || (id === "switcher" && !state.switcher);
+  }
+  document.body.classList.toggle("operator", !!o?.on);
+  if (!allowed(page)) { const go = PAGES.find((p) => p.id !== "setup" && allowed(p.id) && (p.id !== "switcher" || state.switcher)); location.replace(go ? go.href : "setup.html#operator"); }
+}
+
+// Refresh the small pictures about once a second while the page is showing.
+let monTimer = null;
+function refreshMonitors() {
+  const k = getKey();
+  for (const img of document.querySelectorAll(".mon img")) {
+    const next = new Image();
+    next.onload = () => { img.src = next.src; };
+    next.src = `/api/cam/${encodeURIComponent(img.dataset.cam)}/frame?after=1${k ? `&key=${encodeURIComponent(k)}` : ""}&t=${Date.now()}`;
+  }
+  clearTimeout(monTimer);
+  monTimer = setTimeout(() => { if (!document.hidden) refreshMonitors(); else monTimer = setTimeout(refreshMonitors, 3000); }, 1200);
+}
+
+/** For pages that don't poll the state themselves. */
+export function pollStatus(ms = 2000) {
+  const tick = async () => { try { showStatus(await api("/api/state")); } catch { showStatus(null); } };
+  tick(); return setInterval(tick, ms);
+}
