@@ -43,7 +43,10 @@ Operator switches `allow.macros / aux / hyperdeck`.
   **Sermon leader** (Dec 6): in PCO only the songs have item assignments; the Message item has none, so
   Backstage gives it no leader and the Service Order showed no pastor. `withSpeaker` in server.js fills a
   leaderless item titled Message / Sermon / Teaching / Preaching from the plan's people in a speaking
-  position (`/speak|preach|teach/`, e.g. "Speaking Pastor") for the Service Order, Up Next and tiles. Scheduled people with no
+  position (`/speak|preach|teach/`, e.g. "Speaking Pastor") for the Service Order, Up Next and tiles.
+  A leader **typed as text** in Backstage (Dec 6: Message item `leader: "Ps. Josh"`, no personId/photo)
+  is matched by `resolveLeader` to the plan's person (prefix stripped; full name, or a unique first name,
+  speakers first). Confirmation doesn't matter: only declined people are left out. Scheduled people with no
   shot show as flagged tiles. Someone not at soundcheck gets a **stand-in spot** (`shot/standin`,
   e.g. Podium); the first Follow there learns their look (`shot/look`).
 - **Soundcheck page** (`public/phone.html`): Stage Scan on a phone: this week's people, scan once,

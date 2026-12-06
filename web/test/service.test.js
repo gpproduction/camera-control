@@ -93,6 +93,11 @@ test("a sermon with no one assigned gets the Speaking Pastor from the plan (Serv
     const st = await get("/api/state");
     assert.equal(st.service.items.find((x) => x.id === "i3").leaders[0].name, "Josh Preacher", "an assigned sermon leader stays");
     assert.deepEqual(st.week.people.find((p) => p.personId === "5")?.leads, ["Message"]);
+    // Typed as text in Backstage ("Ps. Sam", no Planning Center id): matched to the plan's person.
+    dash.plan.items[dash.plan.items.length - 1].leader = "Ps. Sam";
+    assert.ok(await until(async () => (await get("/api/state")).service?.items?.find((x) => x.id === "i9")?.leaders?.[0]?.personId === "5", 8000));
+    const typed = (await get("/api/state")).service.items.find((x) => x.id === "i9").leaders[0];
+    assert.equal(typed.name, "Sam Speaker"); assert.equal(typed.short, "Sam"); assert.ok(typed.photo);
   } finally {
     dash.plan.items.pop();
     await until(async () => !(await get("/api/state")).service?.items?.some((x) => x.id === "i9"), 8000);

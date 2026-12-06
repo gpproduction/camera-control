@@ -18,7 +18,7 @@ import { Atem } from "./lib/atem.js";
 import { NdiTally } from "./lib/ndi-tally.js";
 import { Obs } from "./lib/obs.js";
 import { Pco, okPhoto } from "./lib/pco.js";
-import { Backstage } from "./lib/backstage.js";
+import { Backstage, leadersOf } from "./lib/backstage.js";
 import { HyperDeck, findHyperDecks } from "./lib/hyperdeck.js";
 import { ensureCerts } from "./lib/tls.js";
 
@@ -1061,8 +1061,24 @@ function speakersOnPlan() {
     name: p.name, short: String(p.name || "").split(" ")[0], personId: String(p.personId), photo: p.photo || null,
     prefix: week.prefixes?.get(String(p.personId)) || null }));
 }
+// A leader typed as text ("Ps. Josh", Dec 6) has no Planning Center id or photo: match it to the plan's
+// people by name without the prefix (full name, or a first name only one person has; speakers first).
+const PREFIX = /^(ps|pastor|pr|rev|reverend|dr|mr|mrs|ms|miss|fr|father|elder|bishop|apostle|minister|min)\.?\s+/i;
+function resolveLeader(l, speakers) {
+  if (!l || l.personId) return l;
+  const bare = String(l.name || "").replace(PREFIX, "").trim(), low = bare.toLowerCase();
+  if (!low) return l;
+  const people = [...speakers, ...(week.all ?? []).map((p) => ({ name: p.name, short: String(p.name || "").split(" ")[0], personId: String(p.personId), photo: p.photo || null, prefix: week.prefixes?.get(String(p.personId)) || null }))];
+  const full = people.find((p) => p.name.toLowerCase() === low);
+  const first = [...new Map(people.filter((p) => p.short.toLowerCase() === low.split(" ")[0] && !low.includes(" ")).map((p) => [p.personId, p])).values()];
+  const hit = full ?? (first.length === 1 ? first[0] : speakers.find((p) => p.short.toLowerCase() === low));
+  if (hit) return { ...hit, prefix: hit.prefix || (PREFIX.test(l.name) ? String(l.name).match(PREFIX)[1].replace(/^ps$/i, "Pastor").replace(/^\w/, (c) => c.toUpperCase()) : null) };
+  return { ...l, short: bare.split(" ")[0] || l.short }; // at least not "Ps."
+}
 function withSpeaker(item, speakers) {
-  if (!item || item.type === "header" || item.leaders?.length || !SERMON.test(item.title || "") || !speakers.length) return item;
+  if (!item) return item;
+  if (item.leaders?.length) return item.leaders.some((l) => !l.personId) ? { ...item, leaders: item.leaders.map((l) => resolveLeader(l, speakers)) } : item;
+  if (item.type === "header" || !SERMON.test(item.title || "") || !speakers.length) return item;
   return { ...item, leaders: speakers };
 }
 function serviceSummary() {
@@ -1071,7 +1087,6 @@ function serviceSummary() {
   const { leaders, ...rest } = s;
   void leaders;
   const sp = speakersOnPlan();
-  if (!sp.length) return rest;
   return { ...rest, items: rest.items.map((i) => withSpeaker(i, sp)), now: withSpeaker(rest.now, sp), next: withSpeaker(rest.next, sp) };
 }
 // This week's people: Planning Center's next plan, those in the on-stage positions (Setup →
@@ -1111,7 +1126,7 @@ function weekSummary() {
   if (c.includeLeaders !== false && bs?.leaders) {
     const byId = new Map(week.all.map((p) => [String(p.personId), p]));
     const sp = speakersOnPlan();
-    for (const item of backstage.dash?.plan?.items ?? []) for (const ld of (withSpeaker({ ...item, leaders: item.leaders ?? [] }, sp).leaders ?? [])) {
+    for (const item of backstage.dash?.plan?.items ?? []) for (const ld of (withSpeaker({ ...item, leaders: leadersOf(item) }, sp).leaders ?? [])) {
       if (!ld.personId) continue;
       const id = String(ld.personId), known = byId.get(id);
       const e = people.get(id) ?? { personId: id, name: known?.name ?? ld.name, prefix: prefix(id, ld.prefix), photo: known?.photo ?? (okPhoto(ld.photo) ? ld.photo : null), positions: known?.positions ?? [], leads: [] };
