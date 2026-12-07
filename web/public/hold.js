@@ -3,8 +3,8 @@
 // setting (checked every option on its web page). So this mode turns the camera's tracking off
 // and watches the picture itself: while the person's eyes stay between the inner safety lines
 // (the 4:3 lines inside the 90% box, 16.25% and 83.75% across) the camera holds still; once they
-// cross one, it pans smoothly to put them back in the middle, then holds again. Pan only: the
-// height and zoom stay as the operator set them. Runs in the browser that started it.
+// cross one, it pans with an eased start and stop (lib/ease.js) to put them back in the middle,
+// then holds again. Pan only: the height and zoom stay as the operator set them. Runs in the browser that started it.
 
 import * as M from "./shotmath.js";
 import { api } from "./client.js";
@@ -41,7 +41,8 @@ export function startHold({ cam, status = () => {}, allowLive = true, target = 0
               const right = M.angles({ x: lastX, y: 0.5 }, v.fov).right - M.angles({ x: target, y: 0.5 }, v.fov).right;
               const pan = Math.round((v.pan + right) * cal.panCpd);
               status("Re-centring…");
-              const r = await api(`/api/cam/${camId}/goto`, { pan, tilt: at.tilt, zoom: at.zoom, wait: true, smooth: true, allowLive });
+              // Eased (lib/ease.js): starts slow, speeds up, slows into the middle; ~2 s.
+              const r = await api(`/api/cam/${camId}/ease-pan`, { pan, seconds: 2, allowLive });
               if (!r?.ok) { status(r?.error || "The camera didn't move."); if (r?.live) break; }
               lastX = target;
               await sleep(300); // let the picture catch up before looking again

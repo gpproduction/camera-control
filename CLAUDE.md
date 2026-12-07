@@ -91,8 +91,13 @@ Operator switches `allow.macros / aux / hyperdeck`.
   operator switch `allow.hold`): the camera has no dead-zone setting (every track option checked in its
   webware JS), so Track with Hold on turns the camera's tracking off and runs our loop in that browser:
   every ~350 ms grab a frame, detect (NEAR_CROPS), follow the person nearest the last place; when the
-  eyes cross 16.25 % / 83.75 %, smooth `goto` (pan speed 4, `smooth: true`) to re-centre, pan only.
-  **Not yet tried on the real camera** (built during a service). Also fixed: the live-guard wrapper
+  eyes cross 16.25 % / 83.75 %, an **eased pan** re-centres it, pan only (`POST ease-pan`, `lib/ease.js`,
+  Dec 6, user: small moves "not fluid"): drive at speed steps, +1 step every 220 ms up to a top step for
+  ~2 s, brake from the remaining distance, stop, land with a speed-1 absolute move; any other move
+  cancels it. **Ease verified on the real camera Dec 6** (160 counts zoomed out: steps 1→6→1, landed
+  within 2 counts, ~3 s; camera was in standby — woken for the test and put back). The full Hold loop
+  (detection → ease) **not yet tried with a person on stage**. Camera in standby answers pan/tilt
+  inquiries with `90 61 41 FF` (not executable). Also fixed: the live-guard wrapper
   dropped `req`, so per-browser operator checks inside camera MOVE routes never saw the browser.
 - **Green box on SDI** (Dec 6): the camera's Presenter Lock mode `boundingBoxes: "select-target"`
   ("momentarily displays a green bounding box around a newly acquired target" on the output). Set to

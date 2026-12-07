@@ -21,6 +21,7 @@ import { Pco, okPhoto } from "./lib/pco.js";
 import { Backstage, leadersOf } from "./lib/backstage.js";
 import { HyperDeck, findHyperDecks } from "./lib/hyperdeck.js";
 import { ensureCerts } from "./lib/tls.js";
+import { easePan } from "./lib/ease.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG = process.env.CAMERA_CONTROL_CONFIG || path.join(here, "config.json");
@@ -515,6 +516,15 @@ const routes = {
 
   // Straight to a position in the camera's own counts (Stage Scan and calibration use this).
   // With wait: true, answers once the camera has stopped, with where it ended up.
+  // Hold inside lines re-centres with an eased pan (lib/ease.js): ramps up, slows down, lands.
+  // Any other move from the page cancels it (see the MOVES wrapper below).
+  "POST /api/cam/:id/ease-pan": async (l, b, req) => {
+    if (isLocked(req) && !operatorPublic(req).allow.hold) return { ok: false, operator: true, error: "Hold inside lines is off in operator mode." };
+    if (!Number.isFinite(Number(b.pan))) return { ok: false, error: "No pan given." };
+    const id = (l.easeId = (l.easeId ?? 0) + 1);
+    const r = await easePan(l.visca, int16(b.pan), { seconds: Math.max(0.8, Math.min(6, Number(b.seconds) || 2)), cancelled: () => l.easeId !== id });
+    return { ok: true, ...r };
+  },
   "POST /api/cam/:id/goto": async (l, b, req) => {
     if (b.smooth && isLocked(req) && !operatorPublic(req).allow.hold) return { ok: false, operator: true, error: "Hold inside lines is off in operator mode." };
     const how = b.smooth ? "smooth" : !!b.fast; // smooth: Hold inside the lines re-centring (hold.js)
@@ -1021,13 +1031,14 @@ const routes = {
 // says so (allowLive: true, which the page asks for with a confirm), or has turned the Live
 // warning off for that camera (liveGuard: false, the checkbox under the joystick).
 // Changing a Live camera's colour shows too, so it follows the same rule.
-const MOVES = new Set(["drive", "zoom", "home", "goto", "zoom-end", "shot/recall", "color", "look/apply", "follow-here", "request", "nudge", "exposure"]);
+const MOVES = new Set(["drive", "zoom", "home", "goto", "ease-pan", "zoom-end", "shot/recall", "color", "look/apply", "follow-here", "request", "nudge", "exposure"]);
 for (const key of Object.keys(routes)) {
   const what = key.replace("POST /api/cam/:id/", "");
   const moves = key.startsWith("POST /api/cam/:id/") && (MOVES.has(what) || what === "tracking");
   if (!moves) continue;
   const fn = routes[key];
   routes[key] = (l, b, req) => {
+    if (what !== "ease-pan") l.easeId = (l.easeId ?? 0) + 1; // any other move stops an eased pan
     const starts = what !== "tracking" || b.on; // turning tracking off never moves anything
     if (starts && onLive(l) && l.cam.liveGuard !== false && !b.allowLive && !(what === "drive" && !b.pan && !b.tilt) && !(what === "zoom" && !b.v)) {
       return { ok: false, live: true, error: `${l.cam.name} is on Live (ATEM input ${l.cam.atemInput}).` };

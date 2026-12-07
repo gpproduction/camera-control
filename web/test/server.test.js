@@ -273,3 +273,27 @@ test("pco: next plan skips today's once the service is over", async () => {
   assert.equal((await one.plan("1", "90179756")).id, "90179756");
   assert.equal(await one.plan("1", "nope"), null);
 });
+
+// Hold inside lines re-centres with an eased pan (Dec 6: small moves looked robotic): speed steps
+// rise, fall as it nears the target, and it lands within a few counts.
+test("ease: pan ramps up, slows down and lands on target", async () => {
+  const { easePan, brakeStep, topStep } = await import("../lib/ease.js");
+  const cam = { pan: 0, tilt: 50, v: 0, t: Date.now(), moves: [],
+    advance() { const now = Date.now(); this.pan += this.v * (now - this.t) / 1000; this.t = now; },
+    async position() { this.advance(); return { pan: Math.round(this.pan), tilt: this.tilt, zoom: 0 }; },
+    driveSteps(p) { this.advance(); this.v = p === 0 ? 0 : Math.sign(p) * (15 + 7.5 * Math.abs(p)); },
+    goTo(q) { this.advance(); this.v = 0; this.moves.push(q); this.pan = q.pan; } };
+  const r = await easePan(cam, 160, { tick: 40, ramp: 120 });
+  assert.equal(r.arrived, true, JSON.stringify(r));
+  const peak = Math.max(...r.steps);
+  assert.ok(r.steps[0] === 1, "starts at the slowest step");
+  assert.ok(peak > 1, "speeds up");
+  assert.ok(r.steps.at(-1) < peak, "slows down before stopping");
+  assert.equal(cam.tilt, 50, "tilt untouched");
+  assert.ok(Math.abs(cam.pan - 160) <= 6);
+  // Leftward too, and nothing to do when already there.
+  const l = await easePan(cam, 40, { tick: 40, ramp: 120 });
+  assert.equal(l.arrived, true); assert.ok(Math.abs(cam.pan - 40) <= 6);
+  assert.deepEqual((await easePan(cam, Math.round(cam.pan))).steps, []);
+  assert.equal(brakeStep(10), 1); assert.equal(topStep(1000, 2, 6), 6);
+});
