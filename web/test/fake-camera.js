@@ -57,7 +57,7 @@ export async function fakeCamera({ user = "admin", pass = "secret", snapshot = n
           else if (m[2] === 0x04 && m[3] === 0x07) cam.vel = { pan: cam.vel?.pan ?? 0, tilt: cam.vel?.tilt ?? 0, zoom: m[4] === 0 ? 0 : ((m[4] >> 4) === 2 ? 1 : -1) * ((m[4] & 15) + 1) * 200 };
           // Presets keep the position and, like a PTZOptics camera, the picture settings.
           else if (m[2] === 0x04 && m[3] === 0x3f && m[4] === 0x01) cam.presets.set(m[5], { pan: cam.pan, tilt: cam.tilt, zoom: cam.zoom, color: { ...cam.color } });
-          else if (m[2] === 0x04 && m[3] === 0x3f && m[4] === 0x02 && cam.presets.has(m[5])) { const p = cam.presets.get(m[5]); cam.pan = p.pan; cam.tilt = p.tilt; cam.zoom = p.zoom; Object.assign(cam.color, p.color); }
+          else if (m[2] === 0x04 && m[3] === 0x3f && m[4] === 0x02 && cam.presets.has(m[5])) { const p = cam.presets.get(m[5]); setTimeout(() => { cam.pan = p.pan; cam.tilt = p.tilt; cam.zoom = p.zoom; Object.assign(cam.color, p.color); }, cam.presetDelay ?? 700); } // like the real one, a preset recall starts a moment later
           s.write(Buffer.from([0x90, 0x41, 0xff])); s.write(Buffer.from([0x90, 0x51, 0xff]));
         }
       }

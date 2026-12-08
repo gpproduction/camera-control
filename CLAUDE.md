@@ -212,7 +212,7 @@ One camera today; more may be added, so keep camera config a list.
     setting turns that off. So shots go by their saved position (absolute pan/tilt/zoom); a shot
     with only a preset is recalled once, its colour settings are put back, and its position kept
     (`s.at`) — **only if the camera really moved** (Dec 8: an ignored preset left "Full Stage" with
-    Podium's position, so Full Stage went nowhere; tracking is now turned off before the recall).
+    Podium's position. Real cause: `settle` returned before the camera started moving (a preset recall starts ~0.5 s later), so `at` was where it already was. Now: wait up to 2.5 s for it to leave, then settle; keep only if it moved; tracking off first).
     `POST shot/relearn {name}` forgets `at` so the next Go uses the preset again.
     Tracking's `lossPosition` (target lost → go to a preset) may do the same.
   - **Follow keeps the shot's framing** with trackingZoomLevel **dynamic** (PTZOptics: "tracking

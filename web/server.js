@@ -757,7 +757,17 @@ const routes = {
       const from = await l.visca.position();
       if (l.tracking) await setTracking(l, false); // the camera ignores a preset while tracking
       l.visca.recall(s.preset);
-      arrived = settle(l.visca).then(async (ok) => {
+      // A preset recall takes a moment to start: wait for the camera to leave (up to 2.5 s) before
+      // waiting for it to stop, or "settled" comes back before it has moved (Dec 8: that's how
+      // Podium and Drum Cage came to remember the wrong positions).
+      arrived = (async () => {
+        for (let t = 0; t < 2500 && from; t += 150) {
+          await new Promise((r) => setTimeout(r, 150));
+          const p = await l.visca.position();
+          if (p && (Math.abs(p.pan - from.pan) > 3 || Math.abs(p.tilt - from.tilt) > 3 || Math.abs(p.zoom - from.zoom) > 40)) break;
+        }
+        return settle(l.visca, 15000);
+      })().then(async (ok) => {
         const back = Object.fromEntries(Object.entries(keep).filter(([, v]) => v != null));
         l.visca.setColor(back);
         await new Promise((r) => setTimeout(r, 400));
