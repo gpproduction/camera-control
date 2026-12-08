@@ -645,8 +645,13 @@ const routes = {
     const noise = /\[menu bar\] status|Error opening input|^Open to other devices|^Operators can also sign in|Link for them|^\s*$/;
     const lines = text.split("\n").filter((l) => !noise.test(l)).map((l) => l.slice(0, 300));
     const out = [];
-    for (const l of lines) if (out.at(-1)?.s !== l || !/video: ffmpeg stopped|no pictures/.test(l)) out.push({ s: l });
-    return { ok: true, lines: out.slice(-600).map((e) => ({ s: e.s,
+    const retry = /video: ffmpeg stopped|no pictures/;
+    for (const l of lines) {
+      const last = out.at(-1);
+      if (last && retry.test(l) && retry.test(last.s)) { last.n = (last.n || 1) + 1; continue; } // one line per outage
+      out.push({ s: l });
+    }
+    return { ok: true, lines: out.slice(-600).map((e) => ({ s: e.n ? `${e.s.slice(0, 120)}… (×${e.n}, retrying every few seconds)` : e.s,
       drop: /not answering|disconnected|stopped by itself|no pictures|ffmpeg stopped/.test(e.s),
       start: /^\d+\/\d+\/\d+, .*\[keeper\]/.test(e.s) })) };
   },
