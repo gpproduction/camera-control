@@ -147,6 +147,18 @@ test("zoom: a gentle zoom creeps with zoom-to steps; more uses the camera's spee
   await post("/api/cam/cam1/zoom", { v: 0, allowLive: true });
 });
 
+// The log's red dot (Dec 8): a connection lost or back by itself; the first connect after start isn't one.
+test("log: a camera dropping and coming back is marked; the start isn't", async () => {
+  const before = (await get("/api/state")).log;
+  assert.ok(before.some((e) => e.start && /started/.test(e.s)), "the start is in the log");
+  assert.ok(!before.some((e) => e.drop && /Cam 1/.test(e.s)), JSON.stringify(before.filter((e) => e.drop)));
+  for (const s of cam.sockets) s.destroy();
+  assert.ok(await until(async () => (await get("/api/state")).log.filter((e) => e.drop && /Cam 1/.test(e.s)).length >= 2, 15000), "lost and back, both marked");
+  const log = (await get("/api/state")).log;
+  assert.ok(log.some((e) => e.drop && /Cam 1: connected/.test(e.s)) && log.some((e) => e.drop && /Cam 1: disconnected/.test(e.s)), JSON.stringify(log.slice(0, 8)));
+  assert.ok(fs.existsSync(path.join(dir, "log.json")) || await until(() => fs.existsSync(path.join(dir, "log.json")), 2000), "kept on disk beside the config");
+});
+
 // Preset-only shots remember where the preset went, but only if the camera really moved (Dec 8: an
 // ignored preset left "Full Stage" remembering Podium's position, so it went nowhere).
 test("preset shot: an ignored preset isn't remembered; a real move is; relearn forgets", async () => {

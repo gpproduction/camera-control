@@ -44,13 +44,13 @@ export class HyperDeck extends EventEmitter {
     this.sock = s; this.rx = "";
     s.setNoDelay(true);
     s.setTimeout(8000);
-    s.on("connect", () => { this.online = true; this.note(`HyperDeck ${this.host}: connected`); this.refresh(true); });
+    s.on("connect", () => { this.online = true; this.note(`HyperDeck ${this.host}: connected`, { link: "hyperdeck", up: true }); this.refresh(true); });
     s.on("data", (d) => this.received(d.toString("utf8")));
     s.on("timeout", () => s.destroy(new Error("no answer")));
     s.on("error", () => {});
     s.on("close", () => {
       if (this.sock !== s) return;
-      if (this.online) this.note(`HyperDeck ${this.host}: disconnected`);
+      if (this.online) this.note(`HyperDeck ${this.host}: disconnected`, { link: "hyperdeck", up: false });
       this.online = false; this.sock = null;
       for (const q of [this.current, ...this.queue].filter(Boolean)) { clearTimeout(q.timer); q.resolve(null); }
       this.current = null; this.queue = [];

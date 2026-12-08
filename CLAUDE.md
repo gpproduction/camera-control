@@ -135,6 +135,15 @@ Operator switches `allow.macros / aux / hyperdeck`.
   diagram's buttons) = the joystick's Shot N. **Drag a thumbnail to reorder** (HTML5 drag and drop;
   `POST /api/cam/:id/shot/order {names}` reorders only the named shots within their own slots, so person
   shots stay put; needs `allow.saveShots`).
+- **Log red dots** (Dec 8, user: "a red dot when something disconnects and reconnects that doesn't have to do
+  with the app updating"): Setup → Status → Log entries are `{t, s, drop, start}`, kept in `log.json` beside
+  config.json (300 entries, survives restarts). `note(text, {link, up})`: a link's first connect after start
+  isn't marked; losing it after that, and getting it back, are (`drop`, red dot). Links: each camera's VISCA,
+  ATEM, HyperDeck, Backstage; video "no pictures"/ffmpeg stopped are always marked. Not marked: anything
+  while Camera Control is stopping (`quitting`), "closed by app", an ATEM settings change. Each start is a
+  line: "restarted for an update" (marker file `.restarting` written by `POST /api/update`), "started", or
+  "stopped by itself and was started again" (keeper passes `CC_START=crash`; red dot).
+  **Zoom creep tick 40 ms** (was 100 ms; user: "choppier at slower speeds"); only sends when the target count changes.
 - **Green box on SDI** (Dec 6): the camera's Presenter Lock mode `boundingBoxes: "select-target"`
   ("momentarily displays a green bounding box around a newly acquired target" on the output). Set to
   **off** on the real camera Dec 6 (only hides the box; options off / select-target / multi-target / debug).

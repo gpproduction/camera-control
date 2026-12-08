@@ -41,7 +41,7 @@ export class VideoFeed {
     this.watchdog = setInterval(() => {
       if (!this.proc || !this.clients.size || this.closed) return;
       const since = Date.now() - Math.max(this.latestAt, this.startedAt || 0);
-      if (since > 8000) { this.note("video: no pictures for 8 s; restarting ffmpeg"); this.restart(); }
+      if (since > 8000) { this.note("video: no pictures for 8 s; restarting ffmpeg", { drop: true }); this.restart(); }
     }, 2000);
     this.watchdog.unref?.();
   }
@@ -74,7 +74,7 @@ export class VideoFeed {
       if (this.proc !== p) return;
       this.proc = null;
       if (this.clients.size && !this.closed) {
-        this.note(`video: ffmpeg stopped (${code}${err ? `: ${err.trim()}` : ""}); restarting`);
+        this.note(`video: ffmpeg stopped (${code}${err ? `: ${err.trim()}` : ""}); restarting`, { drop: true });
         this.restartTimer = setTimeout(() => this.start(), 3000);
       }
     });

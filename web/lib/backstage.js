@@ -77,7 +77,7 @@ export class Backstage extends EventEmitter {
       if (url !== this.url) return;
       if (!dash || !("plan" in dash)) throw new Error("that isn't Backstage");
       this.dash = dash; this.dashAt = Date.now();
-      if (this.state !== "connected") this.note(`Backstage at ${url}: connected`);
+      if (this.state !== "connected") this.note(`Backstage at ${url}: connected`, { link: "backstage", up: true });
       this.state = "connected";
       const was = this.where;
       this.where = whereWeAre(dash, was.now?.id ?? this.lastNow ?? null);
@@ -86,7 +86,7 @@ export class Backstage extends EventEmitter {
       if (was.now?.id !== this.where.now?.id || was.next?.id !== this.where.next?.id) this.emit("change", this.where, was);
     } catch (e) {
       if (url !== this.url) return;
-      if (this.state === "connected") this.note(`Backstage at ${url}: ${e.message}`);
+      if (this.state === "connected") this.note(`Backstage at ${url}: ${e.name === "TimeoutError" ? "no answer" : e.message}`, { link: "backstage", up: false });
       this.state = `can't reach Backstage (${e.name === "TimeoutError" ? "no answer" : e.message})`;
     }
     this.timer = setTimeout(() => this.poll(), this.state === "connected" ? 2000 : 8000);

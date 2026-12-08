@@ -67,19 +67,54 @@ function saveConfig() {
 // ---------- cameras ----------
 
 const live = new Map(); // id -> { cam, visca, tracking, lastTrackReply, driveTimer }
-const log = [];
-function note(s) { log.unshift(`${new Date().toLocaleTimeString()}  ${s}`); log.length = Math.min(log.length, 100); console.log(s); }
+// The log (Setup → Status). Kept in log.json so it survives restarts (Dec 8). Entries are
+// { t, s, drop }: drop marks a connection that went away or came back by itself, i.e. not because
+// Camera Control was starting or restarting for an update (user, Dec 8: "a red dot when something
+// disconnects and reconnects that doesn't have to do with the app updating"). A link's first connect
+// after start isn't one; losing it after that is, and so is getting it back.
+const LOG_FILE = process.env.CAMERA_CONTROL_LOG || path.join(path.dirname(CONFIG), "log.json");
+const log = (() => { try { const a = JSON.parse(fs.readFileSync(LOG_FILE, "utf8")); return Array.isArray(a) ? a.filter((e) => e && e.s).slice(0, 300) : []; } catch { return []; } })();
+let logSave = null;
+const links = new Map(); // link name -> { up, dropped }
+let quitting = false; // Camera Control is stopping: what goes away now is ours
+function note(s, o = {}) {
+  let drop = !!o.drop && !quitting;
+  if (o.link && (o.quiet || quitting)) links.delete(o.link);
+  else if (o.link) {
+    const k = links.get(o.link) ?? { up: false, seen: false, dropped: false };
+    if (o.up) { if (k.dropped) drop = true; k.dropped = false; k.up = true; k.seen = true; }
+    else if (k.up) { drop = true; k.dropped = true; k.up = false; }
+    links.set(o.link, k);
+  }
+  log.unshift({ t: new Date().toISOString(), s, ...(drop ? { drop: true } : {}), ...(o.start ? { start: true } : {}) });
+  log.length = Math.min(log.length, 300);
+  console.log(s);
+  clearTimeout(logSave);
+  logSave = setTimeout(() => fs.writeFile(LOG_FILE, JSON.stringify(log), () => {}), 1000);
+  logSave.unref?.();
+}
+function flushLog() { clearTimeout(logSave); try { fs.writeFileSync(LOG_FILE, JSON.stringify(log)); } catch {} }
+// Why this start: an update leaves a marker just before it restarts; the keeper says when it
+// restarted the server after it stopped by itself.
+{
+  const marker = path.join(here, ".restarting");
+  let why = "Camera Control started";
+  try { if (Date.now() - fs.statSync(marker).mtimeMs < 180000) why = `Camera Control restarted for an update`; fs.unlinkSync(marker); } catch {}
+  if (process.env.CC_START === "crash") note("Camera Control stopped by itself and was started again", { drop: true, start: true });
+  else note(why, { start: true });
+}
 
 // ---------- ATEM: which input is on program (tally, the Live rule), and the Switcher tab ----------
 
 let atem = null;
 function startAtem() {
   atem?.close();
+  links.delete("atem"); // a new address or a settings change: its first connect isn't a drop
   atem = null;
   const host = config.atem?.host?.trim();
   if (!host) return;
   atem = new Atem({ host, port: Number(config.atem.port) || 9910 });
-  atem.on("state", (on) => { note(`ATEM ${host}: ${on ? "connected" : "not answering"}`); updateTally(); });
+  atem.on("state", (on) => { note(`ATEM ${host}: ${on ? "connected" : "not answering"}`, { link: "atem", up: on }); updateTally(); });
   atem.on("tally", updateTally);
 }
 const onLive = (l) => !!(atem?.online && l.cam.atemInput && atem.isLive(l.cam.atemInput));
@@ -113,10 +148,10 @@ async function startCameras() {
     if (cam.login) { cam.user ??= cam.login.user; delete cam.login; moved = true; }
     const login = cam.user ? { user: cam.user, pass: (await getPassword(cam.id)) ?? "" } : null;
     const visca = new Visca({ host: cam.host, port: cam.viscaPort ?? 5678, name: cam.name });
-    visca.on("state", (on, why) => note(`${cam.name}: ${on ? "connected" : `disconnected (${why})`}`));
+    visca.on("state", (on, why) => note(`${cam.name}: ${on ? "connected" : `disconnected (${why})`}`, { link: `cam:${cam.id}`, up: on, quiet: why === "closed by app" }));
     let video = null;
     if (FFMPEG) {
-      try { video = new VideoFeed({ ffmpeg: FFMPEG, host: cam.host, port: cam.rtspPort ?? 554, path: cam.rtspPath ?? "/1", note: (m) => note(`${cam.name}: ${m}`) }); }
+      try { video = new VideoFeed({ ffmpeg: FFMPEG, host: cam.host, port: cam.rtspPort ?? 554, path: cam.rtspPath ?? "/1", note: (m, o) => note(`${cam.name}: ${m}`, o) }); }
       catch (e) { note(`${cam.name}: no live video (${e.message})`); }
     }
     live.set(cam.id, { cam, login, visca, video, tracking: null, lastTrackReply: null, driveTimer: null });
@@ -266,7 +301,9 @@ async function settle(visca, ms = 8000) {
 }
 
 // Zoom creep (see POST zoom): the first 20 % of the zoom control's travel, ~60–500 counts/s.
-const ZOOM_CREEP = 0.2, CREEP_MIN = 60, CREEP_MAX = 500;
+// Ticks every 40 ms (Dec 8, user: "choppier at slower speeds" at 100 ms: each zoom-to runs at the
+// lens's own speed and stops, so 10 steps a second showed as steps; 25 smaller ones blend together).
+const ZOOM_CREEP = 0.2, CREEP_MIN = 60, CREEP_MAX = 500, CREEP_TICK = 40;
 // git in the repo (the folder above web/), for updates.
 const REPO = path.join(here, "..");
 const git = (args, ms = 60000) => new Promise((resolve) => execFile("git", ["-C", REPO, ...args], { timeout: ms, maxBuffer: 1 << 20 }, (err, out, errOut) =>
@@ -371,7 +408,7 @@ const publicCam = (l) => ({
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".crt": "application/x-x509-ca-cert", ".webmanifest": "application/manifest+json", ".wasm": "application/wasm", ".task": "application/octet-stream", ".ttf": "font/ttf", ".txt": "text/plain; charset=utf-8" };
 
 const routes = {
-  "GET /api/state": (_, __, req) => ({ boot: BOOT, joysticks: config.joysticks ?? {}, cameras: [...live.values()].map(publicCam), log: log.slice(0, 30),
+  "GET /api/state": (_, __, req) => ({ boot: BOOT, joysticks: config.joysticks ?? {}, cameras: [...live.values()].map(publicCam), log: log.slice(0, 80),
     atem: config.atem?.host ? { host: config.atem.host, online: !!atem?.online, product: atem?.product || "", ...(atem?.online ? atem.onAir() : {}) } : null,
     ndiTally: ndiTally ? { state: ndiTally.state, sources: Object.fromEntries(ndiTally.sources) } : null,
     speed: config.ptzSpeed ?? 1,
@@ -406,7 +443,7 @@ const routes = {
   },
   // Zoom, -1..1. The first CREEP of the travel creeps (Dec 8, user: "zoom much slower"): the camera's
   // slowest speed is ~675 counts/s, so below that we send a zoom-to target a little further every
-  // 100 ms (tried on the real camera: even ~15-count steps at ~110 counts/s, focus followed without
+  // 40 ms (CREEP_TICK; tried at 100 ms on the real camera: even ~15-count steps at ~110 counts/s, focus followed without
   // hunting). Beyond CREEP: the camera's 8 speeds. Stops 0.6 s after the page stops sending.
   "POST /api/cam/:id/zoom": (l, b) => {
     const v = Math.max(-1, Math.min(1, Number(b.v) || 0)), a = Math.abs(v);
@@ -423,10 +460,11 @@ const routes = {
           if (l.creep !== c || !p) return;
           c.target = p.zoom;
           c.timer = setInterval(() => {
-            c.target = Math.max(0, Math.min(max, c.target + c.dir * c.rate / 10));
-            l.visca.zoomTo(Math.round(c.target));
+            c.target = Math.max(0, Math.min(max, c.target + c.dir * c.rate * CREEP_TICK / 1000));
+            const z = Math.round(c.target);
+            if (z !== c.sent) { c.sent = z; l.visca.zoomTo(z); }
             if (c.target <= 0 || c.target >= max) stopCreep();
-          }, 100);
+          }, CREEP_TICK);
         });
       } else l.creep.rate = rate;
       l.zoomTimer = setTimeout(stopCreep, 600);
@@ -601,7 +639,8 @@ const routes = {
     const pulled = await git(["pull", "--ff-only"]);
     if (!pulled.ok) return { ok: false, ...v, error: `The update didn't install: ${pulled.out}` };
     note(`Updated to ${(await version()).commit} (${v.behind} change${v.behind > 1 ? "s" : ""})${kept ? "; restarting" : ""}`);
-    if (kept) setTimeout(() => { for (const l of live.values()) { l.visca.stop(); l.visca.zoom(0); } process.exit(RESTART); }, 400);
+    if (kept) try { fs.writeFileSync(path.join(here, ".restarting"), "update"); } catch {}
+    if (kept) setTimeout(() => { for (const l of live.values()) { l.visca.stop(); l.visca.zoom(0); } quitting = true; flushLog(); process.exit(RESTART); }, 400);
     return { ok: true, changed: true, restarting: kept, new: v.new, message: kept ? "Updated. Camera Control is restarting; pages reload by themselves." : "Updated. Restart Camera Control by hand to use it (it was started before the keeper existed)." };
   },
   "POST /api/cam/:id/ease-pan": async (l, b, req) => {
@@ -1508,7 +1547,7 @@ setTimeout(pollTracking, 500).unref();
 
 // Never leave a camera moving when the server stops.
 let stopping = false;
-for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { if (stopping) return; stopping = true; atem?.close(); ndiTally?.close(); for (const l of live.values()) { l.visca.stop(); l.visca.zoom(0); if (l.viscaTally) l.visca.tally(false); l.video?.close(); } setTimeout(() => process.exit(0), 200); });
+for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { if (stopping) return; stopping = true; quitting = true; atem?.close(); ndiTally?.close(); for (const l of live.values()) { l.visca.stop(); l.visca.zoom(0); if (l.viscaTally) l.visca.tally(false); l.video?.close(); } quitting = true; flushLog(); setTimeout(() => process.exit(0), 200); });
 
 if (tls) {
   const secure = https.createServer({ key: tls.key, cert: tls.cert }, handle);

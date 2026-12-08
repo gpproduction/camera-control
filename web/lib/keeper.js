@@ -13,16 +13,16 @@ const stamp = () => new Date().toLocaleString();
 export function keep() {
   return new Promise(() => {
     let child = null, stopping = false, crashes = [];
-    const start = () => {
-      child = spawn(process.execPath, process.argv.slice(1), { stdio: "inherit", env: { ...process.env, CC_CHILD: "1" } });
+    const start = (why = "start") => {
+      child = spawn(process.execPath, process.argv.slice(1), { stdio: "inherit", env: { ...process.env, CC_CHILD: "1", CC_START: why } });
       child.on("exit", (code, signal) => {
         if (stopping) return process.exit(0);
-        if (code === RESTART) { console.log(`${stamp()}  [keeper] restarting Camera Control (update)`); return setTimeout(start, 300); }
+        if (code === RESTART) { console.log(`${stamp()}  [keeper] restarting Camera Control (update)`); return setTimeout(() => start("update"), 300); }
         const now = Date.now();
         crashes = crashes.filter((t) => now - t < 120000); crashes.push(now);
         if (crashes.length > 5) { console.log(`${stamp()}  [keeper] Camera Control keeps stopping; not starting it again`); return process.exit(code ?? 1); }
         console.log(`${stamp()}  [keeper] Camera Control stopped by itself (${signal ?? code}); starting it again`);
-        setTimeout(start, 2000);
+        setTimeout(() => start("crash"), 2000);
       });
     };
     for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => {

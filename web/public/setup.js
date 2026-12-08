@@ -369,7 +369,12 @@ function renderStatus() {
   const sel = $("#statusCam"), was = sel.value;
   sel.innerHTML = state.cameras.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
   if (was) sel.value = was;
-  $("#log").textContent = state.log.join("\n");
+  // Red dot: a connection lost or back by itself; a line under each start of Camera Control.
+  const when = (t) => { const d = new Date(t); const today = d.toDateString() === new Date().toDateString();
+    return (today ? "" : d.toLocaleDateString([], { month: "short", day: "numeric" }) + " ") + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }); };
+  const html = state.log.map((e) => typeof e === "string" ? `<div class="logrow"><i></i><span>${esc(e)}</span></div>`
+    : `<div class="logrow${e.start ? " start" : ""}${e.drop ? " drop" : ""}"><i${e.drop ? ' class="logdot" title="Lost or got back by itself"' : ""}></i><time>${esc(when(e.t))}</time><span>${esc(e.s)}</span></div>`).join("");
+  if ($("#log").dataset.html !== html) { $("#log").innerHTML = html; $("#log").dataset.html = html; }
 }
 $("#check").onclick = async () => {
   $("#checkOut").textContent = "Checking…";

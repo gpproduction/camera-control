@@ -742,3 +742,12 @@ body.deny-saveShots .place[draggable="true"] { cursor: default; }
 .topbar .upnext { flex: 0 1 auto; }
 .topbar .onairbox { flex-shrink: 0; }
 @media (max-width: 1500px) { .topbar { gap: 12px; } .topbar .tabs a { padding: 6px 11px; } }
+
+/* Setup → Status log: red dot = a connection lost or back by itself (Dec 8) */
+.log { font-size: 12px; color: var(--muted); max-height: 360px; overflow: auto; font-variant-numeric: tabular-nums; }
+.logrow { display: grid; grid-template-columns: 10px auto 1fr; gap: 8px; align-items: baseline; padding: 2px 0; }
+.logrow time { white-space: nowrap; opacity: .75; }
+.logrow.drop span { color: var(--text, #eee); }
+.logrow.start { border-bottom: 1px solid rgba(255,255,255,.08); margin-bottom: 4px; padding-bottom: 6px; color: var(--text); }
+.logdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--program); transform: translateY(-1px); }
+.loglegend { font-size: 12px; margin: 0 0 8px; display: flex; gap: 8px; align-items: center; }
