@@ -265,6 +265,8 @@ async function settle(visca, ms = 8000) {
   return false;
 }
 
+// Zoom creep (see POST zoom): the first 20 % of the zoom control's travel, ~60–500 counts/s.
+const ZOOM_CREEP = 0.2, CREEP_MIN = 60, CREEP_MAX = 500;
 // git in the repo (the folder above web/), for updates.
 const REPO = path.join(here, "..");
 const git = (args, ms = 60000) => new Promise((resolve) => execFile("git", ["-C", REPO, ...args], { timeout: ms, maxBuffer: 1 << 20 }, (err, out, errOut) =>
@@ -402,14 +404,40 @@ const routes = {
     if (pan || tilt) l.driveTimer = setTimeout(() => l.visca.stop(), 600);
     return { ok: true };
   },
+  // Zoom, -1..1. The first CREEP of the travel creeps (Dec 8, user: "zoom much slower"): the camera's
+  // slowest speed is ~675 counts/s, so below that we send a zoom-to target a little further every
+  // 100 ms (tried on the real camera: even ~15-count steps at ~110 counts/s, focus followed without
+  // hunting). Beyond CREEP: the camera's 8 speeds. Stops 0.6 s after the page stops sending.
   "POST /api/cam/:id/zoom": (l, b) => {
-    const v = Math.max(-1, Math.min(1, Number(b.v) || 0));
-    l.visca.zoom(v);
+    const v = Math.max(-1, Math.min(1, Number(b.v) || 0)), a = Math.abs(v);
     clearTimeout(l.zoomTimer);
+    const stopCreep = () => { clearInterval(l.creep?.timer); l.creep = null; };
+    if (v && a < ZOOM_CREEP) {
+      const rate = CREEP_MIN + (CREEP_MAX - CREEP_MIN) * (a / ZOOM_CREEP), dir = Math.sign(v);
+      if (!l.creep || l.creep.dir !== dir) {
+        if (!l.creep) l.visca.zoom(0);
+        stopCreep();
+        const c = l.creep = { dir, rate, target: null, timer: null };
+        const max = l.cam.calibration?.zoomMax ?? 16384;
+        l.visca.position().then((p) => {
+          if (l.creep !== c || !p) return;
+          c.target = p.zoom;
+          c.timer = setInterval(() => {
+            c.target = Math.max(0, Math.min(max, c.target + c.dir * c.rate / 10));
+            l.visca.zoomTo(Math.round(c.target));
+            if (c.target <= 0 || c.target >= max) stopCreep();
+          }, 100);
+        });
+      } else l.creep.rate = rate;
+      l.zoomTimer = setTimeout(stopCreep, 600);
+      return { ok: true, creep: Math.round(rate) };
+    }
+    stopCreep();
+    l.visca.zoom(v === 0 ? 0 : Math.sign(v) * (a - ZOOM_CREEP) / (1 - ZOOM_CREEP) || Math.sign(v) * 0.01);
     if (v) l.zoomTimer = setTimeout(() => l.visca.zoom(0), 600);
     return { ok: true };
   },
-  "POST /api/cam/:id/stop": (l) => { l.visca.stop(); l.visca.zoom(0); return { ok: true }; },
+  "POST /api/cam/:id/stop": (l) => { clearInterval(l.creep?.timer); l.creep = null; l.visca.stop(); l.visca.zoom(0); return { ok: true }; },
   "POST /api/cam/:id/home": (l) => { l.visca.home(); return { ok: true }; },
   "POST /api/cam/:id/focus": (l) => { l.visca.focusOnce(); return { ok: true }; },
 

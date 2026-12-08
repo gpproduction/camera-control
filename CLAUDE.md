@@ -109,8 +109,11 @@ Operator switches `allow.macros / aux / hyperdeck`.
   stick**; button 1 Track, 2 Stop, 3–6 Shots 1–4. Dead zone 6 % (stick) / 18 % (twist), curve ^1.8.
   **Zoom speeds** (Dec 8, user: "zoom much slower"): VISCA variable zoom has 8 speeds (0–7); `visca.zoom(v)`
   now maps |v| ≤ 1/8 → 0, … 1 → 7 (before, rounding never sent 0, the slowest), and the twist/rocker use
-  an 8-step grid. Slower than speed 0 (≈815 counts/s, ~20 s end to end) would need creeping with
-  absolute zoom targets; not tried (autofocus may hunt).
+  **Creep below speed 0** (Dec 8, user approved testing on the live camera): speed 0 measured ≈675
+  counts/s at zoom 13008; creeping with a zoom-to target +15 counts every 100 ms ran an even ~110
+  counts/s and autofocus followed without hunting. `POST zoom`: |v| < 0.2 creeps (60–500 counts/s),
+  0.2–1 maps to the camera's speeds 0–7; the twist/rocker use fine steps so the creep range is reachable.
+  Stops 0.6 s after the page stops sending, on v = 0, on Stop, and at the zoom ends.
   Uses the pad's `driver`/`zoomer` (server stops the camera 0.6 s after commands stop), asks Lock when
   live once per move, stops Hold/tracking when moved. **Joystick** chip in the Camera Controls header
   opens a dialog with live axis bars, roles, Reverse and button actions; the camera doesn't move while any

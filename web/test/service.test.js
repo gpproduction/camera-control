@@ -130,6 +130,23 @@ test("this week's people: on-stage positions plus item leaders (the pastor), las
   assert.ok(shot.look);
 });
 
+// Zoom creep (Dec 8): the first fifth of the zoom control creeps below the camera's slowest speed.
+test("zoom: a gentle zoom creeps with zoom-to steps; more uses the camera's speeds; stops when let go", async () => {
+  await wait(3000); // let earlier tests' moves finish (a recall re-sends once if it wasn't there)
+  cam.zoom = 5000; cam.commands.length = 0;
+  const t0 = Date.now();
+  while (Date.now() - t0 < 1000) { await post("/api/cam/cam1/zoom", { v: 0.1, allowLive: true }); await wait(200); }
+  await wait(800); // it keeps going 0.6 s after the last command, then stops
+  const z1 = cam.zoom;
+  assert.ok(z1 > 5250 && z1 < 5650, `crept ~280 counts/s (got ${z1 - 5000} in ~1.6 s)`);
+  await wait(800);
+  assert.equal(cam.zoom, z1, "stopped when the page stopped sending");
+  await post("/api/cam/cam1/zoom", { v: -0.6, allowLive: true });
+  const varCmd = cam.commands.map((c) => Buffer.from(c).toString("hex")).find((h) => /^810104073[0-7]ff$/.test(h));
+  assert.ok(varCmd, "a bigger zoom uses the camera's own speeds (81 01 04 07 3p)");
+  await post("/api/cam/cam1/zoom", { v: 0, allowLive: true });
+});
+
 // Preset-only shots remember where the preset went, but only if the camera really moved (Dec 8: an
 // ignored preset left "Full Stage" remembering Podium's position, so it went nowhere).
 test("preset shot: an ignored preset isn't remembered; a real move is; relearn forgets", async () => {

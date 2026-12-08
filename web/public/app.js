@@ -339,7 +339,7 @@ function rockVec(e) {
   const r = rocker.getBoundingClientRect(), half = r.height / 2 - cap.offsetHeight / 2 - 6;
   const y = Math.max(-half, Math.min(half, e.clientY - r.top - r.height / 2));
   cap.style.transform = `translateY(${y}px)`;
-  const z = -y / half, q = Math.sign(z) * Math.ceil(Math.abs(z) * 8) / 8; // 8 zoom speeds; the first nudge of the rocker is the slowest
+  const z = -y / half, q = Math.round(z * 20) / 20; // fine steps: the first fifth creeps (server POST zoom), then the camera's 8 speeds
   return { v: Math.abs(z) < 0.06 ? 0 : Math.max(-1, Math.min(1, q * Math.min(1, speed()))) };
 }
 rocker.addEventListener("pointerdown", (e) => {
@@ -375,7 +375,7 @@ const joy = startGamepad({
   zoom(v) {
     if (v == null) { if (joyZoomOwns) { zoomer.stop(); joyZoomOwns = false; } return; }
     if (zoomer.active && !joyZoomOwns) return;
-    const q = Math.sign(v) * Math.ceil(Math.abs(v) * 8) / 8; // 8 zoom speeds; a gentle twist is the slowest
+    const q = Math.sign(v) * Math.max(1, Math.round(Math.abs(v) * 40)) / 40; // fine steps: a gentle twist creeps (server POST zoom), more uses the camera's 8 speeds
     if (!joyZoomOwns) { const ok = liveOk("Zoom"); if (!ok.ok) return; joyZoomOwns = true; zoomer.start({ v: q }, ok.allowLive); }
     else zoomer.set({ v: q });
   },
