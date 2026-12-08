@@ -130,20 +130,16 @@ test("this week's people: on-stage positions plus item leaders (the pastor), las
   assert.ok(shot.look);
 });
 
-// Zoom creep (Dec 8): the first fifth of the zoom control creeps below the camera's slowest speed.
-test("zoom: a gentle zoom creeps with zoom-to steps; more uses the camera's speeds; stops when let go", async () => {
-  await wait(3000); // let earlier tests' moves finish (a recall re-sends once if it wasn't there)
-  cam.zoom = 5000; cam.commands.length = 0;
-  const t0 = Date.now();
-  while (Date.now() - t0 < 1000) { await post("/api/cam/cam1/zoom", { v: 0.1, allowLive: true }); await wait(200); }
-  await wait(800); // it keeps going 0.6 s after the last command, then stops
-  const z1 = cam.zoom;
-  assert.ok(z1 > 5250 && z1 < 5650, `crept ~280 counts/s (got ${z1 - 5000} in ~1.6 s)`);
-  await wait(800);
-  assert.equal(cam.zoom, z1, "stopped when the page stopped sending");
+// Zoom (Dec 8): creeping was tried and turned off (choppy on camera).
+test("zoom: a gentle zoom uses the camera's slowest speed (creep is off); more uses faster speeds", async () => {
+  await wait(3000); // let earlier tests' moves finish
+  cam.commands.length = 0;
+  await post("/api/cam/cam1/zoom", { v: 0.05, allowLive: true });
+  const hex = () => cam.commands.map((c) => Buffer.from(c).toString("hex"));
+  assert.ok(hex().includes("8101040720ff"), `gentle = speed 0 (81 01 04 07 20): ${hex().join(" ")}`);
+  assert.ok(!hex().some((h) => h.startsWith("81010447")), "no zoom-to steps");
   await post("/api/cam/cam1/zoom", { v: -0.6, allowLive: true });
-  const varCmd = cam.commands.map((c) => Buffer.from(c).toString("hex")).find((h) => /^810104073[0-7]ff$/.test(h));
-  assert.ok(varCmd, "a bigger zoom uses the camera's own speeds (81 01 04 07 3p)");
+  assert.ok(hex().some((h) => /^810104073[1-7]ff$/.test(h)), "a bigger zoom uses a faster speed");
   await post("/api/cam/cam1/zoom", { v: 0, allowLive: true });
 });
 

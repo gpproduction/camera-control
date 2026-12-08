@@ -308,7 +308,10 @@ async function settle(visca, ms = 8000) {
 // Zoom creep (see POST zoom): the first 20 % of the zoom control's travel, ~60–500 counts/s.
 // Ticks every 40 ms (Dec 8, user: "choppier at slower speeds" at 100 ms: each zoom-to runs at the
 // lens's own speed and stops, so 10 steps a second showed as steps; 25 smaller ones blend together).
-const ZOOM_CREEP = 0.2, CREEP_MIN = 60, CREEP_MAX = 500, CREEP_TICK = 40;
+// Off (Dec 8, user: "way too choppy at that slow speed… set it back to the slowest possible speed that
+// looks good"): zoom-to steps look steppy on camera at any tick, so the gentlest zoom is the camera's own
+// speed 0 (~675 counts/s, smooth). Set ZOOM_CREEP back to 0.2 to try creeping again.
+const ZOOM_CREEP = 0, CREEP_MIN = 60, CREEP_MAX = 500, CREEP_TICK = 40;
 // git in the repo (the folder above web/), for updates.
 const REPO = path.join(here, "..");
 const git = (args, ms = 60000) => new Promise((resolve) => execFile("git", ["-C", REPO, ...args], { timeout: ms, maxBuffer: 1 << 20 }, (err, out, errOut) =>

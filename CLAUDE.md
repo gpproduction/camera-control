@@ -109,7 +109,7 @@ Operator switches `allow.macros / aux / hyperdeck`.
   stick**; button 1 Track, 2 Stop, 3–6 Shots 1–4. Dead zone 6 % (stick) / 18 % (twist), curve ^1.8.
   **Zoom speeds** (Dec 8, user: "zoom much slower"): VISCA variable zoom has 8 speeds (0–7); `visca.zoom(v)`
   now maps |v| ≤ 1/8 → 0, … 1 → 7 (before, rounding never sent 0, the slowest), and the twist/rocker use
-  **Creep below speed 0** (Dec 8, user approved testing on the live camera): speed 0 measured ≈675
+  **Creep below speed 0** (Dec 8; later turned OFF as too choppy, see Log red dots): speed 0 measured ≈675
   counts/s at zoom 13008; creeping with a zoom-to target +15 counts every 100 ms ran an even ~110
   counts/s and autofocus followed without hunting. `POST zoom`: |v| < 0.2 creeps (60–500 counts/s),
   0.2–1 maps to the camera's speeds 0–7; the twist/rocker use fine steps so the creep range is reachable.
@@ -150,7 +150,9 @@ Operator switches `allow.macros / aux / hyperdeck`.
   drops so far: Dec 7 11:23 and Dec 8 4:18:16 PM (5 s, nothing else happening). **Video** logs once when
   pictures stop and once when back (a sleeping camera had written "ffmpeg stopped" every 3 s: the output
   file was ~140 MB).
-  **Zoom creep tick 40 ms** (was 100 ms; user: "choppier at slower speeds"); only sends when the target count changes.
+  **Zoom creep turned off** (Dec 8): at 100 ms and then 40 ms ticks the user found it "way too choppy"
+  on camera, so `ZOOM_CREEP = 0`: the gentlest zoom is the camera's own speed 0 (~675 counts/s), smooth.
+  The creep code stays (set 0.2 to try again).
 - **Green box on SDI** (Dec 6): the camera's Presenter Lock mode `boundingBoxes: "select-target"`
   ("momentarily displays a green bounding box around a newly acquired target" on the output). Set to
   **off** on the real camera Dec 6 (only hides the box; options off / select-target / multi-target / debug).
