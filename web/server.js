@@ -775,7 +775,10 @@ const routes = {
         // Keep where the preset went, but only if the camera really moved there (Dec 8: a preset it
         // ignored left Full Stage remembering Podium's position, so Full Stage went nowhere). If it
         // didn't move, keep nothing: the next Go recalls the preset again.
-        const here = await l.visca.position();
+        // Right after the picture settings go back the camera may not answer a position question
+        // (Dec 8: null), so ask a few times.
+        let here = null;
+        for (let i = 0; i < 6 && !here; i++) { here = await l.visca.position(); if (!here) await new Promise((r) => setTimeout(r, 300)); }
         const moved = here && from && (Math.abs(here.pan - from.pan) > 3 || Math.abs(here.tilt - from.tilt) > 3 || Math.abs(here.zoom - from.zoom) > 40);
         if (here && moved && ok) { s.at = here; saveConfig(); }
         else note(`${l.cam.name}: "${s.name}" (preset ${s.preset}): position not kept (${!ok ? "camera didn't settle" : !from ? "no starting position" : !here ? "no position after" : "didn't move"}; from ${JSON.stringify(from)} to ${JSON.stringify(here)})`);
