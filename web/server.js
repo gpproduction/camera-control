@@ -350,7 +350,7 @@ const publicCam = (l) => ({
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".crt": "application/x-x509-ca-cert", ".webmanifest": "application/manifest+json", ".wasm": "application/wasm", ".task": "application/octet-stream", ".ttf": "font/ttf", ".txt": "text/plain; charset=utf-8" };
 
 const routes = {
-  "GET /api/state": (_, __, req) => ({ boot: BOOT, cameras: [...live.values()].map(publicCam), log: log.slice(0, 30),
+  "GET /api/state": (_, __, req) => ({ boot: BOOT, joysticks: config.joysticks ?? {}, cameras: [...live.values()].map(publicCam), log: log.slice(0, 30),
     atem: config.atem?.host ? { host: config.atem.host, online: !!atem?.online, product: atem?.product || "", ...(atem?.online ? atem.onAir() : {}) } : null,
     ndiTally: ndiTally ? { state: ndiTally.state, sources: Object.fromEntries(ndiTally.sources) } : null,
     speed: config.ptzSpeed ?? 1,
@@ -518,6 +518,25 @@ const routes = {
   // With wait: true, answers once the camera has stopped, with where it ended up.
   // Hold inside lines re-centres with an eased pan (lib/ease.js): ramps up, slows down, lands.
   // Any other move from the page cancels it (see the MOVES wrapper below).
+  // Joystick settings per stick model (Setup → Joystick, joysetup.js): what each axis, button and
+  // hat direction does. Shared by every computer; locked browsers can't change them.
+  "POST /api/joysticks": (_, b) => {
+    const id = String(b.id || "").slice(0, 200);
+    if (!id) return { ok: false, error: "No joystick." };
+    config.joysticks ??= {};
+    if (b.map == null) delete config.joysticks[id];
+    else {
+      const roles = ["none", "pan", "tilt", "zoom", "speed", "hat"], act = (a) => (/^(none|track|stop|safe|nudge(Left|Right|Up|Down|In|Out)|shot[1-8])$/.test(a) ? a : "none");
+      const m = b.map;
+      config.joysticks[id] = {
+        axes: (Array.isArray(m.axes) ? m.axes : []).slice(0, 32).map((a) => ({ role: roles.includes(a?.role) ? a.role : "none", invert: !!a?.invert })),
+        buttons: (Array.isArray(m.buttons) ? m.buttons : []).slice(0, 64).map(act),
+        hat: Object.fromEntries(["up", "down", "left", "right"].map((d) => [d, act(m.hat?.[d] ?? "none")])),
+      };
+    }
+    saveConfig();
+    return { ok: true, joysticks: config.joysticks };
+  },
   "POST /api/cam/:id/ease-pan": async (l, b, req) => {
     if (isLocked(req) && !operatorPublic(req).allow.hold) return { ok: false, operator: true, error: "Hold inside lines is off in operator mode." };
     if (!Number.isFinite(Number(b.pan))) return { ok: false, error: "No pan given." };
@@ -1202,7 +1221,7 @@ function operatorBlocks(method, key, req) {
   if (method !== "POST" || !isLocked(req)) return null;
   const a = operatorPublic(req).allow;
   const setup = ["POST /api/setup", "POST /api/obs/setup", "POST /api/pco/setup", "POST /api/backstage/setup", "POST /api/backstage/find", "POST /api/hyperdeck/setup", "POST /api/hyperdeck/find", "POST /api/week/settings", "POST /api/access-password",
-    "POST /api/cam/:id/calibration", "POST /api/cam/:id/tally-test", "POST /api/cam/:id/power", "POST /api/power-schedule", "POST /api/cam/:id/track-settings/advanced"];
+    "POST /api/joysticks", "POST /api/cam/:id/calibration", "POST /api/cam/:id/tally-test", "POST /api/cam/:id/power", "POST /api/power-schedule", "POST /api/cam/:id/track-settings/advanced"];
   if (setup.includes(key)) return "Setup is locked in operator mode.";
   // Operate off (e.g. the switcher's computer): no camera moves, unless a camera page is allowed there.
   if (!a.operate && !a.scan && !a.match && key.startsWith("POST /api/cam/:id/")) return "Camera control is off in operator mode on this browser.";

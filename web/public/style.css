@@ -680,3 +680,30 @@ dialog.joydlg h3 { margin: 0; display: flex; gap: 10px; align-items: baseline; }
 .joybtn b.on { background: var(--ok, #30d158); color: #000; }
 .joybtn select { flex: 1; min-width: 0; }
 @media (max-width: 560px) { .joyaxis { grid-template-columns: 18px 1fr; } .joyaxis select, .joyaxis label { grid-column: 2; } }
+/* Joystick setup diagram (Dec 8) */
+.joysetup { display: grid; gap: 12px; }
+.joywrap { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 16px; align-items: start; }
+.joyedit { display: grid; gap: 8px; padding: 12px; border-radius: 12px; background: var(--ctl); min-height: 90px; }
+.joyedit select { width: 100%; }
+.joydiag { width: 100%; height: auto; display: block; }
+.joydiag .body { fill: var(--panel-2, #232326); stroke: var(--line, #3a3a3e); stroke-width: 1.5; }
+.joydiag .slot { fill: var(--ctl); }
+.joydiag .hub { fill: var(--muted); opacity: .4; }
+.joydiag .cap { fill: var(--muted); font-size: 14px; text-anchor: middle; letter-spacing: .06em; text-transform: uppercase; }
+.joydiag text.a { fill: var(--muted); font-size: 14px; text-anchor: middle; }
+.joydiag text.a.left { text-anchor: start; }
+.joydiag .jb, .joydiag .jh { cursor: pointer; outline: none; }
+.joydiag .jb circle { fill: var(--ctl); stroke: var(--line, #3a3a3e); stroke-width: 1.5; transition: fill .1s, stroke .1s; }
+.joydiag .jb text.n { fill: var(--text); font-size: 16px; font-weight: 700; text-anchor: middle; pointer-events: none; }
+.joydiag .jb.set circle { stroke: var(--text); }
+.joydiag .jb:hover circle, .joydiag .jb:focus-visible circle { fill: var(--ctl-hi); }
+.joydiag .jb.sel circle { stroke: var(--text); stroke-width: 3; }
+.joydiag .jb.on circle { fill: var(--ok, #30d158); }
+.joydiag .jb.on text.n { fill: #000; }
+.joydiag .jh path { fill: var(--ctl-hi); stroke: var(--line, #3a3a3e); transition: fill .1s; }
+.joydiag .jh.set path { fill: var(--muted); }
+.joydiag .jh:hover path, .joydiag .jh.sel path { fill: var(--text); }
+.joydiag .jh.on path { fill: var(--ok, #30d158); }
+dialog.joydlg { width: min(860px, calc(100vw - 32px)); max-width: none; }
+.joysetup { container-type: inline-size; }
+@container (max-width: 720px) { .joywrap { grid-template-columns: 1fr; } }

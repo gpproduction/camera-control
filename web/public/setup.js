@@ -3,6 +3,7 @@
 
 import { api, esc, setKey, signOut, $ } from "./client.js";
 import { topBar, showStatus } from "./shell.js";
+import { mountJoySetup } from "./joysetup.js";
 
 topBar("setup");
 let state = null, opOn = null;
@@ -11,14 +12,23 @@ let state = null, opOn = null;
 
 function show(id) {
   // Operator mode: only its own section (to turn it off).
-  let s = ["cameras", "atem", "pco", "backstage", "obs", "access", "operator", "status"].includes(id) ? id : "cameras";
+  let s = ["cameras", "atem", "pco", "backstage", "obs", "joystick", "access", "operator", "status"].includes(id) ? id : "cameras";
   if (state?.operator?.on) s = "operator";
   for (const a of document.querySelectorAll("#sections a")) a.hidden = !!state?.operator?.on && a.dataset.s !== "operator";
   for (const el of document.querySelectorAll("main section")) el.hidden = el.dataset.s !== s;
   for (const a of document.querySelectorAll("#sections a")) a.classList.toggle("on", a.dataset.s === s);
-  ({ cameras: loadCams, atem: loadAtem, pco: loadPco, backstage: loadBackstage, obs: loadObs, access: loadAccess, operator: loadOperator, status: renderStatus })[s]?.();
+  if (s !== "joystick") { joyUi?.stop(); joyUi = null; }
+  ({ joystick: loadJoystick, cameras: loadCams, atem: loadAtem, pco: loadPco, backstage: loadBackstage, obs: loadObs, access: loadAccess, operator: loadOperator, status: renderStatus })[s]?.();
 }
 window.addEventListener("hashchange", () => show(location.hash.slice(1)));
+
+// ---------- joystick (joysetup.js) ----------
+let joyUi = null;
+function loadJoystick() {
+  if (joyUi) return;
+  joyUi = mountJoySetup($("#joySetup"), { maps: () => state?.joysticks,
+    save: async (id, map) => { const r = await api("/api/joysticks", { id, map }); if (r.ok && state) state.joysticks = r.joysticks; } });
+}
 
 function dots() {
   if (!state) return;

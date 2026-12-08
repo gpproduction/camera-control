@@ -103,7 +103,8 @@ Operator switches `allow.macros / aux / hyperdeck`.
   Gamepad API (no driver; a stick shows up only after one of its buttons is pressed), polled every 33 ms
   with setInterval (a hidden tab releases). Roles per axis — pan / tilt / zoom / speed (throttle = top
   speed, 0.15–1) / none — and an action per button (Track, Stop, Safe marks, Shot 1–8), per stick in
-  `localStorage["joy:" + id]`. Defaults: axis 1 pan, 2 tilt (reversed: forward = up), twist = axis 6 and
+  **Saved on the server per stick model** (`config.joysticks[id]`, `POST /api/joysticks`, cleaned; a Setup
+  route, so locked browsers can't change it; old localStorage settings still read as a fallback). Defaults: axis 1 pan, 2 tilt (reversed: forward = up), twist = axis 6 and
   throttle = axis 7 when the stick has that many (else 3 and 4) — **a guess, not yet seen on the real
   stick**; button 1 Track, 2 Stop, 3–6 Shots 1–4. Dead zone 6 % (stick) / 18 % (twist), curve ^1.8.
   Uses the pad's `driver`/`zoomer` (server stops the camera 0.6 s after commands stop), asks Lock when
@@ -111,6 +112,14 @@ Operator switches `allow.macros / aux / hyperdeck`.
   opens a dialog with live axis bars, roles, Reverse and button actions; the camera doesn't move while any
   dialog is open. Operator switch `allow.joystick` (client-side only: the server can't tell stick from pad).
   Tested with a simulated T.16000M in Playwright (8 axes, 16 buttons): drive, zoom, centre-stop, Stop button.
+  **Setup → Joystick** (Dec 8, user: "assign button controls with a diagram"; `public/joysetup.js`, also
+  the chip's dialog, read-only on locked browsers): an original top-view drawing of the T.16000M (grip:
+  trigger 1, head 2–4, hat; base: 5–10 left, 11–16 right — Thrustmaster's numbering as best known, the
+  real check is that a pressed button lights up), other sticks get a numbered grid. Click or press a
+  button → choose its action; axes listed with live bars, role, Reverse. **Hat**: an axis with role `hat`
+  (Chrome: -1 up … 1 in 2/7 steps, ~1.29 centred; default axis 10 when the stick has ≥10 axes) → one
+  action per new direction (defaults: nudge up/down/left/right via `POST nudge`, which needs
+  `allow.nudge`). A direction held while paused doesn't fire again on resume.
 - **Green box on SDI** (Dec 6): the camera's Presenter Lock mode `boundingBoxes: "select-target"`
   ("momentarily displays a green bounding box around a newly acquired target" on the output). Set to
   **off** on the real camera Dec 6 (only hides the box; options off / select-target / multi-target / debug).

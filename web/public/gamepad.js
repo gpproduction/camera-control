@@ -3,13 +3,14 @@
 // after a button on it is pressed. The page polls it (setInterval, not animation frames, so a hidden
 // tab still stops the camera) and turns it into the same drive / zoom vectors as the on-screen pad.
 //
-// Roles per axis (per stick, remembered in this browser): pan, tilt, zoom, speed (the throttle:
+// Roles per axis (per stick model, saved on the server: Setup → Joystick): pan, tilt, zoom, speed (the throttle:
 // top speed for everything), or none. Buttons: an action each. Defaults suit a flight stick:
 // X pan, Y tilt (push forward = tilt up), twist zoom, throttle speed; trigger = Track, thumb = Stop,
 // the next four = the first four Shots.
 
-export const ROLES = ["none", "pan", "tilt", "zoom", "speed"];
+export const ROLES = ["none", "pan", "tilt", "zoom", "speed", "hat"];
 export const ACTIONS = { none: "Nothing", track: "Track on / off", stop: "Stop the camera", safe: "Safety marks on / off",
+  nudgeLeft: "Nudge left", nudgeRight: "Nudge right", nudgeUp: "Nudge up", nudgeDown: "Nudge down", nudgeIn: "Zoom in a little", nudgeOut: "Zoom out a little",
   shot1: "Shot 1", shot2: "Shot 2", shot3: "Shot 3", shot4: "Shot 4", shot5: "Shot 5", shot6: "Shot 6", shot7: "Shot 7", shot8: "Shot 8" };
 
 const KEY = (id) => `joy:${id}`;
@@ -26,15 +27,27 @@ export function defaultMap(pad) {
   const twist = n > 5 ? 5 : n > 2 ? 2 : -1, slider = n > 6 ? 6 : n > 3 ? 3 : -1;
   if (twist >= 0) axes[twist] = { role: "zoom", invert: false };
   if (slider >= 0 && slider !== twist) axes[slider] = { role: "speed", invert: true };
+  // The hat (the little 8-way switch on top): Chrome on a Mac usually reports it as an axis after the
+  // others (axis 10 on many sticks); nudges by default.
+  if (n > 9 && axes.every((a) => a.role !== "hat")) axes[9] = { role: "hat", invert: false };
   const buttons = Array.from({ length: pad?.buttons?.length ?? 0 }, (_, i) => (["track", "stop", "shot1", "shot2", "shot3", "shot4"][i] ?? "none"));
-  return { axes, buttons };
+  return { axes, buttons, hat: { up: "nudgeUp", down: "nudgeDown", left: "nudgeLeft", right: "nudgeRight" } };
 }
-export function loadMap(pad) {
+/** The settings for this stick: saved on the server (Setup → Joystick), else this browser's old
+ *  settings, else the defaults. */
+export function loadMap(pad, maps) {
+  if (maps?.[pad.id]?.axes) return structuredClone(maps[pad.id]);
   try { const m = JSON.parse(localStorage.getItem(KEY(pad.id)) || "null"); if (m?.axes) return m; } catch {}
   return defaultMap(pad);
 }
-export function saveMap(pad, m) { try { localStorage.setItem(KEY(pad.id), JSON.stringify(m)); } catch {} }
-export function resetMap(pad) { try { localStorage.removeItem(KEY(pad.id)); } catch {} return defaultMap(pad); }
+
+/** A hat axis: Chrome reports -1 (up) … 1 in eight steps of 2/7, and about 1.29 when centred.
+ *  Returns e.g. "up", "up-right", or null. */
+export function hatDir(v) {
+  if (v == null || v > 1.05 || v < -1.05) return null;
+  const k = Math.round((v + 1) / (2 / 7));
+  return ["up", "up-right", "right", "down-right", "down", "down-left", "left", "up-left"][k] ?? null;
+}
 
 /** Beyond the dead zone, scaled back to 0..1 so the first movement past it is slow. */
 const past = (v, dz) => { const a = Math.abs(v); return a <= dz ? 0 : Math.sign(v) * Math.min(1, (a - dz) / (1 - dz)); };
@@ -45,6 +58,7 @@ export function readPad(pad, map) {
   pad.axes.forEach((raw, i) => {
     const a = map.axes[i]; if (!a || a.role === "none") return;
     const v = (a.invert ? -raw : raw) || 0;
+    if (a.role === "hat") return;
     if (a.role === "speed") out.speed = 0.15 + 0.85 * (v + 1) / 2; // throttle back = slow
     else out[a.role] = past(v, DEAD[a.role]);
   });
@@ -59,36 +73,43 @@ export const curve = (v, top) => Math.sign(v) * Math.min(1, (Math.abs(v) ** 1.8)
  * move/zoom get null when the stick returns to the middle. Returns { stop(), pads(), map(pad) }.
  */
 export function startGamepad(hooks) {
-  let idx = null, map = null, wasMove = false, wasZoom = false, prevButtons = [];
+  let idx = null, map = null, wasMove = false, wasZoom = false, prevButtons = [], prevHat = null, mapKey = "";
   const current = () => (idx == null ? null : navigator.getGamepads?.()[idx] ?? null);
   const pick = () => {
     const pads = [...(navigator.getGamepads?.() ?? [])].filter(Boolean);
     const p = pads[0] ?? null;
     if ((p?.index ?? null) !== idx) {
-      idx = p?.index ?? null; map = p ? loadMap(p) : null; prevButtons = p ? p.buttons.map((b) => b.pressed) : [];
+      idx = p?.index ?? null; map = p ? loadMap(p, hooks.maps?.()) : null; prevButtons = p ? p.buttons.map((b) => b.pressed) : [];
+      mapKey = JSON.stringify(hooks.maps?.()?.[p?.id] ?? null);
       if (!p) release();
       hooks.connected?.(p);
     }
     return p;
   };
+  const hatNow = (p) => { const h = map?.axes.findIndex((a) => a?.role === "hat") ?? -1; return h >= 0 ? hatDir(p.axes[h])?.split("-")[0] ?? null : null; };
   const release = () => { if (wasMove) hooks.move?.(null); if (wasZoom) hooks.zoom?.(null); wasMove = wasZoom = false; };
   addEventListener("gamepadconnected", pick);
   addEventListener("gamepaddisconnected", () => { idx = null; pick(); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) release(); });
   const timer = setInterval(() => {
     const p = pick();
-    if (!p || document.hidden || hooks.blocked?.()) { release(); return; }
+    // Settings changed in Setup (on any computer): use them.
+    if (p) { const k = JSON.stringify(hooks.maps?.()?.[p.id] ?? null); if (k !== mapKey) { mapKey = k; map = loadMap(p, hooks.maps?.()); } }
+    if (!p || document.hidden || hooks.blocked?.()) { release(); if (p) { prevButtons = p.buttons.map((b) => b.pressed); prevHat = hatNow(p); } return; } // held while paused: don't fire on resume
     const r = readPad(p, map);
     const pan = curve(r.pan, r.speed), tilt = curve(r.tilt, r.speed), zoom = Math.sign(r.zoom) * Math.min(1, Math.abs(r.zoom) * (0.35 + 0.65 * r.speed));
     if (pan || tilt) { hooks.move?.({ pan, tilt }); wasMove = true; } else if (wasMove) { hooks.move?.(null); wasMove = false; }
     if (zoom) { hooks.zoom?.(zoom); wasZoom = true; } else if (wasZoom) { hooks.zoom?.(null); wasZoom = false; }
     p.buttons.forEach((b, i) => { if (b.pressed && !prevButtons[i]) { const act = map.buttons[i] ?? "none"; if (act !== "none") hooks.press?.(act, i); } });
     prevButtons = p.buttons.map((b) => b.pressed);
+    // The hat: each new direction is one press (diagonals count as their first half: up-right = up).
+    const dir = hatNow(p);
+    if (dir && dir !== prevHat) { const act = map.hat?.[dir] ?? "none"; if (act !== "none") hooks.press?.(act, `hat-${dir}`); }
+    prevHat = dir;
   }, 33);
   return {
     stop() { clearInterval(timer); release(); },
     pad: current,
     get map() { return map; },
-    setMap(m) { const p = current(); if (!p) return; map = m; saveMap(p, m); },
   };
 }

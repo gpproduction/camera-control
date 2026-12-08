@@ -206,6 +206,11 @@ test("extra camera controls: nudge, brightness, go speed, framing, and operator 
   const sv = await post("/api/cam/cam1/track-settings", { trackingSensitivity: "low" });
   assert.equal(sv.ok, true); assert.equal(sv.settings.trackingSensitivity, "low");
   assert.equal((await get("/api/state")).cameras.find((c) => c.id === "cam1").sensitivity, "low");
+  // Joystick settings (Setup → Joystick): saved on the server, odd values cleaned, locked browsers refused below.
+  const js = await post("/api/joysticks", { id: "T.16000M", map: { axes: [{ role: "pan" }, { role: "bogus", invert: 1 }], buttons: ["track", "rm -rf", "shot5"], hat: { up: "nudgeUp", left: "eject" } } });
+  assert.equal(js.ok, true);
+  assert.deepEqual(js.joysticks["T.16000M"], { axes: [{ role: "pan", invert: false }, { role: "none", invert: true }], buttons: ["track", "none", "shot5"], hat: { up: "nudgeUp", down: "none", left: "none", right: "none" } });
+  assert.equal((await get("/api/state")).joysticks["T.16000M"].buttons[2], "shot5");
   // Hold inside lines re-centres with a smooth goto (pan only).
   const sm = await post("/api/cam/cam1/goto", { pan: 40, tilt: 0, zoom: 0, wait: true, smooth: true, allowLive: true });
   assert.equal(sm.ok, true); assert.equal(sm.arrived, true);
@@ -217,6 +222,8 @@ test("extra camera controls: nudge, brightness, go speed, framing, and operator 
     assert.equal((await ipad("/api/cam/cam1/exposure", { step: 1, allowLive: true })).operator, true);
     assert.equal((await ipad("/api/cam/cam1/track-settings", { trackingSensitivity: "high" })).operator, true);
     assert.equal((await ipad("/api/cam/cam1/goto", { pan: 0, tilt: 0, zoom: 0, wait: true, smooth: true, allowLive: true })).operator, true);
+    const jsLocked = await ipad("/api/joysticks", { id: "T.16000M", map: null });
+    assert.ok(jsLocked.operator || jsLocked.ok === false, "locked browsers can't change joystick settings");
     assert.equal((await post("/api/cam/cam1/nudge", { dir: "left", allowLive: true })).ok, true, "other browsers unaffected");
   }
   await post("/api/operator", { allow: { nudge: true, brightness: false, sensitivity: true, hold: true } });

@@ -17,6 +17,7 @@
       <a href="#pco" data-s="pco"><i class="dot" id="dot-pco"></i>Planning Center</a>
       <a href="#backstage" data-s="backstage"><i class="dot" id="dot-backstage"></i>Backstage</a>
       <a href="#obs" data-s="obs"><i class="dot" id="dot-obs"></i>OBS</a>
+      <a href="#joystick" data-s="joystick"><i class="dot" id="dot-joystick"></i>Joystick</a>
       <a href="#access" data-s="access"><i class="dot" id="dot-access"></i>Access</a>
       <a href="#operator" data-s="operator"><i class="dot" id="dot-operator"></i>Operator mode</a>
       <a href="#status" data-s="status"><i class="dot" id="dot-status"></i>Status</a>
@@ -108,6 +109,13 @@
       </div>
       <div class="row end"><span id="obsMsg" class="muted nomargin"></span><button id="obsSave" class="primary">Connect</button></div>
       <p class="help">In OBS: Tools → WebSocket Server Settings → Enable WebSocket server; "Show Connect Info" shows the password. It's kept in the Keychain. Camera Control only reads stills from OBS; it never switches scenes or touches the stream.</p>
+    </section>
+
+    <section data-s="joystick" hidden>
+      <h2 class="pagehead">Joystick</h2>
+      <p class="lead">A USB joystick plugged into the computer you're using: stick pans and tilts, twist zooms, the throttle sets the top speed. Click a button on the drawing (or press it on the stick) to choose what it does. Saved on Camera Control, so every computer with the same kind of stick uses these settings.</p>
+      <div class="panel"><div id="joySetup" class="joysetup"></div></div>
+      <p class="help">Chrome reads the stick without a driver, but only shows it to a page after one of its buttons is pressed. The camera never moves from this page; use it on Camera Control.</p>
     </section>
 
     <!-- Backstage -->
