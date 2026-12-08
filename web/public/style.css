@@ -719,3 +719,26 @@ dialog.joydlg { width: min(860px, calc(100vw - 32px)); max-width: none; }
 .place.dropbefore::before { left: -8px; } .place.dropafter::before { right: -8px; }
 body.deny-saveShots .place[draggable="true"] { cursor: default; }
 .joyaxis.looks-hat::after { content: "This looks like the hat switch: choose “Hat switch”"; grid-column: 2 / -1; font-size: 12px; color: var(--warn, #ffb340); }
+/* HyperDeck / OBS pills beside Online (Dec 8; same states and colours as Backstage's footer) */
+.mediapills { display: inline-flex; gap: 6px; align-items: center; margin-left: 10px; }
+.mediapills:empty { display: none; }
+.mpill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--ctl); font-size: 11px; white-space: nowrap; }
+.mpill i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: none; }
+.mpill .ml { color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-size: 10px; }
+.mpill b { font-weight: 800; letter-spacing: .04em; }
+.mpill .tc { font-variant-numeric: tabular-nums; font-weight: 700; }
+.mpill.on { border-color: rgba(255,77,77,.6); background: rgba(255,77,77,.12); }
+.mpill.on i { background: #ff4d4d; animation: mpulse 1.6s ease-in-out infinite; }
+.mpill.on b { color: #ff8080; }
+.mpill.warn { border-color: var(--warn, #ffb340); } .mpill.warn i { background: var(--warn, #ffb340); } .mpill.warn b { color: var(--warn, #ffb340); }
+.mpill.idle i { background: var(--success); } .mpill.idle b { color: var(--muted); font-weight: 600; }
+.mpill.offline { opacity: .6; }
+@keyframes mpulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .mpill.on i { animation: none; } }
+.mpill.idle { padding: 0 8px; } .mpill.idle .ml { color: var(--faint, #777); }
+@media (max-width: 1300px) { .mpill.idle, .mpill.offline { display: none; } }
+/* Top bar with the media pills: tabs and pills keep their size; Up Next gives way first */
+.topbar .tabs, .topbar .linkpill, .topbar .mediapills { flex-shrink: 0; }
+.topbar .upnext { flex: 0 1 auto; }
+.topbar .onairbox { flex-shrink: 0; }
+@media (max-width: 1500px) { .topbar { gap: 12px; } .topbar .tabs a { padding: 6px 11px; } }

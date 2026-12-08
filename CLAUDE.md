@@ -135,6 +135,14 @@ Operator switches `allow.macros / aux / hyperdeck`.
 - **Green box on SDI** (Dec 6): the camera's Presenter Lock mode `boundingBoxes: "select-target"`
   ("momentarily displays a green bounding box around a newly acquired target" on the output). Set to
   **off** on the real camera Dec 6 (only hides the box; options off / select-target / multi-target / debug).
+- **HyperDeck / OBS pills** (Dec 8, user: "like the bottom of Backstage"): beside Online in the top bar,
+  from Backstage's dashboard `media` (`{hyperdeck:{enabled,connected,status,timecode}, obs:{stream,
+  record}}`, passed through `backstage.summary().media` with `mediaAge`), same states/colours as
+  Backstage's footer (`public/dashboard/dashboard.js renderMedia`): HD REC/PLAY, Stream LIVE /
+  RECONNECTING, OBS REC/PAUSED; idle ones are just a dimmed name (hidden under 1300 px). Running times
+  tick locally between polls. Tabs, pills and Program/Preview don't shrink; Up Next gives way.
+  **ATEM "dropping"** reported the same day = Camera Control restarts from updates (each restart
+  reconnects the ATEM; the log shows one real drop, Dec 7 11:23).
 - **OBS chapter markers**: at each new Backstage item while OBS records (`CreateRecordChapter`,
   OBS 30.2+, Hybrid MP4). The only change Camera Control makes in OBS.
 - **Operator mode** (Setup → Operator mode): **per browser** (user, Dec 5). The page sends a

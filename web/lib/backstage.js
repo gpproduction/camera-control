@@ -76,7 +76,7 @@ export class Backstage extends EventEmitter {
       const dash = await r.json();
       if (url !== this.url) return;
       if (!dash || !("plan" in dash)) throw new Error("that isn't Backstage");
-      this.dash = dash;
+      this.dash = dash; this.dashAt = Date.now();
       if (this.state !== "connected") this.note(`Backstage at ${url}: connected`);
       this.state = "connected";
       const was = this.where;
@@ -100,6 +100,9 @@ export class Backstage extends EventEmitter {
       url: this.url, state: this.state,
       plan: p ? { id: p.id, title: p.title || "", dates: p.dates || "", serviceTypeName: p.serviceTypeName || "" } : null,
       propresenter: !!this.dash?.propresenter?.connected,
+      // HyperDeck / OBS status as Backstage's footer shows it (Dec 8, user), with how old it is so
+      // the page can keep the running times ticking between polls.
+      media: this.dash?.media ?? null, mediaAge: this.dashAt ? Date.now() - this.dashAt : null,
       now: this.where.now, next: this.where.next,
       // Everyone leading an item on this plan (a speaking pastor may lead the sermon without being
       // on a team), for "this week's people".

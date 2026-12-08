@@ -26,7 +26,7 @@ export function topBar(current) {
     <nav class="tabs">${PAGES.map((p) => `
       <a href="${p.href}${q}" class="${p.id === current ? "on" : ""}" title="${esc(p.help)}" ${p.id === current ? 'aria-current="page"' : ""}>${esc(p.title)}</a>`).join("")}
     </nav>
-    <span id="linkPill" class="linkpill">…</span>
+    <span id="linkPill" class="linkpill">…</span><span id="mediaPills" class="mediapills" aria-live="polite"></span>
     <span class="grow"></span>
     <div id="upNext" class="upnext" hidden title="From Backstage (ProPresenter and the Planning Center plan)"></div>
     <div id="onAir" class="onairbox" hidden title="From the ATEM: what's on program and preview"></div>
@@ -51,6 +51,44 @@ export function checkBoot(state) {
   boot = state.boot;
 }
 
+// HyperDeck / OBS pills (Dec 8, user: like the bottom of Backstage): "on" = recording or live (red),
+// "warn" = paused or reconnecting, "idle" = connected but not running, "offline" = can't reach it.
+// Running times keep ticking between polls.
+let media = null;
+const tcSecs = (tc) => { const m = /^(\d+):(\d+):(\d+)/.exec(String(tc || "")); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : null; };
+const fmt = (s) => { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = Math.floor(s % 60); return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `${m}:${String(x).padStart(2, "0")}`; };
+function mpill(label, state, word, tc, ticking) {
+  let t = tcSecs(tc);
+  if (t != null && ticking && media) t += (Date.now() - media.at) / 1000;
+  const time = t != null && (ticking || t > 0) ? fmt(t) : "";
+  const short = { HyperDeck: "HD", "OBS Record": "OBS", Stream: "Stream", OBS: "OBS" }[label] ?? label;
+  const quiet = state === "idle" && word !== "PLAY"; // not running: just the name and a dot
+  return `<span class="mpill ${state}" title="${esc(label)}: ${esc(word)}${time ? ` ${time}` : ""}"><i></i><span class="ml">${esc(short)}</span>${quiet ? "" : `<b>${esc(word)}</b>`}${time ? `<span class="tc">${time}</span>` : ""}</span>`;
+}
+function renderMedia() {
+  const box = document.querySelector("#mediaPills"); if (!box) return;
+  const m = media?.m, out = [];
+  const h = m?.hyperdeck;
+  if (h?.enabled) {
+    if (!h.connected) out.push(mpill("HyperDeck", "offline", "Offline"));
+    else if (h.status === "record") out.push(mpill("HyperDeck", "on", "REC", h.timecode, true));
+    else if (h.status === "play") out.push(mpill("HyperDeck", "idle", "PLAY", h.timecode, true));
+    else out.push(mpill("HyperDeck", "idle", "Stopped"));
+  }
+  const o = m?.obs;
+  if (o?.enabled) {
+    if (!o.connected) out.push(mpill("OBS", "offline", "Offline"));
+    else {
+      const st = o.stream, rc = o.record;
+      out.push(st?.reconnecting ? mpill("Stream", "warn", "RECONNECTING", st.timecode) : st?.active ? mpill("Stream", "on", "LIVE", st.timecode, true) : mpill("Stream", "idle", "Off"));
+      out.push(rc?.paused ? mpill("OBS Record", "warn", "PAUSED", rc.timecode) : rc?.active ? mpill("OBS Record", "on", "REC", rc.timecode, true) : mpill("OBS Record", "idle", "Off"));
+    }
+  }
+  const html = out.join("");
+  if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+}
+setInterval(renderMedia, 1000);
+
 export function showStatus(state) {
   checkBoot(state);
   const pill = document.querySelector("#linkPill");
@@ -61,6 +99,8 @@ export function showStatus(state) {
   const atemDown = state.atem && !state.atem.online;
   pill.textContent = down.length ? `${down.join(", ")} not answering` : atemDown ? "ATEM not answering" : "Online";
   pill.className = "linkpill " + (down.length || atemDown ? "warn" : "ok");
+  media = { m: state.service?.state === "connected" ? state.service.media : null, at: Date.now() - (state.service?.mediaAge ?? 0) };
+  renderMedia();
   // What the ATEM has on program and preview, by its input names (it only listens).
   const a = state.atem, air = document.querySelector("#onAir");
   const airHtml = a?.online && a.program ? `<b class="k live">PROGRAM</b><span class="v">${esc(a.program.name)}</span>${a.preview ? `<b class="k pv">PREVIEW</b><span class="v dim">${esc(a.preview.name)}</span>` : ""}` : "";
