@@ -778,7 +778,7 @@ const routes = {
         const here = await l.visca.position();
         const moved = here && from && (Math.abs(here.pan - from.pan) > 3 || Math.abs(here.tilt - from.tilt) > 3 || Math.abs(here.zoom - from.zoom) > 40);
         if (here && moved && ok) { s.at = here; saveConfig(); }
-        else note(`${l.cam.name}: "${s.name}" (preset ${s.preset}) didn't move the camera; its position wasn't kept`);
+        else note(`${l.cam.name}: "${s.name}" (preset ${s.preset}): position not kept (${!ok ? "camera didn't settle" : !from ? "no starting position" : !here ? "no position after" : "didn't move"}; from ${JSON.stringify(from)} to ${JSON.stringify(here)})`);
         return ok;
       });
     }
