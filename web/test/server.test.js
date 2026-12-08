@@ -297,3 +297,41 @@ test("ease: pan ramps up, slows down and lands on target", async () => {
   assert.deepEqual((await easePan(cam, Math.round(cam.pan))).steps, []);
   assert.equal(brakeStep(10), 1); assert.equal(topStep(1000, 2, 6), 6);
 });
+
+// Updates (Dec 8): the keeper runs the server; POST /api/update pulls and the keeper restarts it into
+// the new version. Done on a throwaway clone of this repo with a new commit on its "GitHub".
+test("update: pull from GitHub, restart into the new version", { timeout: 60000 }, async () => {
+  const { execFileSync, spawn: sp } = await import("node:child_process");
+  const os = await import("node:os"); const fs = await import("node:fs");
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "upd-"));
+  const repo = path.join(here, "..", "..");
+  const g = (cwd, ...a) => execFileSync("git", ["-C", cwd, "-c", "user.email=t@t", "-c", "user.name=t", ...a], { encoding: "utf8" }).trim();
+  // "GitHub" = a bare copy of this repo with everything as it is now committed into it.
+  const work = path.join(tmp, "work"); fs.cpSync(repo, work, { recursive: true, filter: (f) => !/node_modules|\/\.git\/|certs|camera-control\.log/.test(f) });
+  fs.rmSync(path.join(work, ".git"), { recursive: true, force: true });
+  g(tmp, "init", "-q", "-b", "main", work); g(work, "add", "-A"); g(work, "commit", "-qm", "base");
+  const origin = path.join(tmp, "origin.git"); execFileSync("git", ["clone", "-q", "--bare", work, origin]);
+  const mac = path.join(tmp, "mac"); execFileSync("git", ["clone", "-q", origin, mac]);
+  const PORT2 = 18000 + Math.floor(Math.random() * 1000), dir = fs.mkdtempSync(path.join(os.tmpdir(), "updcfg-"));
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ cameras: [] }));
+  const srv = sp(process.execPath, [path.join(mac, "web", "server.js")], { env: { ...process.env, PORT: String(PORT2), CAMERA_CONTROL_CONFIG: path.join(dir, "config.json"), CAMERA_CONTROL_ACCESS_DIR: dir, CAMERA_CONTROL_NO_KEYCHAIN: "1", CAMERA_CONTROL_NO_VIDEO: "1", CAMERA_CONTROL_NO_DOWNLOAD: "1", CAMERA_CONTROL_NO_NDI: "1", CAMERA_CONTROL_NO_HTTPS: "1" }, stdio: "ignore" });
+  const call = (p, b) => fetch(`http://127.0.0.1:${PORT2}${p}`, b ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) } : {}).then((r) => r.json()).catch(() => null);
+  try {
+    let v; for (let i = 0; i < 40 && !(v = await call("/api/version"))?.ok; i++) await new Promise((r) => setTimeout(r, 200));
+    assert.equal(v.kept, true, "running under the keeper");
+    const before = (await call("/api/state")).boot;
+    assert.equal((await call("/api/update", { check: true })).behind, 0);
+    // A new version arrives on "GitHub".
+    fs.writeFileSync(path.join(work, "web", "public", "UPDATED.txt"), "new"); g(work, "add", "-A"); g(work, "commit", "-qm", "New feature"); g(work, "push", "-q", origin, "main");
+    const chk = await call("/api/update", { check: true });
+    assert.equal(chk.behind, 1); assert.equal(chk.new[0].subject, "New feature");
+    const up = await call("/api/update", {});
+    assert.equal(up.ok, true, JSON.stringify(up)); assert.equal(up.restarting, true);
+    let after = null;
+    for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 250)); const st = await call("/api/state"); if (st?.boot && st.boot !== before) { after = st; break; } }
+    assert.ok(after, "came back with a new boot id");
+    assert.equal((await call("/api/version")).subject, "New feature");
+    assert.ok(fs.existsSync(path.join(mac, "web", "public", "UPDATED.txt")));
+    assert.equal((await call("/api/update", {})).changed, false, "nothing more to do");
+  } finally { srv.kill(); await new Promise((r) => setTimeout(r, 500)); }
+});

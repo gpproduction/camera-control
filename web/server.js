@@ -22,6 +22,12 @@ import { Backstage, leadersOf } from "./lib/backstage.js";
 import { HyperDeck, findHyperDecks } from "./lib/hyperdeck.js";
 import { ensureCerts } from "./lib/tls.js";
 import { easePan } from "./lib/ease.js";
+import { keep, RESTART } from "./lib/keeper.js";
+import { execFile } from "node:child_process";
+
+// `node server.js` first becomes the keeper (lib/keeper.js), which runs the real server as its child
+// and restarts it after an update. The child (CC_CHILD=1) carries on below.
+if (!process.env.CC_CHILD && !process.env.CAMERA_CONTROL_NO_KEEPER) await keep();
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG = process.env.CAMERA_CONTROL_CONFIG || path.join(here, "config.json");
@@ -259,6 +265,19 @@ async function settle(visca, ms = 8000) {
   return false;
 }
 
+// git in the repo (the folder above web/), for updates.
+const REPO = path.join(here, "..");
+const git = (args, ms = 60000) => new Promise((resolve) => execFile("git", ["-C", REPO, ...args], { timeout: ms, maxBuffer: 1 << 20 }, (err, out, errOut) =>
+  resolve({ ok: !err, out: String(err ? (errOut || err.message) : out).trim().slice(0, 2000) })));
+async function version(withUpstream = false) {
+  const head = await git(["log", "-1", "--format=%h%x09%cI%x09%s"]);
+  const [commit, date, subject] = head.ok ? head.out.split("\t") : [null, null, null];
+  const branch = (await git(["rev-parse", "--abbrev-ref", "HEAD"])).out || null;
+  if (!withUpstream) return { commit, date, subject, branch };
+  const list = await git(["log", "--format=%h%x09%s", "HEAD..@{u}"]);
+  const lines = list.ok && list.out ? list.out.split("\n") : [];
+  return { commit, date, subject, branch, behind: lines.length, new: lines.slice(0, 30).map((l) => { const [c, ...t] = l.split("\t"); return { commit: c, subject: t.join("\t") }; }) };
+}
 const int16 = (v) => Math.max(-32768, Math.min(32767, Math.round(Number(v) || 0)));
 /** A nudge in counts at this zoom: ~2.5% of the picture across (pan) and ~4% down (tilt). Uses
  *  the lens calibration (horizontal field of view per zoom) when there is one. */
@@ -536,6 +555,26 @@ const routes = {
     }
     saveConfig();
     return { ok: true, joysticks: config.joysticks };
+  },
+  // Updates (Dec 8, user: "a way for you to auto update from Claude"): which version is running,
+  // what's new on GitHub, and update = git pull, then the keeper restarts Camera Control into it.
+  // Refused while a camera is on Program (a restart drops tally and the Switcher for a few seconds)
+  // unless forced; a Setup route, so locked browsers can't.
+  "GET /api/version": async () => ({ ok: true, ...(await version()), kept: process.env.CC_CHILD === "1" }),
+  "POST /api/update": async (_, b) => {
+    const kept = process.env.CC_CHILD === "1";
+    const fetched = await git(["fetch", "--quiet"]);
+    if (!fetched.ok) return { ok: false, error: `Couldn't reach GitHub: ${fetched.out}` };
+    const v = await version(true);
+    if (b.check) return { ok: true, ...v, kept };
+    if (!v.behind) return { ok: true, ...v, changed: false, kept, message: "Camera Control is up to date." };
+    const onAir = [...live.values()].filter((l) => l.live).map((l) => l.cam.name);
+    if (onAir.length && !b.force) return { ok: false, live: true, ...v, error: `${onAir.join(", ")} ${onAir.length > 1 ? "are" : "is"} on Program. Updating restarts Camera Control (tally and the Switcher drop for a few seconds). Update anyway?` };
+    const pulled = await git(["pull", "--ff-only"]);
+    if (!pulled.ok) return { ok: false, ...v, error: `The update didn't install: ${pulled.out}` };
+    note(`Updated to ${(await version()).commit} (${v.behind} change${v.behind > 1 ? "s" : ""})${kept ? "; restarting" : ""}`);
+    if (kept) setTimeout(() => { for (const l of live.values()) { l.visca.stop(); l.visca.zoom(0); } process.exit(RESTART); }, 400);
+    return { ok: true, changed: true, restarting: kept, new: v.new, message: kept ? "Updated. Camera Control is restarting; pages reload by themselves." : "Updated. Restart Camera Control by hand to use it (it was started before the keeper existed)." };
   },
   "POST /api/cam/:id/ease-pan": async (l, b, req) => {
     if (isLocked(req) && !operatorPublic(req).allow.hold) return { ok: false, operator: true, error: "Hold inside lines is off in operator mode." };
@@ -1221,7 +1260,7 @@ function operatorBlocks(method, key, req) {
   if (method !== "POST" || !isLocked(req)) return null;
   const a = operatorPublic(req).allow;
   const setup = ["POST /api/setup", "POST /api/obs/setup", "POST /api/pco/setup", "POST /api/backstage/setup", "POST /api/backstage/find", "POST /api/hyperdeck/setup", "POST /api/hyperdeck/find", "POST /api/week/settings", "POST /api/access-password",
-    "POST /api/joysticks", "POST /api/cam/:id/calibration", "POST /api/cam/:id/tally-test", "POST /api/cam/:id/power", "POST /api/power-schedule", "POST /api/cam/:id/track-settings/advanced"];
+    "POST /api/joysticks", "POST /api/update", "POST /api/cam/:id/calibration", "POST /api/cam/:id/tally-test", "POST /api/cam/:id/power", "POST /api/power-schedule", "POST /api/cam/:id/track-settings/advanced"];
   if (setup.includes(key)) return "Setup is locked in operator mode.";
   // Operate off (e.g. the switcher's computer): no camera moves, unless a camera page is allowed there.
   if (!a.operate && !a.scan && !a.match && key.startsWith("POST /api/cam/:id/")) return "Camera control is off in operator mode on this browser.";

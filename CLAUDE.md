@@ -284,6 +284,15 @@ the camera to report off, and `moveTo` checks arrival and resends once.
   config); it's on by default.
 - Test against the real camera before calling something done. Note what you verified.
 - Branches: work on a branch, open a pull request into `main`.
+- **Updating the Mac yourself** (Dec 8, user: "a way for you to auto update from Claude"): `node server.js`
+  first becomes a **keeper** (`web/lib/keeper.js`) that runs the real server as a child (`CC_CHILD=1`)
+  and restarts it when it exits with 75. `POST /api/update` = git fetch + pull --ff-only, then exit 75
+  (`{check:true}` lists what's new; refused while a camera is on Program unless `{force:true}`; a Setup
+  route). `GET /api/version` says `kept: true` once the keeper runs it. Setup → Status → Updates has the
+  same as buttons. From the device bridge (the Mac's repo is mounted at `~/mnt/Documents/camera-control`):
+  `cd ~/mnt/Documents/camera-control/web && curl -s -H "X-Access-Key: $(cat .access-key)" -H 'Content-Type: application/json' -d '{}' http://192.168.1.27:8080/api/update`
+  Check `live` first and don't update during a service without asking. Only a server started before the
+  keeper existed (before Dec 8's restart) needs the manual restart below.
 - **Whenever you ask the user to restart Camera Control, give them the exact steps to paste**
   (they asked for this, Dec 4). It runs in a Terminal window on the production Mac:
 

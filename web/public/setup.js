@@ -354,6 +354,7 @@ $("#signOut").onclick = () => { if (confirm("Sign out of Camera Control in this 
 // ---------- status ----------
 
 function renderStatus() {
+  if (!renderStatus.v) { renderStatus.v = true; showVersion(); }
   if (!state) return;
   const row = (ok, name, text) => `<div class="srow"><i class="dot ${ok === null ? "" : ok ? "on" : "bad"}"></i><b>${esc(name)}</b><span>${esc(text)}</span></div>`;
   $("#statusList").innerHTML = [
@@ -385,3 +386,26 @@ setInterval(refresh, 2000);
 
 // Click the Terminal command to copy it.
 document.addEventListener("click", async (e) => { const c = e.target.closest?.("code.copy"); if (!c) return; try { await navigator.clipboard.writeText(c.textContent); c.dataset.copied = "1"; setTimeout(() => delete c.dataset.copied, 1500); } catch { getSelection().selectAllChildren(c); } });
+
+// ---------- updates (POST /api/update: git pull, then the keeper restarts Camera Control) ----------
+async function showVersion() {
+  const v = await api("/api/version").catch(() => null);
+  if (!v?.ok) { $("#verNow").textContent = "Camera Control's version isn't available here."; return; }
+  $("#verNow").textContent = `Running ${v.commit ?? "?"}${v.subject ? `: ${v.subject}` : ""}${v.date ? ` (${new Date(v.date).toLocaleDateString()})` : ""}.${v.kept ? "" : " Restart Camera Control by hand once so updates can restart it by themselves."}`;
+}
+$("#verCheck").onclick = async () => {
+  $("#verMsg").textContent = "Checking…"; $("#verNew").innerHTML = ""; $("#verUpdate").hidden = true;
+  const r = await api("/api/update", { check: true });
+  if (!r.ok) { $("#verMsg").textContent = r.error; return; }
+  $("#verMsg").textContent = r.behind ? `${r.behind} update${r.behind > 1 ? "s" : ""} ready:` : "Camera Control is up to date.";
+  $("#verNew").innerHTML = (r.new ?? []).map((c) => `<li>${esc(c.subject)}</li>`).join("");
+  $("#verUpdate").hidden = !r.behind;
+};
+$("#verUpdate").onclick = async () => {
+  $("#verMsg").textContent = "Updating…"; $("#verUpdate").disabled = true;
+  let r = await api("/api/update", {});
+  if (!r.ok && r.live && confirm(r.error)) r = await api("/api/update", { force: true });
+  $("#verUpdate").disabled = false;
+  $("#verMsg").textContent = r.ok ? r.message : r.error;
+  if (r.ok) { $("#verUpdate").hidden = true; $("#verNew").innerHTML = ""; }
+};
