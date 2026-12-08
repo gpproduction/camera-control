@@ -636,6 +636,18 @@ const routes = {
   },
 
   // Saved shots live in the camera's own presets, so recalls are exact and fast.
+  // Reorder shots (Dec 8): `names` in their new order; shots not named keep their places, so person
+  // shots and Shots can be reordered separately.
+  "POST /api/cam/:id/shot/order": (l, b) => {
+    const names = (Array.isArray(b.names) ? b.names : []).map(String);
+    const shots = l.cam.shots ?? [];
+    const slots = shots.map((s, i) => (names.includes(s.name) ? i : -1)).filter((i) => i >= 0);
+    const moving = names.map((n) => shots.find((s) => s.name === n)).filter(Boolean);
+    if (moving.length !== names.length || moving.length !== slots.length || new Set(names).size !== names.length) return { ok: false, error: "Those shots don't match. Reload the page and try again." };
+    slots.forEach((slot, k) => { shots[slot] = moving[k]; });
+    saveConfig();
+    return { ok: true, shots: shots.map((s) => s.name) };
+  },
   "POST /api/cam/:id/shot/save": async (l, b) => {
     const name = String(b.name || "").trim().slice(0, 40);
     if (!name) return { ok: false, error: "Give the shot a name." };
@@ -1264,7 +1276,7 @@ function operatorBlocks(method, key, req) {
   if (setup.includes(key)) return "Setup is locked in operator mode.";
   // Operate off (e.g. the switcher's computer): no camera moves, unless a camera page is allowed there.
   if (!a.operate && !a.scan && !a.match && key.startsWith("POST /api/cam/:id/")) return "Camera control is off in operator mode on this browser.";
-  if (!a.saveShots && ["POST /api/cam/:id/shot/save", "POST /api/cam/:id/shot/put", "POST /api/cam/:id/shot/standin"].includes(key)) return "Saving shots is off in operator mode.";
+  if (!a.saveShots && ["POST /api/cam/:id/shot/save", "POST /api/cam/:id/shot/put", "POST /api/cam/:id/shot/standin", "POST /api/cam/:id/shot/order"].includes(key)) return "Saving shots is off in operator mode.";
   if (!a.deleteShots && key === "POST /api/cam/:id/shot/delete") return "Deleting shots is off in operator mode.";
   if (!a.liveWarning && key === "POST /api/cam/:id/live-guard") return "The Live warning can't be changed in operator mode.";
   if (!a.match && ["POST /api/cam/:id/color", "POST /api/cam/:id/look/save", "POST /api/cam/:id/look/delete"].includes(key)) return "Match Color is off in operator mode.";

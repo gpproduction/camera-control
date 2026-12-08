@@ -17,8 +17,8 @@ const isT16000 = (pad) => /16000|b10a/i.test(pad?.id ?? "");
 // button lights its circle, which is the real check.
 const T16000 = {
   head: [{ i: 0, x: 170, y: 250, label: "Trigger", trigger: true }, { i: 1, x: 170, y: 150 }, { i: 2, x: 118, y: 112 }, { i: 3, x: 222, y: 112 }],
-  base: [[4, 360, 120], [5, 410, 120], [6, 460, 120], [9, 360, 175], [8, 410, 175], [7, 460, 175],
-         [12, 540, 120], [11, 590, 120], [10, 640, 120], [13, 540, 175], [14, 590, 175], [15, 640, 175]],
+  base: [[4, 365, 112], [5, 425, 112], [6, 485, 112], [9, 365, 192], [8, 425, 192], [7, 485, 192],
+         [12, 545, 112], [11, 605, 112], [10, 665, 112], [13, 545, 192], [14, 605, 192], [15, 665, 192]],
 };
 
 function diagram(pad, map, sel) {
@@ -38,14 +38,14 @@ function diagram(pad, map, sel) {
     return `<g class="jh${sel === `hat-${d}` ? " sel" : ""}${act !== "none" ? " set" : ""}" data-hat="${d}" tabindex="0" role="button" aria-label="Hat ${d}: ${esc(ACTIONS[act] ?? act)}">
       <path d="M${170 + dx * 6} ${55 + dy * 6} l${dx * 16 - dy * 9} ${dy * 16 - dx * 9} l${dy * 18} ${dx * 18} z"/></g>`;
   }).join("");
-  return `<svg viewBox="0 0 700 300" class="joydiag" aria-label="Thrustmaster T.16000M buttons">
+  return `<svg viewBox="0 0 720 300" class="joydiag" aria-label="Thrustmaster T.16000M buttons">
     <text x="170" y="22" class="cap">Grip (from above)</text>
     <path class="body" d="M95 80 Q95 40 170 36 Q245 40 245 80 L240 200 Q235 232 170 236 Q105 232 100 200 Z"/>
     <g class="jhat"><circle cx="170" cy="55" r="7" class="hub"/>${hat}<text x="200" y="38" class="a left">${hatAxis < 0 ? "Hat: set an axis to “Hat” below" : "Hat"}</text></g>
     ${T16000.head.map((b) => btn(b.i, b.x, b.y, b.trigger ? `<text x="${b.x}" y="${b.y - 24}" class="a">Trigger (front)</text>` : "")).join("")}
-    <text x="500" y="22" class="cap">Base</text>
-    <rect class="body" x="320" y="70" width="360" height="160" rx="26"/>
-    <rect class="slot" x="332" y="92" width="8" height="116" rx="4"/><text x="336" y="250" class="a">Throttle</text>
+    <text x="515" y="22" class="cap">Base</text>
+    <rect class="body" x="320" y="62" width="390" height="196" rx="26"/>
+    <rect class="slot" x="332" y="84" width="8" height="152" rx="4"/><text x="336" y="284" class="a">Throttle</text>
     ${T16000.base.map(([i, x, y]) => btn(i, x, y)).join("")}
   </svg>`;
 }

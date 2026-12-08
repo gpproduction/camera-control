@@ -206,6 +206,16 @@ test("extra camera controls: nudge, brightness, go speed, framing, and operator 
   const sv = await post("/api/cam/cam1/track-settings", { trackingSensitivity: "low" });
   assert.equal(sv.ok, true); assert.equal(sv.settings.trackingSensitivity, "low");
   assert.equal((await get("/api/state")).cameras.find((c) => c.id === "cam1").sensitivity, "low");
+  // Reorder shots: the named ones swap among their own slots; the rest stay put.
+  const order0 = (await get("/api/state")).cameras.find((c) => c.id === "cam1").shots.map((s) => s.name);
+  if (order0.length >= 2) {
+    const pick = order0.slice(0, 2), want = [pick[1], pick[0]];
+    const ro = await post("/api/cam/cam1/shot/order", { names: want });
+    assert.equal(ro.ok, true, JSON.stringify(ro));
+    assert.deepEqual(ro.shots, [...want, ...order0.slice(2)]);
+    assert.equal((await post("/api/cam/cam1/shot/order", { names: [pick[0], "Nobody"] })).ok, false);
+    await post("/api/cam/cam1/shot/order", { names: pick });
+  }
   // Joystick settings (Setup → Joystick): saved on the server, odd values cleaned, locked browsers refused below.
   const js = await post("/api/joysticks", { id: "T.16000M", map: { axes: [{ role: "pan" }, { role: "bogus", invert: 1 }], buttons: ["track", "rm -rf", "shot5"], hat: { up: "nudgeUp", left: "eject" } } });
   assert.equal(js.ok, true);

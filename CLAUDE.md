@@ -120,6 +120,10 @@ Operator switches `allow.macros / aux / hyperdeck`.
   (Chrome: -1 up … 1 in 2/7 steps, ~1.29 centred; default axis 10 when the stick has ≥10 axes) → one
   action per new direction (defaults: nudge up/down/left/right via `POST nudge`, which needs
   `allow.nudge`). A direction held while paused doesn't fire again on resume.
+  **Shot numbers** (Dec 8, user): each Shots thumbnail has a numbered circle top-left (same look as the
+  diagram's buttons) = the joystick's Shot N. **Drag a thumbnail to reorder** (HTML5 drag and drop;
+  `POST /api/cam/:id/shot/order {names}` reorders only the named shots within their own slots, so person
+  shots stay put; needs `allow.saveShots`).
 - **Green box on SDI** (Dec 6): the camera's Presenter Lock mode `boundingBoxes: "select-target"`
   ("momentarily displays a green bounding box around a newly acquired target" on the output). Set to
   **off** on the real camera Dec 6 (only hides the box; options off / select-target / multi-target / debug).

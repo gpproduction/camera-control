@@ -53,7 +53,7 @@ function render() {
   for (const b of document.querySelectorAll("#goSpeed button")) b.classList.toggle("on", b.dataset.gs === (c.goSpeed ?? "fast"));
   // Operator mode can hide each of the extra camera controls (Setup → Operator mode).
   const op = state.operator;
-  for (const k of ["nudge", "goSpeed", "manualFocus", "brightness", "framing", "sensitivity", "hold", "joystick"]) document.body.classList.toggle(`deny-${k}`, !!op?.on && op.allow?.[k] === false);
+  for (const k of ["nudge", "goSpeed", "manualFocus", "brightness", "framing", "sensitivity", "hold", "joystick", "saveShots"]) document.body.classList.toggle(`deny-${k}`, !!op?.on && op.allow?.[k] === false);
   renderTimer();
   $(".frame").classList.toggle("tracking", c.tracking === true);
   // Flashing light while the camera's own tracking (or Hold inside lines) is on.
@@ -127,9 +127,10 @@ function render() {
   const missing = (wk?.people ?? []).filter((p) => !shotOf(p.personId)).length;
   $("#weekCount").textContent = wk?.people?.length ? `${wk.people.length} ${wk.people.length === 1 ? "person" : "people"}${missing ? ` · ${missing} need${missing === 1 ? "s" : ""} a shot` : ""}` : "";
   const k = getKey();
-  const placesHtml = places.map((s) => `
-    <div class="place ${s.name === lastGo ? "on" : ""}">
-      <button class="placebtn" data-go="${esc(s.name)}" title="Go to ${esc(s.name)}">
+  const placesHtml = places.map((s, i) => `
+    <div class="place ${s.name === lastGo ? "on" : ""}" draggable="true" data-name="${esc(s.name)}">
+      <b class="shotnum" aria-hidden="true">${i + 1}</b>
+      <button class="placebtn" data-go="${esc(s.name)}" title="Go to ${esc(s.name)} (shot ${i + 1}). Drag to reorder.">
         ${s.thumb ? `<img src="/api/cam/${esc(c.id)}/thumb?name=${encodeURIComponent(s.name)}&t=${s.thumb}${k ? `&key=${encodeURIComponent(k)}` : ""}" alt="">` : ""}
         <span>${esc(s.name)}</span>
       </button>
@@ -401,6 +402,38 @@ $("#joyChip").onclick = () => {
 };
 $("#joyDlg").addEventListener("close", () => { joyUi?.stop(); joyUi = null; });
 $("#joyClose").onclick = () => $("#joyDlg").close();
+
+// Shots: drag a thumbnail onto another to reorder them (the numbers are the joystick's Shot 1, 2, …).
+let dragName = null;
+$("#places").addEventListener("dragstart", (e) => {
+  const t = e.target.closest?.(".place[data-name]"); if (!t) return;
+  if (document.body.classList.contains("deny-saveShots")) { e.preventDefault(); return; }
+  dragName = t.dataset.name; t.classList.add("dragging");
+  e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dragName);
+});
+$("#places").addEventListener("dragover", (e) => {
+  const t = e.target.closest?.(".place[data-name]"); if (!t || !dragName) return;
+  e.preventDefault();
+  for (const el of document.querySelectorAll("#places .place.dropbefore, #places .place.dropafter")) el.classList.remove("dropbefore", "dropafter");
+  if (t.dataset.name !== dragName) { const r = t.getBoundingClientRect(); t.classList.add(e.clientX < r.left + r.width / 2 ? "dropbefore" : "dropafter"); }
+});
+$("#places").addEventListener("dragend", () => {
+  dragName = null;
+  for (const el of document.querySelectorAll("#places .place")) el.classList.remove("dragging", "dropbefore", "dropafter");
+});
+$("#places").addEventListener("drop", async (e) => {
+  e.preventDefault();
+  const t = e.target.closest?.(".place[data-name]"), from = dragName;
+  const after = t?.classList.contains("dropafter");
+  for (const el of document.querySelectorAll("#places .place")) el.classList.remove("dragging", "dropbefore", "dropafter");
+  dragName = null;
+  if (!t || !from || t.dataset.name === from) return;
+  const names = [...document.querySelectorAll("#places .place[data-name]")].map((el) => el.dataset.name).filter((n) => n !== from);
+  names.splice(names.indexOf(t.dataset.name) + (after ? 1 : 0), 0, from);
+  const r = await camApi("shot/order", { names });
+  if (!r.ok) return sayCtl(r.error || "Couldn't reorder the shots.");
+  refresh();
+});
 
 // Arrow keys move the camera (Churchfront: 0.6 of full speed); + and − zoom.
 const held = new Set();
