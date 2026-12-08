@@ -57,8 +57,11 @@ export function readPad(pad, map) {
   const out = { pan: 0, tilt: 0, zoom: 0, speed: 1 };
   pad.axes.forEach((raw, i) => {
     const a = map.axes[i]; if (!a || a.role === "none") return;
-    const v = (a.invert ? -raw : raw) || 0;
     if (a.role === "hat") return;
+    // Outside -1..1 isn't a position: a hat switch at rest reads ~1.29 (Dec 8: set to Tilt, it
+    // tilted by itself). Treat it as the middle.
+    if (!(Math.abs(raw) <= 1.05)) return;
+    const v = (a.invert ? -raw : raw) || 0;
     if (a.role === "speed") out.speed = 0.15 + 0.85 * (v + 1) / 2; // throttle back = slow
     else out[a.role] = past(v, DEAD[a.role]);
   });
@@ -72,8 +75,11 @@ export const curve = (v, top) => Math.sign(v) * Math.min(1, (Math.abs(v) ** 1.8)
  * Starts polling. hooks: { connected(pad|null), move(vec|null), zoom(v|null), press(action), blocked() }.
  * move/zoom get null when the stick returns to the middle. Returns { stop(), pads(), map(pad) }.
  */
+const HOLD = 350;
+const HAT_VEC = { up: [0, 1], "up-right": [0.7, 0.7], right: [1, 0], "down-right": [0.7, -0.7], down: [0, -1], "down-left": [-0.7, -0.7], left: [-1, 0], "up-left": [-0.7, 0.7] };
+
 export function startGamepad(hooks) {
-  let idx = null, map = null, wasMove = false, wasZoom = false, prevButtons = [], prevHat = null, mapKey = "";
+  let idx = null, map = null, wasMove = false, wasZoom = false, prevButtons = [], prevHat = null, mapKey = "", hatHeld = null, hatSince = 0;
   const current = () => (idx == null ? null : navigator.getGamepads?.()[idx] ?? null);
   const pick = () => {
     const pads = [...(navigator.getGamepads?.() ?? [])].filter(Boolean);
@@ -86,7 +92,8 @@ export function startGamepad(hooks) {
     }
     return p;
   };
-  const hatNow = (p) => { const h = map?.axes.findIndex((a) => a?.role === "hat") ?? -1; return h >= 0 ? hatDir(p.axes[h])?.split("-")[0] ?? null : null; };
+  const hatFull = (p) => { const h = map?.axes.findIndex((a) => a?.role === "hat") ?? -1; return h >= 0 ? hatDir(p.axes[h]) : null; };
+  const hatNow = (p) => hatFull(p)?.split("-")[0] ?? null;
   const release = () => { if (wasMove) hooks.move?.(null); if (wasZoom) hooks.zoom?.(null); wasMove = wasZoom = false; };
   addEventListener("gamepadconnected", pick);
   addEventListener("gamepaddisconnected", () => { idx = null; pick(); });
@@ -97,7 +104,16 @@ export function startGamepad(hooks) {
     if (p) { const k = JSON.stringify(hooks.maps?.()?.[p.id] ?? null); if (k !== mapKey) { mapKey = k; map = loadMap(p, hooks.maps?.()); } }
     if (!p || document.hidden || hooks.blocked?.()) { release(); if (p) { prevButtons = p.buttons.map((b) => b.pressed); prevHat = hatNow(p); } return; } // held while paused: don't fire on resume
     const r = readPad(p, map);
-    const pan = curve(r.pan, r.speed), tilt = curve(r.tilt, r.speed), zoom = Math.sign(r.zoom) * Math.min(1, Math.abs(r.zoom) * (0.35 + 0.65 * r.speed));
+    let pan = curve(r.pan, r.speed), tilt = curve(r.tilt, r.speed);
+    const zoom = Math.sign(r.zoom) * Math.min(1, Math.abs(r.zoom) * (0.35 + 0.65 * r.speed));
+    // The hat (Dec 8, user): a tap nudges (below); held for HOLD ms it keeps moving that way, at a
+    // steady medium speed scaled by the throttle, until let go. Only directions set to a nudge.
+    const hd = hatFull(p);
+    if (hd !== hatHeld) { hatHeld = hd; hatSince = Date.now(); }
+    if (hd && !pan && !tilt && Date.now() - hatSince >= HOLD) {
+      const v = HAT_VEC[hd], parts = hd.split("-");
+      if (parts.every((x) => String(map.hat?.[x] ?? "").startsWith("nudge"))) { pan = v[0] * 0.45 * r.speed; tilt = v[1] * 0.45 * r.speed; }
+    }
     if (pan || tilt) { hooks.move?.({ pan, tilt }); wasMove = true; } else if (wasMove) { hooks.move?.(null); wasMove = false; }
     if (zoom) { hooks.zoom?.(zoom); wasZoom = true; } else if (wasZoom) { hooks.zoom?.(null); wasZoom = false; }
     p.buttons.forEach((b, i) => { if (b.pressed && !prevButtons[i]) { const act = map.buttons[i] ?? "none"; if (act !== "none") hooks.press?.(act, i); } });

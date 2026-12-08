@@ -718,3 +718,4 @@ dialog.joydlg { width: min(860px, calc(100vw - 32px)); max-width: none; }
 .place.dropbefore::before, .place.dropafter::before { content: ""; position: absolute; z-index: 4; top: 0; bottom: 0; width: 3px; border-radius: 2px; background: var(--text); }
 .place.dropbefore::before { left: -8px; } .place.dropafter::before { right: -8px; }
 body.deny-saveShots .place[draggable="true"] { cursor: default; }
+.joyaxis.looks-hat::after { content: "This looks like the hat switch: choose “Hat switch”"; grid-column: 2 / -1; font-size: 12px; color: var(--warn, #ffb340); }

@@ -8,7 +8,7 @@
 import { esc } from "./client.js";
 import { ROLES, ACTIONS, defaultMap, hatDir } from "./gamepad.js";
 
-const ROLE_NAMES = { none: "Nothing", pan: "Pan", tilt: "Tilt", zoom: "Zoom", speed: "Top speed (throttle)", hat: "Hat (nudges)" };
+const ROLE_NAMES = { none: "Nothing", pan: "Pan", tilt: "Tilt", zoom: "Zoom", speed: "Top speed (throttle)", hat: "Hat switch: tap nudges, hold moves" };
 const short = (a) => ({ none: "", track: "Track", stop: "Stop", safe: "Safe marks", nudgeLeft: "Nudge ←", nudgeRight: "Nudge →", nudgeUp: "Nudge ↑", nudgeDown: "Nudge ↓", nudgeIn: "Zoom in a bit", nudgeOut: "Zoom out a bit" }[a] ?? (a.startsWith("shot") ? `Shot ${a.slice(4)}` : a));
 const isT16000 = (pad) => /16000|b10a/i.test(pad?.id ?? "");
 
@@ -86,6 +86,7 @@ export function mountJoySetup(root, { maps, save, readOnly = false }) {
     }
     if (!p) return;
     pad = p;
+    p.axes.forEach((v, i) => { const row = root.querySelector(`[data-axis="${i}"]`)?.closest(".joyaxis"); if (row) row.classList.toggle("looks-hat", Math.abs(v) > 1.05 && map.axes[i]?.role !== "hat"); });
     p.axes.forEach((v, i) => { const el = root.querySelector(`[data-axis="${i}"]`); if (el) { const c = Math.max(-1, Math.min(1, v)); el.style.left = `${Math.min(50, 50 + c * 50)}%`; el.style.width = `${Math.abs(c) * 50}%`; } });
     p.buttons.forEach((b, i) => {
       root.querySelector(`.jb[data-btn="${i}"]`)?.classList.toggle("on", b.pressed);

@@ -119,7 +119,11 @@ Operator switches `allow.macros / aux / hyperdeck`.
   button → choose its action; axes listed with live bars, role, Reverse. **Hat**: an axis with role `hat`
   (Chrome: -1 up … 1 in 2/7 steps, ~1.29 centred; default axis 10 when the stick has ≥10 axes) → one
   action per new direction (defaults: nudge up/down/left/right via `POST nudge`, which needs
-  `allow.nudge`). A direction held while paused doesn't fire again on resume.
+  `allow.nudge`). A direction held while paused doesn't fire again on resume. **Hold the hat** (Dec 8,
+  user): after 350 ms a direction set to a nudge keeps moving (pan/tilt 0.45 × throttle, diagonals too)
+  until let go; the stick wins if both. **Readings outside -1..1 are ignored** for pan/tilt/zoom/speed:
+  the user set the hat's axis to Tilt and its rest value (~1.29) tilted the camera by itself. Setup marks
+  an axis resting outside -1..1 "looks like the hat switch".
   **Shot numbers** (Dec 8, user): each Shots thumbnail has a numbered circle top-left (same look as the
   diagram's buttons) = the joystick's Shot N. **Drag a thumbnail to reorder** (HTML5 drag and drop;
   `POST /api/cam/:id/shot/order {names}` reorders only the named shots within their own slots, so person
