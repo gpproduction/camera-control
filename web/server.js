@@ -519,8 +519,8 @@ const routes = {
 
   // Brightness: the camera's exposure compensation (auto exposure stays on), -7..+7, and backlight.
   "GET /api/cam/:id/exposure": async (l) => {
-    const [v, bl] = [await l.visca.exposure(), await l.visca.backlight()];
-    return { ok: v != null, value: v == null ? null : v - 7, backlight: bl };
+    const [v, bl, ae, on] = [await l.visca.exposure(), await l.visca.backlight(), await l.visca.aeMode(), await l.visca.expCompOn()];
+    return { ok: v != null, value: v == null ? null : v - 7, backlight: bl, aeMode: ae, expCompOn: on };
   },
   "POST /api/cam/:id/exposure": async (l, b) => {
     if (b.backlight != null) { l.visca.setBacklight(!!b.backlight); note(`${l.cam.name}: backlight ${b.backlight ? "on" : "off"}`); }

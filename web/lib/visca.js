@@ -213,6 +213,10 @@ export class Visca extends EventEmitter {
   /** Exposure compensation 0..14 (7 = none), as the camera holds it; null if no answer. */
   async exposure() { const r = await this.inquire([0x81, 0x09, 0x04, 0x4e, 0xff], 7); return r ? ((r[4] & 0x0f) << 4) | (r[5] & 0x0f) : null; }
   setExposure(v) { const x = Math.max(0, Math.min(14, Math.round(v))); this.send([0x81, 0x01, 0x04, 0x3e, 0x02, 0xff]); return this.send([0x81, 0x01, 0x04, 0x4e, 0, 0, x >> 4, x & 0x0f, 0xff]); }
+  /** AE mode: 0x00 full auto, 0x03 manual, 0x0a shutter priority, 0x0b iris priority, 0x0d bright; null if no answer. */
+  async aeMode() { const r = await this.inquire([0x81, 0x09, 0x04, 0x39, 0xff], 4); return r ? r[2] : null; }
+  /** Exposure compensation switched on? */
+  async expCompOn() { const r = await this.inquire([0x81, 0x09, 0x04, 0x3e, 0xff], 4); return r ? r[2] === 0x02 : null; }
   async backlight() { const r = await this.inquire([0x81, 0x09, 0x04, 0x33, 0xff], 4); return r ? r[2] === 0x02 : null; }
   setBacklight(on) { return this.send([0x81, 0x01, 0x04, 0x33, on ? 0x02 : 0x03, 0xff]); }
   focusOnce() { return this.send([0x81, 0x01, 0x04, 0x18, 0x01, 0xff]); }
