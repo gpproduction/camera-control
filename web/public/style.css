@@ -751,3 +751,7 @@ body.deny-saveShots .place[draggable="true"] { cursor: default; }
 .logrow.start { border-bottom: 1px solid rgba(255,255,255,.08); margin-bottom: 4px; padding-bottom: 6px; color: var(--text); }
 .logdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--program); transform: translateY(-1px); }
 .loglegend { font-size: 12px; margin: 0 0 8px; display: flex; gap: 8px; align-items: center; }
+.logrow.nt { grid-template-columns: 10px 1fr; }
+.logmore { margin-top: 10px; }
+#logOld { margin-top: 10px; max-height: 480px; }
+.logrow.stamp { color: var(--text); font-weight: 600; margin-top: 6px; }

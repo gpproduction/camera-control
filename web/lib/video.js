@@ -41,7 +41,7 @@ export class VideoFeed {
     this.watchdog = setInterval(() => {
       if (!this.proc || !this.clients.size || this.closed) return;
       const since = Date.now() - Math.max(this.latestAt, this.startedAt || 0);
-      if (since > 8000) { this.note("video: no pictures for 8 s; restarting ffmpeg", { drop: true }); this.restart(); }
+      if (since > 8000) { this.lost("no pictures for 8 s"); this.restart(); }
     }, 2000);
     this.watchdog.unref?.();
   }
@@ -74,13 +74,22 @@ export class VideoFeed {
       if (this.proc !== p) return;
       this.proc = null;
       if (this.clients.size && !this.closed) {
-        this.note(`video: ffmpeg stopped (${code}${err ? `: ${err.trim()}` : ""}); restarting`, { drop: true });
+        this.lost(`ffmpeg stopped (${code}${err ? `: ${err.trim()}` : ""})`);
         this.restartTimer = setTimeout(() => this.start(), 3000);
       }
     });
   }
 
+  // Noted once when the pictures stop and once when they're back, not at every retry (Dec 8: a
+  // sleeping camera filled the output file with "ffmpeg stopped" every 3 s, ~140 MB).
+  lost(why) {
+    if (this.flowing) this.note(`video: lost the pictures (${why}); retrying`, { drop: true });
+    this.flowing = false;
+    if (!this.lostAt) this.lostAt = Date.now();
+  }
+
   stop() {
+    this.flowing = false; this.lostAt = 0;
     clearTimeout(this.restartTimer);
     const p = this.proc;
     this.proc = null;
@@ -105,6 +114,10 @@ export class VideoFeed {
   }
 
   publish(frame) {
+    if (!this.flowing) {
+      if (this.lostAt) this.note(`video: pictures back after ${Math.round((Date.now() - this.lostAt) / 1000)} s`, { drop: true });
+      this.flowing = true; this.lostAt = 0;
+    }
     this.latest = frame;
     this.latestAt = Date.now();
     this.frames++;

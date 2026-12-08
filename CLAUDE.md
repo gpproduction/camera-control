@@ -143,6 +143,13 @@ Operator switches `allow.macros / aux / hyperdeck`.
   while Camera Control is stopping (`quitting`), "closed by app", an ATEM settings change. Each start is a
   line: "restarted for an update" (marker file `.restarting` written by `POST /api/update`), "started", or
   "stopped by itself and was started again" (keeper passes `CC_START=crash`; red dot).
+  **Older** button (Dec 8, user couldn't see past the restart): `GET /api/log/older` = the end (4 MB) of the
+  menu-bar app's output file `web/camera-control.log`, without menu-bar status and ffmpeg noise, no times except
+  keeper/menu-bar lines. **ATEM**: silence allowed 5 s (was 3 s; atem-connection uses 5 s) and the reason is
+  logged ("nothing heard for 5 s" / "didn't acknowledge a command"), reconnect says "back after N s". Real ATEM
+  drops so far: Dec 7 11:23 and Dec 8 4:18:16 PM (5 s, nothing else happening). **Video** logs once when
+  pictures stop and once when back (a sleeping camera had written "ffmpeg stopped" every 3 s: the output
+  file was ~140 MB).
   **Zoom creep tick 40 ms** (was 100 ms; user: "choppier at slower speeds"); only sends when the target count changes.
 - **Green box on SDI** (Dec 6): the camera's Presenter Lock mode `boundingBoxes: "select-target"`
   ("momentarily displays a green bounding box around a newly acquired target" on the output). Set to

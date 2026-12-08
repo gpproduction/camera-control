@@ -376,6 +376,18 @@ function renderStatus() {
     : `<div class="logrow${e.start ? " start" : ""}${e.drop ? " drop" : ""}"><i${e.drop ? ' class="logdot" title="Lost or got back by itself"' : ""}></i><time>${esc(when(e.t))}</time><span>${esc(e.s)}</span></div>`).join("");
   if ($("#log").dataset.html !== html) { $("#log").innerHTML = html; $("#log").dataset.html = html; }
 }
+$("#logOlder").onclick = async () => {
+  const box = $("#logOld");
+  if (!box.hidden) { box.hidden = true; $("#logOlder").textContent = "Show older (before Dec 8's restarts)"; return; }
+  $("#logOlder").textContent = "Loading…";
+  const r = await api("/api/log/older");
+  box.hidden = false;
+  $("#logOlder").textContent = "Hide older";
+  box.innerHTML = r.ok ? `<p class="muted loglegend">From the Mac's output file, oldest first, newest at the bottom. Only the restart lines have times.</p>`
+    + r.lines.map((e) => `<div class="logrow nt${e.start ? " stamp" : ""}${e.drop ? " drop" : ""}"><i${e.drop ? ' class="logdot"' : ""}></i><span>${esc(e.s)}</span></div>`).join("")
+    : `<p class="muted">${esc(r.error)}</p>`;
+  box.scrollTop = box.scrollHeight;
+};
 $("#check").onclick = async () => {
   $("#checkOut").textContent = "Checking…";
   $("#checkOut").textContent = JSON.stringify(await api(`/api/cam/${$("#statusCam").value}/check`), null, 2);

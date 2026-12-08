@@ -70,9 +70,11 @@ export class Atem extends EventEmitter {
   tick() {
     if (this.closed) return;
     const now = Date.now();
-    if (now - this.lastInbound > 3000) {
+    // 5 s of silence (as Blackmagic's own clients and atem-connection allow; was 3 s until Dec 8,
+    // when a 5-second drop showed up in the log with nothing else going on).
+    if (now - this.lastInbound > 5000) {
       if (now - this.lastHello > 1500) {
-        if (this.online) { this.online = false; this.emit("state", false); }
+        if (this.online) { this.online = false; this.emit("state", false, "nothing heard from it for 5 s"); }
         this.open();
       }
       return;
@@ -80,7 +82,7 @@ export class Atem extends EventEmitter {
     // Resend commands the switcher hasn't acknowledged (as Churchfront does: every 60 ms, 10 tries).
     for (const p of this.inFlight) {
       if (now - p.sent < 60) continue;
-      if (p.tries >= 10) { this.online = false; this.emit("state", false); this.open(); return; }
+      if (p.tries >= 10) { const was = this.online; this.online = false; if (was) this.emit("state", false, "it didn't acknowledge a command"); this.open(); return; }
       p.pkt[0] |= FLAG.retransmit << 3;
       this.sock.send(p.pkt, this.port, this.host, () => {});
       p.sent = now; p.tries++;

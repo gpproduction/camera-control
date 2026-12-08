@@ -114,7 +114,12 @@ function startAtem() {
   const host = config.atem?.host?.trim();
   if (!host) return;
   atem = new Atem({ host, port: Number(config.atem.port) || 9910 });
-  atem.on("state", (on) => { note(`ATEM ${host}: ${on ? "connected" : "not answering"}`, { link: "atem", up: on }); updateTally(); });
+  let lostAt = 0;
+  atem.on("state", (on, why) => {
+    const back = on && lostAt ? ` (back after ${Math.round((Date.now() - lostAt) / 1000)} s)` : "";
+    lostAt = on ? 0 : Date.now();
+    note(`ATEM ${host}: ${on ? "connected" + back : `not answering${why ? ` (${why})` : ""}`}`, { link: "atem", up: on }); updateTally();
+  });
   atem.on("tally", updateTally);
 }
 const onLive = (l) => !!(atem?.online && l.cam.atemInput && atem.isLive(l.cam.atemInput));
@@ -626,6 +631,25 @@ const routes = {
   // what's new on GitHub, and update = git pull, then the keeper restarts Camera Control into it.
   // Refused while a camera is on Program (a restart drops tally and the Switcher for a few seconds)
   // unless forced; a Setup route, so locked browsers can't.
+  // Before Dec 8 the log lived only in memory; the menu-bar app's output file (camera-control.log)
+  // has everything since it was set up. Setup → Status → "Older" shows its end, without the noise.
+  "GET /api/log/older": () => {
+    const file = path.join(here, "camera-control.log");
+    let text = "";
+    try {
+      const fd = fs.openSync(file, "r"), size = fs.fstatSync(fd).size, n = Math.min(size, 4 << 20), buf = Buffer.alloc(n);
+      fs.readSync(fd, buf, 0, n, size - n); fs.closeSync(fd);
+      text = buf.toString("utf8");
+      if (n < size) text = text.slice(text.indexOf("\n") + 1); // drop the partial first line
+    } catch { return { ok: false, error: "No older log on this Mac (it's kept only when Camera Control runs from the menu-bar app)." }; }
+    const noise = /\[menu bar\] status|Error opening input|^Open to other devices|^Operators can also sign in|Link for them|^\s*$/;
+    const lines = text.split("\n").filter((l) => !noise.test(l)).map((l) => l.slice(0, 300));
+    const out = [];
+    for (const l of lines) if (out.at(-1)?.s !== l || !/video: ffmpeg stopped|no pictures/.test(l)) out.push({ s: l });
+    return { ok: true, lines: out.slice(-600).map((e) => ({ s: e.s,
+      drop: /not answering|disconnected|stopped by itself|no pictures|ffmpeg stopped/.test(e.s),
+      start: /^\d+\/\d+\/\d+, .*\[keeper\]/.test(e.s) })) };
+  },
   "GET /api/version": async () => ({ ok: true, ...(await version()), kept: process.env.CC_CHILD === "1" }),
   "POST /api/update": async (_, b) => {
     const kept = process.env.CC_CHILD === "1";
