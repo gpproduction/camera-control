@@ -339,8 +339,8 @@ function rockVec(e) {
   const r = rocker.getBoundingClientRect(), half = r.height / 2 - cap.offsetHeight / 2 - 6;
   const y = Math.max(-half, Math.min(half, e.clientY - r.top - r.height / 2));
   cap.style.transform = `translateY(${y}px)`;
-  const z = -y / half, q = Math.round(z * 7) / 7;
-  return { v: Math.abs(q) < 0.05 ? 0 : Math.max(-1, Math.min(1, q * speed())) };
+  const z = -y / half, q = Math.sign(z) * Math.ceil(Math.abs(z) * 8) / 8; // 8 zoom speeds; the first nudge of the rocker is the slowest
+  return { v: Math.abs(z) < 0.06 ? 0 : Math.max(-1, Math.min(1, q * Math.min(1, speed()))) };
 }
 rocker.addEventListener("pointerdown", (e) => {
   e.preventDefault();
@@ -375,7 +375,7 @@ const joy = startGamepad({
   zoom(v) {
     if (v == null) { if (joyZoomOwns) { zoomer.stop(); joyZoomOwns = false; } return; }
     if (zoomer.active && !joyZoomOwns) return;
-    const q = Math.round(v * 7) / 7;
+    const q = Math.sign(v) * Math.ceil(Math.abs(v) * 8) / 8; // 8 zoom speeds; a gentle twist is the slowest
     if (!joyZoomOwns) { const ok = liveOk("Zoom"); if (!ok.ok) return; joyZoomOwns = true; zoomer.start({ v: q }, ok.allowLive); }
     else zoomer.set({ v: q });
   },

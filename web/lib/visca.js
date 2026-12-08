@@ -146,7 +146,8 @@ export class Visca extends EventEmitter {
   /** Zoom -1 (wide) to 1 (tight); 0 stops. */
   zoom(v) {
     if (v === 0) return this.send([0x81, 0x01, 0x04, 0x07, 0x00, 0xff]);
-    const s = clamp(Math.round(Math.abs(v) * 7), 0, 7);
+    // 8 speeds: up to 1/8 → 0 (the slowest, which rounding never reached before Dec 8), … 1 → 7.
+    const s = clamp(Math.ceil(Math.abs(v) * 8) - 1, 0, 7);
     return this.send([0x81, 0x01, 0x04, 0x07, (v > 0 ? 0x20 : 0x30) | s, 0xff]);
   }
 
