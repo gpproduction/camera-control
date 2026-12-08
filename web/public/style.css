@@ -279,7 +279,7 @@ body.resizing { cursor: row-resize; user-select: none; }
 .tbig { font-size: 34px; line-height: 40px; font-weight: 600; letter-spacing: -.02em; }
 .tbig.over { color: var(--warning); }
 /* Operator mode can hide each extra control (Setup → Operator mode) */
-body.deny-nudge .op-nudge, body.deny-goSpeed .op-gospeed, body.deny-brightness .op-brightness, body.deny-framing .op-framing, body.deny-sensitivity .op-sensitivity, body.deny-hold .op-hold { display: none !important; }
+body.deny-nudge .op-nudge, body.deny-goSpeed .op-gospeed, body.deny-brightness .op-brightness, body.deny-framing .op-framing, body.deny-sensitivity .op-sensitivity, body.deny-hold .op-hold, body.deny-joystick .op-joystick { display: none !important; }
 body.deny-manualFocus .op-focus { display: none !important; }
 @media (max-width: 760px) { .padwrap { width: 160px; height: 160px; } .n-up, .n-down { left: 66px; } .n-left, .n-right { top: 66px; } }
 
@@ -661,3 +661,22 @@ code.copy:hover { filter: brightness(1.2); } code.copy[data-copied]::after { con
 .safetoggle:active { transform: scale(.96); }
 .safetoggle[aria-pressed="true"] { color: var(--text); background: rgba(60,60,64,.85); }
 .switches .check.wide { grid-column: 1 / -1; }
+/* USB joystick (Dec 8) */
+.ctlpanel .phead { align-items: center; }
+.joychip { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: 999px; background: var(--ctl); color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; transition: background .15s, transform .1s; }
+.joychip:hover { background: var(--ctl-hi); } .joychip:active { transform: scale(.96); }
+.joychip[hidden] { display: none; }
+dialog.joydlg { width: min(560px, calc(100vw - 32px)); }
+dialog.joydlg[open] { display: grid; gap: 12px; }
+dialog.joydlg h3 { margin: 0; display: flex; gap: 10px; align-items: baseline; }
+.joyaxes { display: grid; gap: 8px; }
+.joyaxis { display: grid; grid-template-columns: 18px 1fr 180px auto; gap: 10px; align-items: center; }
+.joybar { position: relative; height: 10px; border-radius: 5px; background: var(--ctl); overflow: hidden; }
+.joybar::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--muted); opacity: .5; }
+.joybar i { position: absolute; top: 0; bottom: 0; left: 50%; width: 0; background: var(--text); border-radius: 5px; }
+.joybuttons { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.joybtn { display: flex; gap: 8px; align-items: center; }
+.joybtn b { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--ctl); font-size: 12px; transition: background .1s; }
+.joybtn b.on { background: var(--ok, #30d158); color: #000; }
+.joybtn select { flex: 1; min-width: 0; }
+@media (max-width: 560px) { .joyaxis { grid-template-columns: 18px 1fr; } .joyaxis select, .joyaxis label { grid-column: 2; } }

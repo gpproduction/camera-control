@@ -99,6 +99,18 @@ Operator switches `allow.macros / aux / hyperdeck`.
   (detection → ease) **not yet tried with a person on stage**. Camera in standby answers pan/tilt
   inquiries with `90 61 41 FF` (not executable). Also fixed: the live-guard wrapper
   dropped `req`, so per-browser operator checks inside camera MOVE routes never saw the browser.
+- **USB joystick** (Dec 8, user plugged in a Thrustmaster T.16000M FCS; `public/gamepad.js`): Chrome's
+  Gamepad API (no driver; a stick shows up only after one of its buttons is pressed), polled every 33 ms
+  with setInterval (a hidden tab releases). Roles per axis — pan / tilt / zoom / speed (throttle = top
+  speed, 0.15–1) / none — and an action per button (Track, Stop, Safe marks, Shot 1–8), per stick in
+  `localStorage["joy:" + id]`. Defaults: axis 1 pan, 2 tilt (reversed: forward = up), twist = axis 6 and
+  throttle = axis 7 when the stick has that many (else 3 and 4) — **a guess, not yet seen on the real
+  stick**; button 1 Track, 2 Stop, 3–6 Shots 1–4. Dead zone 6 % (stick) / 18 % (twist), curve ^1.8.
+  Uses the pad's `driver`/`zoomer` (server stops the camera 0.6 s after commands stop), asks Lock when
+  live once per move, stops Hold/tracking when moved. **Joystick** chip in the Camera Controls header
+  opens a dialog with live axis bars, roles, Reverse and button actions; the camera doesn't move while any
+  dialog is open. Operator switch `allow.joystick` (client-side only: the server can't tell stick from pad).
+  Tested with a simulated T.16000M in Playwright (8 axes, 16 buttons): drive, zoom, centre-stop, Stop button.
 - **Green box on SDI** (Dec 6): the camera's Presenter Lock mode `boundingBoxes: "select-target"`
   ("momentarily displays a green bounding box around a newly acquired target" on the output). Set to
   **off** on the real camera Dec 6 (only hides the box; options off / select-target / multi-target / debug).

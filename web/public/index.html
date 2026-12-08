@@ -53,7 +53,9 @@
 
 <aside class="ctlcol">
   <section class="panel ctlpanel" aria-label="Camera controls">
-    <div class="phead"><b>Camera Controls</b><span id="ctlCam" class="sub"></span></div>
+    <div class="phead"><b>Camera Controls</b><span id="ctlCam" class="sub"></span>
+      <button id="joyChip" class="joychip op-joystick" type="button" hidden title="A USB joystick is connected: stick pans and tilts, twist zooms. Click to set it up.">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><path d="M12 7.5V15"/><rect x="5" y="15" width="14" height="5" rx="2"/></svg><span>Joystick</span></button></div>
     <button id="trackOn" class="trackbtn" title="The camera's own tracking"><i class="lamp"></i><span>Track</span><small></small></button>
     <div class="ctlgrid">
       <span class="sub">Size</span>
@@ -141,6 +143,14 @@
   <p class="label spotor">Or their spot</p>
   <div id="spotList" class="spotgrid"></div>
   <div class="dlgfoot"><button id="spotCancel" class="pillbtn">Cancel</button></div>
+</dialog>
+<dialog id="joyDlg" class="dlg joydlg">
+  <h3>Joystick <span id="joyName" class="sub"></span></h3>
+  <p class="muted small">Move each part of the stick to see which line it is, then choose what it does. Settings are kept in this browser, for this joystick. The camera stays still while this window is open. It only moves while Camera Control is open and in front.</p>
+  <div id="joyAxes" class="joyaxes"></div>
+  <p class="label">Buttons <span class="sub">press one to find it</span></p>
+  <div id="joyButtons" class="joybuttons"></div>
+  <div class="dlgfoot"><button id="joyReset" class="pillbtn">Use the defaults</button><button id="joyClose" class="primary">Done</button></div>
 </dialog>
 </body>
 </html>

@@ -256,7 +256,7 @@ const OP_SECTIONS = [
   { tab: "operate", title: "Camera Control", sub: "The picture, shots, tracking and the joystick", items: {
     saveShots: ["Save shots", "New shots and stand-in spots"], deleteShots: ["Delete shots", ""], liveWarning: ["Turn \"Lock when live\" off", ""],
     nudge: ["Nudge buttons", "Small taps to reframe"], goSpeed: ["Go speed", "Fast or Smooth moves to a shot"], manualFocus: ["Manual focus", "Auto / Manual, Near and Far"],
-    brightness: ["Brightness and backlight", "Exposure − / + and backlight"], framing: ["Tracking framing", "Left, Center or Right"], sensitivity: ["Tracking sensitivity", "Low, Medium or High"], hold: ["Hold inside lines", "Track waits until the person crosses the inner safety lines"] } },
+    brightness: ["Brightness and backlight", "Exposure − / + and backlight"], framing: ["Tracking framing", "Left, Center or Right"], sensitivity: ["Tracking sensitivity", "Low, Medium or High"], hold: ["Hold inside lines", "Track waits until the person crosses the inner safety lines"], joystick: ["USB joystick", "Pan, tilt and zoom from a joystick plugged into that computer"] } },
   { tab: "scan", title: "Stage Scan", sub: "Find everyone on stage and save a shot of each", items: { phone: ["Soundcheck (phone) page", "This week's people, on a phone"] } },
   { tab: "switcher", title: "Switcher", sub: "Program, preview, cut, auto and the T-bar", items: { macros: ["Macros", ""], aux: ["Aux outputs", ""], hyperdeck: ["HyperDeck recorder", "Record, play and clips"] } },
   { tab: "match", title: "Match Color", sub: "Make the PTZ look like the Canon cameras", items: {} },

@@ -1177,7 +1177,7 @@ backstage.on("change", async (where, was) => {
 
 // ---------- operator mode (per browser) ----------
 const OPERATOR_DEFAULTS = { operate: true, scan: false, phone: true, match: false, switcher: true, macros: true, aux: true, hyperdeck: true, saveShots: true, deleteShots: false, liveWarning: false,
-  nudge: true, goSpeed: true, manualFocus: false, brightness: false, framing: true, sensitivity: true, hold: true };
+  nudge: true, goSpeed: true, manualFocus: false, brightness: false, framing: true, sensitivity: true, hold: true, joystick: true };
 const deviceOf = (req) => { const d = String(req?.headers?.["x-device"] ?? ""); return /^[A-Za-z0-9-]{8,64}$/.test(d) ? d : null; };
 /** The locked entries this request belongs to: its device id, or its sign-in. */
 function lockedIds(req) {

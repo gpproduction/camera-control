@@ -5,6 +5,7 @@ import * as M from "./shotmath.js";
 import { topBar, showStatus } from "./shell.js";
 import { itemNote } from "./flow.js";
 import { startHold } from "./hold.js";
+import { startGamepad, ROLES, ACTIONS, resetMap } from "./gamepad.js";
 let holdStop = null, holdCam = null, holdSay = ""; // Hold inside lines (see startHolding)
 
 // Safety marks over the picture, on or off per browser (Dec 6).
@@ -51,7 +52,7 @@ function render() {
   for (const b of document.querySelectorAll("#goSpeed button")) b.classList.toggle("on", b.dataset.gs === (c.goSpeed ?? "fast"));
   // Operator mode can hide each of the extra camera controls (Setup → Operator mode).
   const op = state.operator;
-  for (const k of ["nudge", "goSpeed", "manualFocus", "brightness", "framing", "sensitivity", "hold"]) document.body.classList.toggle(`deny-${k}`, !!op?.on && op.allow?.[k] === false);
+  for (const k of ["nudge", "goSpeed", "manualFocus", "brightness", "framing", "sensitivity", "hold", "joystick"]) document.body.classList.toggle(`deny-${k}`, !!op?.on && op.allow?.[k] === false);
   renderTimer();
   $(".frame").classList.toggle("tracking", c.tracking === true);
   // Flashing light while the camera's own tracking (or Hold inside lines) is on.
@@ -350,6 +351,67 @@ rocker.addEventListener("pointermove", (e) => { if (zoomer.active) zoomer.set(ro
 const rockEnd = () => { if (!zoomer.active) return; zoomer.stop(); springBack(cap); };
 rocker.addEventListener("pointerup", rockEnd);
 rocker.addEventListener("pointercancel", rockEnd);
+
+// USB joystick (gamepad.js): the same driver and zoomer as the pad, with the same Lock-when-live
+// question once per move. Only one control at a time: the pad or keys win while they're held.
+let joyOwns = false, joyZoomOwns = false, joyRefused = false;
+const joyAllowed = () => !document.body.classList.contains("deny-joystick") && !document.querySelector("dialog[open]");
+const joy = startGamepad({
+  blocked: () => !joyAllowed() || !cam(),
+  connected(p) { $("#joyChip").hidden = !p; $("#joyChip").title = p ? `${p.id.replace(/\s*\(.*$/, "")}: stick pans and tilts, twist zooms. Click to set it up.` : ""; if ($("#joyDlg").open) drawJoy(); },
+  move(v) {
+    if (!v) { joyRefused = false; if (joyOwns) { driver.stop(); joyOwns = false; } return; }
+    if (joyRefused || (driver.active && !joyOwns)) return;
+    if (!joyOwns) {
+      const ok = liveOk("Move it"); if (!ok.ok) { joyRefused = true; return; }
+      if (holdStop) stopHolding();
+      if (cam()?.tracking) tracking(false);
+      joyOwns = true; driver.start(v, ok.allowLive);
+    } else driver.set({ pan: Math.round(v.pan * 48) / 48, tilt: Math.round(v.tilt * 48) / 48 });
+  },
+  zoom(v) {
+    if (v == null) { if (joyZoomOwns) { zoomer.stop(); joyZoomOwns = false; } return; }
+    if (zoomer.active && !joyZoomOwns) return;
+    const q = Math.round(v * 7) / 7;
+    if (!joyZoomOwns) { const ok = liveOk("Zoom"); if (!ok.ok) return; joyZoomOwns = true; zoomer.start({ v: q }, ok.allowLive); }
+    else zoomer.set({ v: q });
+  },
+  press(act) {
+    if (act === "track") $("#trackOn").click();
+    else if (act === "stop") { if (holdStop) stopHolding(); if (cam()?.tracking) tracking(false); camApi("stop"); }
+    else if (act === "safe") $("#safeToggle").click();
+    else if (act.startsWith("shot")) document.querySelectorAll("#places .placebtn[data-go]")[Number(act.slice(4)) - 1]?.click();
+  },
+});
+// Setup: each axis live, with what it does; each button lights while pressed.
+let joyDraw = null;
+function drawJoy() {
+  const p = joy.pad(), m = joy.map;
+  $("#joyName").textContent = p ? p.id.replace(/\s*\(.*$/, "") : "Press a button on the joystick";
+  if (!p || !m) { $("#joyAxes").innerHTML = ""; $("#joyButtons").innerHTML = ""; return; }
+  const names = { none: "Nothing", pan: "Pan", tilt: "Tilt", zoom: "Zoom", speed: "Top speed (throttle)" };
+  $("#joyAxes").innerHTML = p.axes.map((_, i) => `<div class="joyaxis"><span class="sub">${i + 1}</span><div class="joybar"><i data-axis="${i}"></i></div>
+    <select data-role="${i}" aria-label="Axis ${i + 1} does">${ROLES.map((r) => `<option value="${r}"${m.axes[i]?.role === r ? " selected" : ""}>${names[r]}</option>`).join("")}</select>
+    <label class="check"><span>Reverse</span><input type="checkbox" data-invert="${i}"${m.axes[i]?.invert ? " checked" : ""}></label></div>`).join("");
+  $("#joyButtons").innerHTML = p.buttons.map((_, i) => `<label class="joybtn"><b data-btn="${i}">${i + 1}</b><select data-act="${i}" aria-label="Button ${i + 1} does">${Object.entries(ACTIONS).map(([k, v]) => `<option value="${k}"${(m.buttons[i] ?? "none") === k ? " selected" : ""}>${v}</option>`).join("")}</select></label>`).join("");
+}
+function liveJoy() {
+  const p = joy.pad(); if (!p) return;
+  p.axes.forEach((v, i) => { const el = document.querySelector(`[data-axis="${i}"]`); if (el) { el.style.left = `${Math.min(50, 50 + v * 50)}%`; el.style.width = `${Math.abs(v) * 50}%`; } });
+  p.buttons.forEach((b, i) => document.querySelector(`[data-btn="${i}"]`)?.classList.toggle("on", b.pressed));
+}
+$("#joyChip").onclick = () => { drawJoy(); $("#joyDlg").showModal(); clearInterval(joyDraw); joyDraw = setInterval(() => { if (!$("#joyName").textContent.startsWith("Press") || !joy.pad()) liveJoy(); else drawJoy(); }, 50); };
+$("#joyDlg").addEventListener("close", () => clearInterval(joyDraw));
+$("#joyClose").onclick = () => $("#joyDlg").close();
+$("#joyReset").onclick = () => { const p = joy.pad(); if (p) { joy.setMap(resetMap(p)); drawJoy(); } };
+$("#joyDlg").addEventListener("change", (e) => {
+  const m = structuredClone(joy.map); if (!m) return;
+  const t = e.target;
+  if (t.dataset.role != null) m.axes[t.dataset.role] = { ...(m.axes[t.dataset.role] ?? {}), role: t.value };
+  if (t.dataset.invert != null) m.axes[t.dataset.invert] = { ...(m.axes[t.dataset.invert] ?? {}), invert: t.checked };
+  if (t.dataset.act != null) m.buttons[t.dataset.act] = t.value;
+  joy.setMap(m);
+});
 
 // Arrow keys move the camera (Churchfront: 0.6 of full speed); + and − zoom.
 const held = new Set();
