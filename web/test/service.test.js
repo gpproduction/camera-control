@@ -130,6 +130,22 @@ test("this week's people: on-stage positions plus item leaders (the pastor), las
   assert.ok(shot.look);
 });
 
+// Preset-only shots remember where the preset went, but only if the camera really moved (Dec 8: an
+// ignored preset left "Full Stage" remembering Podium's position, so it went nowhere).
+test("preset shot: an ignored preset isn't remembered; a real move is; relearn forgets", async () => {
+  const shotOf = async () => (await get("/api/state")).cameras[0].shots.find((x) => x.name === "Pulpit");
+  cam.presets.delete(12); // the camera doesn't know preset 12: recalling it does nothing
+  await post("/api/cam/cam1/shot/recall", { name: "Pulpit", allowLive: true });
+  await wait(1500);
+  assert.equal((await shotOf()).position, null, "nothing kept when the camera didn't move");
+  cam.presets.set(12, { pan: -300, tilt: 20, zoom: 5000, color: { ...cam.color } });
+  await post("/api/cam/cam1/shot/recall", { name: "Pulpit", allowLive: true });
+  assert.ok(await until(async () => (await shotOf()).position?.pan === -300, 5000), "kept after a real move");
+  assert.equal((await post("/api/cam/cam1/shot/relearn", { name: "Pulpit" })).ok, true);
+  assert.equal((await shotOf()).position, null, "relearn forgets it");
+  assert.equal((await post("/api/cam/cam1/shot/relearn", { name: "Nope" })).ok, false);
+});
+
 test("operator mode: per browser; Setup locked there, allowed things only, off only with the access password", async () => {
   const ipad = "ipad-0000-1111-2222", mine = "laptop-3333-4444-5555";
   const as = (dev) => async (p, b = {}) => (await fetch(base + p, { method: "POST", headers: { "Content-Type": "application/json", "X-Device": dev }, body: JSON.stringify(b) })).json();

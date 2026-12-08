@@ -210,7 +210,10 @@ One camera today; more may be added, so keep camera config a list.
   - **Presets carry picture settings:** saving a preset stores the image settings too, and
     recalling it puts them back (PTZOptics docs; user saw Go reset colour/exposure, Dec 4). No
     setting turns that off. So shots go by their saved position (absolute pan/tilt/zoom); a shot
-    with only a preset is recalled once, its colour settings are put back, and its position kept.
+    with only a preset is recalled once, its colour settings are put back, and its position kept
+    (`s.at`) — **only if the camera really moved** (Dec 8: an ignored preset left "Full Stage" with
+    Podium's position, so Full Stage went nowhere; tracking is now turned off before the recall).
+    `POST shot/relearn {name}` forgets `at` so the next Go uses the preset again.
     Tracking's `lossPosition` (target lost → go to a preset) may do the same.
   - **Follow keeps the shot's framing** with trackingZoomLevel **dynamic** (PTZOptics: "tracking
     while allowing manual zoom control") + composition top. **Tilt Lock only when needed**

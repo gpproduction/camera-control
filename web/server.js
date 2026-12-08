@@ -723,6 +723,15 @@ const routes = {
     note(`${l.cam.name}: following ${name ? `"${name}"` : "who's in the shot"}${b.moved ? " (found somewhere else on stage)" : ""}${b.tiltLock ? " with Tilt Lock (to keep the headroom)" : ""}`);
     return { ok: t.ok, tried: t.tried };
   },
+  // Forget a preset shot's remembered position, so the next Go recalls its camera preset again.
+  "POST /api/cam/:id/shot/relearn": (l, b) => {
+    const s = l.cam.shots.find((x) => x.name === b.name);
+    if (!s) return { ok: false, error: `No shot "${b.name}".` };
+    if (s.preset == null) return { ok: false, error: `"${s.name}" has no camera preset to go back to; save it again where it should be.` };
+    delete s.at; saveConfig();
+    note(`${l.cam.name}: "${s.name}" will use its camera preset again`);
+    return { ok: true };
+  },
   "POST /api/cam/:id/shot/recall": async (l, b) => {
     const s = l.cam.shots.find((x) => x.name === b.name);
     if (!s) return { ok: false, error: `No shot "${b.name}".` };
@@ -745,14 +754,21 @@ const routes = {
     }
     else {
       const keep = await l.visca.color();
+      const from = await l.visca.position();
+      if (l.tracking) await setTracking(l, false); // the camera ignores a preset while tracking
       l.visca.recall(s.preset);
       arrived = settle(l.visca).then(async (ok) => {
         const back = Object.fromEntries(Object.entries(keep).filter(([, v]) => v != null));
         l.visca.setColor(back);
         await new Promise((r) => setTimeout(r, 400));
         l.visca.setColor(back); // again, in case the preset's settings landed late
+        // Keep where the preset went, but only if the camera really moved there (Dec 8: a preset it
+        // ignored left Full Stage remembering Podium's position, so Full Stage went nowhere). If it
+        // didn't move, keep nothing: the next Go recalls the preset again.
         const here = await l.visca.position();
-        if (here) { s.at = here; saveConfig(); }
+        const moved = here && from && (Math.abs(here.pan - from.pan) > 3 || Math.abs(here.tilt - from.tilt) > 3 || Math.abs(here.zoom - from.zoom) > 40);
+        if (here && moved && ok) { s.at = here; saveConfig(); }
+        else note(`${l.cam.name}: "${s.name}" (preset ${s.preset}) didn't move the camera; its position wasn't kept`);
         return ok;
       });
     }
@@ -1276,7 +1292,7 @@ function operatorBlocks(method, key, req) {
   if (setup.includes(key)) return "Setup is locked in operator mode.";
   // Operate off (e.g. the switcher's computer): no camera moves, unless a camera page is allowed there.
   if (!a.operate && !a.scan && !a.match && key.startsWith("POST /api/cam/:id/")) return "Camera control is off in operator mode on this browser.";
-  if (!a.saveShots && ["POST /api/cam/:id/shot/save", "POST /api/cam/:id/shot/put", "POST /api/cam/:id/shot/standin", "POST /api/cam/:id/shot/order"].includes(key)) return "Saving shots is off in operator mode.";
+  if (!a.saveShots && ["POST /api/cam/:id/shot/save", "POST /api/cam/:id/shot/put", "POST /api/cam/:id/shot/standin", "POST /api/cam/:id/shot/order", "POST /api/cam/:id/shot/relearn"].includes(key)) return "Saving shots is off in operator mode.";
   if (!a.deleteShots && key === "POST /api/cam/:id/shot/delete") return "Deleting shots is off in operator mode.";
   if (!a.liveWarning && key === "POST /api/cam/:id/live-guard") return "The Live warning can't be changed in operator mode.";
   if (!a.match && ["POST /api/cam/:id/color", "POST /api/cam/:id/look/save", "POST /api/cam/:id/look/delete"].includes(key)) return "Match Color is off in operator mode.";
