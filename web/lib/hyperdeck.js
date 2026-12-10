@@ -40,24 +40,32 @@ export class HyperDeck extends EventEmitter {
 
   connect() {
     if (!this.host || this.closed) return;
-    const s = net.createConnection({ host: this.host, port: 9993 });
+    const s = net.createConnection({ host: this.host, port: this.port ?? 9993 });
     this.sock = s; this.rx = "";
     s.setNoDelay(true);
     s.setTimeout(8000);
-    s.on("connect", () => { this.online = true; this.note(`HyperDeck ${this.host}: connected`, { link: "hyperdeck", up: true }); this.refresh(true); });
+    // "Connected" means it answers, not just that TCP opened (Dec 10: the deck's control stopped
+    // answering while still accepting connections, and the page kept showing its last state as live).
+    s.on("connect", () => { s.setTimeout(0); this.lastReply = Date.now(); this.tcp = true; this.refresh(true).then(() => {
+      if (this.sock !== s || Date.now() - this.lastReply > 3500) return s.destroy(new Error("no answer"));
+      this.online = true; this.note(`HyperDeck ${this.host}: connected`, { link: "hyperdeck", up: true });
+    }); });
     s.on("data", (d) => this.received(d.toString("utf8")));
     s.on("timeout", () => s.destroy(new Error("no answer")));
     s.on("error", () => {});
     s.on("close", () => {
       if (this.sock !== s) return;
       if (this.online) this.note(`HyperDeck ${this.host}: disconnected`, { link: "hyperdeck", up: false });
-      this.online = false; this.sock = null;
+      this.online = false; this.tcp = false; this.sock = null;
       for (const q of [this.current, ...this.queue].filter(Boolean)) { clearTimeout(q.timer); q.resolve(null); }
       this.current = null; this.queue = [];
       if (!this.closed) this.retry = setTimeout(() => this.connect(), 4000);
     });
     clearInterval(this.poll);
-    this.poll = setInterval(() => this.refresh(), 700);
+    this.poll = setInterval(() => {
+      if (this.sock === s && this.tcp && Date.now() - this.lastReply > 6000) { if (this.online) this.note(`HyperDeck ${this.host}: stopped answering (it still accepts connections)`); s.destroy(); return; }
+      this.refresh();
+    }, 1000);
     this.poll.unref?.();
   }
 
@@ -86,6 +94,7 @@ export class HyperDeck extends EventEmitter {
       const fields = {};
       for (const line of block.split("\r\n").slice(1)) { const i = line.indexOf(": "); if (i > 0) fields[line.slice(0, i)] = line.slice(i + 2); }
       const msg = { code, text: m[2], fields, lines: block.split("\r\n").slice(1) };
+      this.lastReply = Date.now();
       if (code >= 500) continue; // asynchronous: connection info, notifications
       const q = this.current;
       if (q) { clearTimeout(q.timer); this.current = null; q.resolve(msg); this.next(); }
@@ -95,7 +104,7 @@ export class HyperDeck extends EventEmitter {
   /** Sends one command line; resolves with { code, text, fields, lines } or null. */
   send(line) {
     return new Promise((resolve) => {
-      if (!this.sock || !this.online) return resolve(null);
+      if (!this.sock || !this.tcp) return resolve(null);
       this.queue.push({ line, resolve });
       if (!this.current) this.next();
     });
@@ -109,7 +118,7 @@ export class HyperDeck extends EventEmitter {
   }
 
   async refresh(all = false) {
-    if (!this.online || this.refreshing) return;
+    if (!this.tcp || this.refreshing) return;
     this.refreshing = true;
     try {
       const t = await this.send("transport info");

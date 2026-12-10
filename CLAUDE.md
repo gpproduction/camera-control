@@ -26,6 +26,13 @@ verified on the real ATEM: on then off). **HyperDeck panel** (`web/lib/hyperdeck
 play / next clip, loop (sent with the next Play), clip list. Reading verified on the real deck
 (model, 3 clips, recording time); transport commands **not tried** on it (it records services).
 Operator switches `allow.macros / aux / hyperdeck`.
+**Dec 10: the deck's Ethernet control hung**: ping fine, TCP 9993 still accepts, but no banner and no
+answers for anyone (Camera Control, Backstage "HyperDeck stopped responding", a test client), even with
+Camera Control disconnected. Camera Control had kept showing its last state as live (Node's socket timeout
+counts our own writes, so a deaf deck never timed out). Now `online` = it answered: after TCP connects it
+must answer the first refresh within 3.5 s, and 6 s without any reply closes and retries ("stopped
+answering"). Polls every 1 s (was 0.7 s). Fix for a hung deck: power-cycle it (check the front panel first:
+it may be recording).
 
 **Other links (Dec 4):**
 - **GrowPoint Backstage** (`web/lib/backstage.js`, github.com/gpproduction/backstage, runs at
