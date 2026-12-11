@@ -757,7 +757,8 @@ $("#focusFar").onclick = () => camApi("focus-move", { dir: "far" }).then((r) => 
 // Brightness: the camera's exposure compensation (auto exposure stays on), and backlight.
 function showExposure(r) {
   if (!r?.ok) return;
-  $("#expVal").textContent = r.value > 0 ? `+${r.value}` : String(r.value);
+  $("#expVal").textContent = r.value == null ? "—" : r.value > 0 ? `+${r.value}` : String(r.value);
+  $("#expVal").classList.toggle("none", r.value == null);
   if (document.activeElement !== $("#backlight")) $("#backlight").checked = !!r.backlight;
 }
 async function loadExposure() { showExposure(await camApi("exposure").catch(() => null)); }
@@ -783,8 +784,7 @@ async function stepSpeed(dir) {
   dial.value = next; showSpeed(next);
   const r = await api("/api/speed", { speed: next }); if (r.ok) state.speed = r.speed;
 }
-$("#speedDown").onclick = () => stepSpeed(-1);
-$("#speedUp").onclick = () => stepSpeed(1);
+// (The − / + speed buttons were removed Dec 10: the slider does the same job.)
 
 // ---------- service flow (optional, per browser) and the item timer (Backstage) ----------
 

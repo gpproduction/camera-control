@@ -156,6 +156,8 @@ poll(); setInterval(poll, 200);
 // Preview Transition (PREV TRANS), as on the ATEM.
 $("#prevTrans").onclick = () => send("prevTrans", { on: !sw?.me?.[me]?.prevTrans });
 document.addEventListener("sw:render", () => $("#prevTrans").classList.toggle("lit-amb", !!sw?.me?.[me]?.prevTrans));
+// Lit = pressed, for screen readers too (not only a colour).
+document.addEventListener("sw:render", () => { for (const b of document.querySelectorAll("button.ab, button.pbtn")) b.setAttribute("aria-pressed", /\blit-/.test(b.className) ? "true" : "false"); });
 
 // ---------- HyperDeck (the recorder the ATEM records to), like ATEM Software Control's panel ----------
 let hd = null;

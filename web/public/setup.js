@@ -32,7 +32,7 @@ function loadJoystick() {
 
 function dots() {
   if (!state) return;
-  const set = (id, cls, title) => { const d = $(`#dot-${id}`); d.className = `dot ${cls}`; d.title = title; };
+  const set = (id, cls, title) => { const d = $(`#dot-${id}`); d.className = `dot ${cls}`; d.title = title; d.setAttribute("role", "img"); d.setAttribute("aria-label", title); };
   const down = state.cameras.filter((c) => !c.online);
   set("cameras", !state.cameras.length ? "" : down.length ? "bad" : "on", !state.cameras.length ? "No cameras yet" : down.length ? `${down.map((c) => c.name).join(", ")} not answering` : "All answering");
   set("atem", !state.atem ? "" : state.atem.online ? "on" : "bad", !state.atem ? "Not set up" : state.atem.online ? "Connected" : "Not answering");
@@ -426,3 +426,11 @@ $("#verUpdate").onclick = async () => {
   $("#verMsg").textContent = r.ok ? r.message : r.error;
   if (r.ok) { $("#verUpdate").hidden = true; $("#verNew").innerHTML = ""; }
 };
+
+// Long help paragraphs fold under "How this works" (Dec 10 design review): the settings come first.
+for (const p of document.querySelectorAll("p.help")) {
+  if (p.closest("details") || p.textContent.trim().length < 220) continue;
+  const d = document.createElement("details"); d.className = "helpbox";
+  d.innerHTML = "<summary>How this works</summary>";
+  p.replaceWith(d); d.append(p);
+}

@@ -65,6 +65,14 @@ it may be recording).
   shrinks a touch on press. Optional **Service Order** drawer on every page (`public/flow.js`; the top-left button opens it, per
   browser, `localStorage.flow`, width dragged, `flowW`), people tiles as before (box, cue over the photo, Follow/Find pills), Shots as
   picture tiles under a veil that lifts on hover, Camera Controls column, Backstage item timer.
+- **Design review fixes (Dec 10, user: "review using both my Apple Design skills… Fix it all")**: greys
+  `--muted` .64 / `--subtle` .55 (≥4.5:1 on panels and controls; was .55/.4, 3.4:1), `--faint` only for dots;
+  no text under 10 px; idle media pills hidden under 1600 px (offline stays), Up Next drops the leader name
+  first (hidden under 1500 px); problem dots are rings (not colour alone) with role=img + aria-label; lit
+  switcher buttons get weight 800 + an inner edge + aria-pressed; camera switches one per row; brightness
+  shows "—" dimmed with no reading; move speed = slider + value (the −/+ stepper removed); long Setup help
+  folds under "How this works"; `@media (pointer: coarse)` raises buttons/inputs to 40 px for iPads. Kept on
+  purpose: dark only, no blue accent (booth), amber = selected on the switcher (as ATEM Software Control).
 - **Extra camera controls (Dec 5)**, each switchable for locked browsers in Setup → Operator mode
   (`allow.nudge / goSpeed / manualFocus / brightness / framing`; Switcher `allow.macros / aux`): nudge (`POST nudge`, relative VISCA
   move `81 01 06 03`, ~2.5% of the picture from the lens calibration; zoom ±3%), Go speed (`go-speed`,
