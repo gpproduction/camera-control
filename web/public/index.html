@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camera Control</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#111112">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="opwrap">
+
+<main class="operate panel">
+  <div class="phead">
+    <b id="camTitle" class="ptitle">Camera</b>
+    <nav id="camStrip" class="camstrip" aria-label="Cameras"></nav>
+    <span class="grow"></span>
+    <span id="planDate" class="sub"></span>
+  </div>
+  <section class="monitor">
+    <div class="frame">
+      <img id="pic" alt="">
+      <div id="picNote" class="note"></div>
+      <div id="fps" class="fps"></div>
+      <div id="onair" class="onair"></div>
+      <div id="trackBadge" class="trackbadge" hidden><i class="lamp"></i>TRACKING</div>
+      <div id="camCaption" class="caption"></div>
+      <svg id="safeMarks" class="safemarks" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true" hidden>
+        <rect x="80" y="45" width="1440" height="810"/>
+        <path d="M260 45V855M1340 45V855"/>
+        <path d="M0 450H150M1450 450H1600M800 0V78M800 822V900"/>
+      </svg>
+      <button id="safeToggle" class="safetoggle" type="button" aria-pressed="false" title="Safety marks, as on the ATEM multiview: the 90% safe area, 4:3 inside it, and the centre of each side">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="2"/><path d="M7 4.5v15M17 4.5v15M10.5 12h3"/></svg>
+        <span>Safe</span>
+      </button>
+    </div>
+  </section>
+
+  <div id="split" class="split" role="separator" aria-orientation="horizontal" aria-label="Drag to make the picture bigger or smaller" tabindex="0" title="Drag up or down to resize. Double-click to reset."><span></span></div>
+
+  <div class="divider" id="weekHead" hidden><span>This week</span><i></i><span id="weekCount" class="sub"></span></div>
+  <div id="faces" class="faces" hidden></div>
+  <div class="divider"><span>Shots</span><i></i>
+    <form id="saveShot" class="saveshot">
+      <input id="shotName" placeholder="Name this shot" maxlength="40" autocomplete="off" aria-label="Shot name">
+      <button type="submit" class="primary sm">Save shot</button>
+    </form>
+  </div>
+  <div id="places" class="places"></div>
+  <p id="followState" class="sub" hidden></p>
+</main>
+
+<aside class="ctlcol">
+  <section class="panel ctlpanel" aria-label="Camera controls">
+    <div class="phead"><b>Camera Controls</b><span id="ctlCam" class="sub"></span>
+      <button id="joyChip" class="joychip op-joystick" type="button" hidden title="A USB joystick is connected: stick pans and tilts, twist zooms. Click to set it up.">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><path d="M12 7.5V15"/><rect x="5" y="15" width="14" height="5" rx="2"/></svg><span>Joystick</span></button></div>
+    <button id="trackOn" class="trackbtn" title="The camera's own tracking"><i class="lamp"></i><span>Track</span><small></small></button>
+    <div class="ctlgrid">
+      <span class="sub">Size</span>
+      <div class="seg" id="trackSize" role="group" aria-label="Tracking shot size">
+        <button data-size="closeup" title="Shoulders up, framed by Camera Control so the headroom is right (the camera's own Close leaves too much)">Close</button>
+        <button data-size="mediumshot">Medium</button>
+        <button data-size="longshot">Full</button>
+        <button data-size="dynamic" title="Tracking keeps the zoom the camera is at (Follow uses this, with Tilt Lock, so a shot keeps its framing)">Keep zoom</button>
+      </div>
+      <span class="sub op-framing">Framing</span>
+      <div class="seg op-framing" id="framing" role="group" aria-label="Where tracking keeps the person across the picture" title="Where tracking keeps the person: off to one side leaves room for lower-thirds">
+        <button data-h="left">Left</button><button data-h="center">Center</button><button data-h="right">Right</button>
+      </div>
+      <span class="sub op-sensitivity">Sensitivity</span>
+      <div class="seg op-sensitivity" id="sensitivity" role="group" aria-label="Tracking sensitivity" title="How quickly tracking follows: Low waits until the person has moved further (calmer), High follows every step">
+        <button data-s="low">Low</button><button data-s="medium">Medium</button><button data-s="high">High</button>
+      </div>
+    </div>
+    <div class="move">
+      <div class="padwrap">
+        <div id="pad" class="pad" aria-label="Joystick: press anywhere in the circle and drag">
+          <div class="ring"></div>
+          <div id="knob"></div>
+        </div>
+        <button class="nudge n-up op-nudge" data-nudge="up" aria-label="Nudge up" title="Nudge up"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 7.5L6 4.5l3 3"/></svg></button>
+        <button class="nudge n-down op-nudge" data-nudge="down" aria-label="Nudge down" title="Nudge down"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 7.5L6 4.5l3 3"/></svg></button>
+        <button class="nudge n-left op-nudge" data-nudge="left" aria-label="Nudge left" title="Nudge left"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 7.5L6 4.5l3 3"/></svg></button>
+        <button class="nudge n-right op-nudge" data-nudge="right" aria-label="Nudge right" title="Nudge right"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 7.5L6 4.5l3 3"/></svg></button>
+      </div>
+      <div class="zoomcol">
+        <button class="nudge op-nudge" data-nudge="in" aria-label="Nudge zoom in" title="Zoom in a touch">+</button>
+        <div id="rocker" class="rocker" aria-label="Zoom: push up to zoom in, down to zoom out"><div id="rockerCap"></div></div>
+        <button class="nudge op-nudge" data-nudge="out" aria-label="Nudge zoom out" title="Zoom out a touch">&minus;</button>
+      </div>
+    </div>
+    <div class="tools">
+      <div class="tool">
+        <span class="tlabel">Focus</span>
+        <div class="seg op-focus" id="focusMode" role="group" aria-label="Focus"><button data-fm="auto" class="on">Auto</button><button data-fm="manual">Manual</button></div>
+        <div class="trow"><button id="focusNear" class="sm op-focus" disabled title="Focus nearer (Manual)">Near</button><button id="focusFar" class="sm op-focus" disabled title="Focus farther (Manual)">Far</button><button id="focus" class="sm" title="Focus once now">Once</button></div>
+      </div>
+      <div class="tool op-brightness">
+        <span class="tlabel">Brightness</span>
+        <div class="stepper"><button id="expDown" class="sm sq" aria-label="Darker">&minus;</button><b id="expVal" class="none" aria-live="polite">—</b><button id="expUp" class="sm sq" aria-label="Brighter">+</button></div>
+        <label class="check tiny"><span>Backlight</span><input type="checkbox" id="backlight"></label>
+      </div>
+      <div class="tool">
+        <span class="tlabel">Move speed</span>
+        <div class="speedrow"><input id="speed" type="range" min="0.25" max="2" step="0.05" value="1" aria-label="Camera speed"><b id="speedVal">1×</b></div>
+        <button id="speedReset" class="link" hidden>Reset to 1×</button>
+      </div>
+      <div class="tool op-gospeed">
+        <span class="tlabel">Go speed</span>
+        <div class="seg" id="goSpeed" role="group" aria-label="How fast the camera goes to a shot" title="Fast: straight there. Smooth: a slow move, for going to a shot on Program."><button data-gs="fast">Fast</button><button data-gs="smooth">Smooth</button></div>
+      </div>
+    </div>
+    <div class="switches">
+      <label class="check" title="Tracking pans only; you set the height"><span>Tilt Lock</span><input type="checkbox" id="tiltLock"></label>
+      <label class="check" title="Ask before moving it while it's on Program (live)"><span>Lock when live</span><input type="checkbox" id="liveGuard" checked></label>
+      <label class="check op-hold" title="Track holds still while the person is inside the inner safety lines (the Safe marks) and pans smoothly to re-centre them when they cross one. Pan only."><span>Hold inside lines</span><input type="checkbox" id="holdLines"></label>
+    </div>
+    <p id="trackState" class="sub"></p>
+  </section>
+  <section id="timerCard" class="panel timercard" hidden>
+    <span id="tNow" class="sub tnow"></span>
+    <div class="tline"><b id="tLeft" class="tbig">–</b><span id="tOver" class="sub"></span></div>
+    <p class="tnote" id="tNoteRow" hidden><b>NOTE</b><span id="tNote"></span></p>
+    <div class="trow2"><span id="tNext" class="sub"></span><span id="tNextLen" class="sub"></span></div>
+  </section>
+</aside>
+</div>
+
+<dialog id="pickWho" class="pickwho">
+  <h2 id="pickTitle">Which one is it?</h2>
+  <p class="muted small" id="pickHint">Tap the person to follow. The numbers show how alike each one looks to the scan.</p>
+  <canvas id="pickPic"></canvas>
+  <div class="row end"><button id="pickCancel" class="ghost">Cancel</button></div>
+</dialog>
+<script src="app.js" type="module"></script>
+<dialog id="spotDlg" class="dlg spotdlg">
+  <h3 id="spotTitle"></h3>
+  <p class="muted">Find them on stage, use where the camera points now, or give them one of your shots as their spot. Follow uses it until they've been followed there once; then Camera Control knows what they look like.</p>
+  <div class="spotmain"><button id="spotFind" class="primary">Find on stage</button><button id="spotHere" class="primary">Where the camera points now</button></div>
+  <p class="label spotor">Or their spot</p>
+  <div id="spotList" class="spotgrid"></div>
+  <div class="dlgfoot"><button id="spotCancel" class="pillbtn">Cancel</button></div>
+</dialog>
+<dialog id="joyDlg" class="dlg joydlg">
+  <h3>Joystick</h3>
+  <div id="joyBody" class="joysetup"></div>
+  <p class="sub">The camera stays still while this window is open.</p>
+  <div class="dlgfoot"><button id="joyClose" class="primary">Done</button></div>
+</dialog>
+</body>
+</html>
