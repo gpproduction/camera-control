@@ -34,6 +34,21 @@ must answer the first refresh within 3.5 s, and 6 s without any reply closes and
 answering"). Polls every 1 s (was 0.7 s). Fix for a hung deck: power-cycle it (check the front panel first:
 it may be recording).
 
+**Auto switch (Dec 13, user)**: `web/lib/autoswitch.js` (server-side loop, 400 ms), card at the top of the
+Switcher page (two taps to start; Settings: cameras 1–4 as ATEM inputs — 1 is the PTZ — wide camera, Cut /
+Auto (the ATEM's own transition), pace Slow/Medium/Fast, hold after a hand switch), AUTO pill in the top bar
+of every page, `GET/POST /api/autoswitch` (settings in `config.autoSwitch`, operator switch `allow.autoswitch`).
+Rules: off at every restart; the section = Backstage's item on now (`serviceSummary().now`, with withSpeaker),
+its leaders mapped to PTZ person shots by PCO person id (else a shot with their name); new section with the
+PTZ on program → take the wide camera first, then move (shot/recall follow:true, `fromAuto`), wait 1.2 s,
+take the PTZ; dwell on the PTZ, cut to another of cameras 2–4, next leader while off air. Never moves the PTZ
+on program; only switches when program is one of its cameras (ProPresenter etc. → waits); a program change it
+didn't make or a hand move of the PTZ (MOVES wrapper, not `fromAuto`) → holds `holdSeconds` (default 20);
+stops if the ATEM drops; waits while faded to black. Unit tests with a pretend ATEM (test/autoswitch.test.js)
+and a service test. **Not yet run on the real ATEM.** Real inputs (Dec 13): 1–5 Camera 1–5, 6 LOWER 1/3,
+7 ProPresenter, 8/9 Camera 6/7, 10 FOH. Dec 13 plan: song leaders Nathan Hammond, Marisa Mize, Roslyn
+Nicoloff had no PTZ shots (worship → other cameras only); Sumer Smith and Josh Smith have shots.
+
 **Other links (Dec 4):**
 - **GrowPoint Backstage** (`web/lib/backstage.js`, github.com/gpproduction/backstage, runs at
   http://192.168.1.100:8080 on the NAS): Camera Control reads its public `GET /api/dashboard`

@@ -22,6 +22,7 @@ import { Backstage, leadersOf } from "./lib/backstage.js";
 import { HyperDeck, findHyperDecks } from "./lib/hyperdeck.js";
 import { ensureCerts } from "./lib/tls.js";
 import { easePan } from "./lib/ease.js";
+import { AutoSwitch, AUTO_DEFAULTS, cleanAutoSettings } from "./lib/autoswitch.js";
 import { keep, RESTART } from "./lib/keeper.js";
 import { execFile } from "node:child_process";
 
@@ -119,6 +120,7 @@ function startAtem() {
     const back = on && lostAt ? ` (back after ${Math.round((Date.now() - lostAt) / 1000)} s)` : "";
     lostAt = on ? 0 : Date.now();
     note(`ATEM ${host}: ${on ? "connected" + back : `not answering${why ? ` (${why})` : ""}`}`, { link: "atem", up: on }); updateTally();
+    if (!on) autoSwitch?.stop("the ATEM stopped answering");
   });
   atem.on("tally", updateTally);
 }
@@ -417,6 +419,7 @@ const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".
 
 const routes = {
   "GET /api/state": (_, __, req) => ({ boot: BOOT, joysticks: config.joysticks ?? {}, cameras: [...live.values()].map(publicCam), log: log.slice(0, 80),
+    autoSwitch: autoSwitch.public(),
     atem: config.atem?.host ? { host: config.atem.host, online: !!atem?.online, product: atem?.product || "", ...(atem?.online ? atem.onAir() : {}) } : null,
     ndiTally: ndiTally ? { state: ndiTally.state, sources: Object.fromEntries(ndiTally.sources) } : null,
     speed: config.ptzSpeed ?? 1,
@@ -1116,8 +1119,23 @@ const routes = {
     const fn = cmds[b.cmd];
     if (!fn) return { ok: false, error: `Unknown switcher command "${b.cmd}".` };
     const ok = fn();
+    if (["program", "preview", "cut", "auto", "ftb", "position"].includes(b.cmd)) autoSwitch.manual("switch");
     if (["program", "cut", "auto", "ftb"].includes(b.cmd)) note(`Switcher: ${b.cmd}${b.cmd === "program" ? ` ${atem.s.inputs.get(n(b.source))?.long ?? n(b.source)}` : ""}`);
     return { ok: ok !== false };
+  },
+
+  // ---------- Auto switch (lib/autoswitch.js) ----------
+  "GET /api/autoswitch": () => ({ ok: true, ...autoSwitch.public(), sections: autoPreview() }),
+  "POST /api/autoswitch": (_, b, req) => {
+    if (isLocked(req) && !operatorPublic(req).allow.autoswitch) return { ok: false, operator: true, error: "Auto switch is off in operator mode." };
+    if (b.settings) { config.autoSwitch = cleanAutoSettings(b.settings, autoSettings()); saveConfig(); }
+    if (b.on === true) {
+      if (!atem || config.atem?.control === false) return { ok: false, error: "Switching is turned off in Setup → ATEM." };
+      const r = autoSwitch.start(b.from ? String(b.from).slice(0, 30) : "");
+      if (!r.ok) return r;
+    }
+    if (b.on === false) autoSwitch.stop("turned off");
+    return { ok: true, ...autoSwitch.public() };
   },
 
   // ---------- Operator mode ----------
@@ -1238,6 +1256,7 @@ for (const key of Object.keys(routes)) {
   routes[key] = (l, b, req) => {
     if (what !== "ease-pan") l.easeId = (l.easeId ?? 0) + 1; // any other move stops an eased pan
     const starts = what !== "tracking" || b.on; // turning tracking off never moves anything
+    if (starts && !b.fromAuto && l.cam.atemInput === autoSettings().ptz && !(what === "drive" && !b.pan && !b.tilt) && !(what === "zoom" && !b.v)) autoSwitch.manual("ptz");
     if (starts && onLive(l) && l.cam.liveGuard !== false && !b.allowLive && !(what === "drive" && !b.pan && !b.tilt) && !(what === "zoom" && !b.v)) {
       return { ok: false, live: true, error: `${l.cam.name} is on Live (ATEM input ${l.cam.atemInput}).` };
     }
@@ -1259,6 +1278,48 @@ const hyperdeck = new HyperDeck(note);
 hyperdeck.set(config.hyperdeck?.host);
 const backstage = new Backstage(note);
 backstage.set(config.backstage?.url);
+
+// ---------- Auto switch ----------
+// The PTZ is camera 1: by default the first camera's ATEM input.
+function autoSettings() {
+  const firstPtz = [...live.values()][0]?.cam.atemInput;
+  return { ...AUTO_DEFAULTS, ...(firstPtz ? { ptz: firstPtz } : {}), ...(config.autoSwitch ?? {}) };
+}
+const ptzLive = () => [...live.values()].find((l) => l.cam.atemInput === autoSettings().ptz) ?? null;
+/** The PTZ shot for a leader: their person shot (stand-in spots count), else a shot with their name. */
+function autoShotFor(leader, l = ptzLive()) {
+  if (!l || !leader) return null;
+  const shots = l.cam.shots.filter((s) => s.kind !== "two");
+  const id = leader.personId ? String(leader.personId) : null;
+  const byId = id && shots.find((s) => String(s.person?.id ?? "") === id);
+  if (byId) return byId.name;
+  const name = String(leader.name ?? "").replace(PREFIX, "").trim().toLowerCase();
+  const byName = name && shots.find((s) => s.name.toLowerCase() === name || s.name.toLowerCase() === name.split(" ")[0]);
+  return byName?.name ?? null;
+}
+function autoSection() {
+  const now = serviceSummary()?.now;
+  if (!now) return null;
+  return { key: String(now.id ?? now.title ?? ""), title: now.title ?? "", leaders: now.leaders ?? [] };
+}
+/** What auto switch would do in each section (for the Switcher page, so missing shots show before Sunday). */
+function autoPreview() {
+  const items = serviceSummary()?.items ?? [];
+  return items.filter((i) => i.type !== "header").map((i) => ({ title: i.title, leaders: (i.leaders ?? []).map((ld) => ({ name: ld.prefix ? `${ld.prefix} ${ld.short ?? ld.name}` : ld.name, shot: autoShotFor(ld) })) }));
+}
+const autoSwitch = new AutoSwitch({
+  atem: () => atem,
+  settings: autoSettings,
+  section: autoSection,
+  shotFor: (ld) => autoShotFor(ld),
+  goFollow: async (shot) => {
+    const l = ptzLive();
+    if (!l) throw new Error("no camera on the PTZ's ATEM input");
+    const r = await routes["POST /api/cam/:id/shot/recall"](l, { name: shot, follow: true, fromAuto: true });
+    if (r && r.ok === false) throw new Error(r.error || "couldn't go to the shot");
+  },
+  note,
+});
 // The sermon usually has no one assigned to the item in Planning Center (Dec 6: only the songs do),
 // so Backstage gives it no leader. Fill it from whoever is scheduled as Speaking Pastor (or another
 // speaking / preaching position) on the same plan, so the Service Order, Up Next and the person's
@@ -1374,7 +1435,7 @@ backstage.on("change", async (where, was) => {
 });
 
 // ---------- operator mode (per browser) ----------
-const OPERATOR_DEFAULTS = { operate: true, scan: false, phone: true, match: false, switcher: true, macros: true, aux: true, hyperdeck: true, saveShots: true, deleteShots: false, liveWarning: false,
+const OPERATOR_DEFAULTS = { operate: true, scan: false, phone: true, match: false, switcher: true, macros: true, aux: true, hyperdeck: true, autoswitch: true, saveShots: true, deleteShots: false, liveWarning: false,
   nudge: true, goSpeed: true, manualFocus: false, brightness: false, framing: true, sensitivity: true, hold: true, joystick: true };
 const deviceOf = (req) => { const d = String(req?.headers?.["x-device"] ?? ""); return /^[A-Za-z0-9-]{8,64}$/.test(d) ? d : null; };
 /** The locked entries this request belongs to: its device id, or its sign-in. */

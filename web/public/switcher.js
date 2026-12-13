@@ -147,7 +147,7 @@ async function status() {
     const st = await api("/api/state");
     showStatus(st);
     const op = st.operator;
-    for (const k of ["macros", "aux", "hyperdeck"]) document.body.classList.toggle(`deny-${k}`, !!op?.on && op.allow?.[k] === false);
+    for (const k of ["macros", "aux", "hyperdeck", "autoswitch"]) document.body.classList.toggle(`deny-${k}`, !!op?.on && op.allow?.[k] === false);
   } catch { showStatus(null); }
 }
 status(); setInterval(status, 2000);
@@ -197,3 +197,52 @@ $("#hdNext").onclick = () => hdSend("next");
 $("#hdLoop").onclick = () => hdSend("loop", !hd?.loop);
 $("#hdClips").addEventListener("click", (e) => { const b = e.target.closest("[data-clip]"); if (b) hdSend("clip", Number(b.dataset.clip)); });
 hdPoll(); setInterval(hdPoll, 1000);
+
+// ---------- Auto switch (lib/autoswitch.js on the server) ----------
+let auto = null, armed = 0;
+async function autoPoll() {
+  try { auto = await api("/api/autoswitch"); } catch { auto = null; }
+  renderAuto();
+}
+function renderAuto() {
+  const card = $("#autoCard");
+  card.hidden = !auto?.ok || !sw?.online;
+  if (card.hidden) return;
+  const on = auto.on, st = auto.settings;
+  card.classList.toggle("on", on);
+  $("#autoToggle").setAttribute("aria-pressed", String(on));
+  $("#autoWord").textContent = on ? "Auto switch on" : Date.now() < armed ? "Tap again to start" : "Auto switch";
+  $("#autoToggle").classList.toggle("armed", !on && Date.now() < armed);
+  $("#autoStatus").textContent = auto.status || (on ? "Running" : "Off");
+  $("#autoNow").textContent = auto.section ? `${auto.section}${auto.leader ? ` · ${auto.leader}` : ""}` : on ? "No section from Backstage" : "";
+  if ($("#autoSet").hidden) return;
+  const ins = (sw?.inputs ?? []).filter((i) => i.bus && i.id >= 1 && i.id <= 40);
+  const name = (id) => ins.find((i) => i.id === id)?.long || ins.find((i) => i.id === id)?.short || `Input ${id}`;
+  set($("#autoInputs"), st.inputs.map((id, k) => `<select data-k="${k}" aria-label="Camera ${k + 1}">${ins.map((i) => `<option value="${i.id}"${i.id === id ? " selected" : ""}>${k + 1}: ${esc(i.long || i.short)}</option>`).join("")}</select>`).join(""));
+  set($("#autoWide"), st.inputs.filter((id) => id !== st.ptz).map((id) => `<option value="${id}"${id === st.wide ? " selected" : ""}>${esc(name(id))}</option>`).join(""));
+  for (const b of $("#autoTrans").children) b.classList.toggle("on", b.dataset.v === st.transition);
+  for (const b of $("#autoPace").children) b.classList.toggle("on", b.dataset.v === st.pace);
+  if (document.activeElement !== $("#autoHold")) $("#autoHold").value = String(st.holdSeconds);
+  set($("#autoPlan"), (auto.sections ?? []).length ? auto.sections.map((x) => `<div class="aprow${x.title === auto.section ? " now" : ""}"><span>${esc(x.title)}</span><span class="grow"></span>${x.leaders.length ? x.leaders.map((l) => `<span class="apl ${l.shot ? "ok" : "miss"}" title="${l.shot ? `Camera 1 goes to "${esc(l.shot)}"` : "No shot for them on camera 1: other cameras only"}">${l.shot ? "" : "! "}${esc(l.name)}</span>`).join("") : `<span class="sub">no leader: other cameras</span>`}</div>`).join("") : `<p class="sub">No order of service from Backstage yet.</p>`);
+}
+async function autoSave(patch) {
+  const r = await api("/api/autoswitch", { settings: { ...auto.settings, ...patch } });
+  if (!r.ok && r.error) note(r.error);
+  autoPoll();
+}
+$("#autoToggle").onclick = async () => {
+  if (auto?.on) { const r = await api("/api/autoswitch", { on: false }); if (!r.ok && r.error) note(r.error); return autoPoll(); }
+  // Two taps to start, so it isn't turned on by accident.
+  if (Date.now() > armed) { armed = Date.now() + 3000; renderAuto(); setTimeout(renderAuto, 3100); return; }
+  armed = 0;
+  const r = await api("/api/autoswitch", { on: true, from: "Switcher page" });
+  if (!r.ok && r.error) note(r.error);
+  autoPoll();
+};
+$("#autoMore").onclick = () => { const s = $("#autoSet"); s.hidden = !s.hidden; $("#autoMore").setAttribute("aria-expanded", String(!s.hidden)); $("#autoSet").querySelectorAll("[data-html]").forEach((e) => delete e.dataset.html); renderAuto(); };
+$("#autoInputs").onchange = (e) => { const k = +e.target.dataset.k; const inputs = [...auto.settings.inputs]; inputs[k] = +e.target.value; autoSave({ inputs, ...(k === 0 ? { ptz: +e.target.value } : {}) }); };
+$("#autoWide").onchange = (e) => autoSave({ wide: +e.target.value });
+$("#autoHold").onchange = (e) => autoSave({ holdSeconds: +e.target.value });
+$("#autoTrans").onclick = (e) => e.target.dataset.v && autoSave({ transition: e.target.dataset.v });
+$("#autoPace").onclick = (e) => e.target.dataset.v && autoSave({ pace: e.target.dataset.v });
+autoPoll(); setInterval(autoPoll, 1000);

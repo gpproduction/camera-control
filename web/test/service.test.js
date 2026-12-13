@@ -155,6 +155,23 @@ test("log: a camera dropping and coming back is marked; the start isn't", async 
   assert.ok(fs.existsSync(path.join(dir, "log.json")) || await until(() => fs.existsSync(path.join(dir, "log.json")), 2000), "kept on disk beside the config");
 });
 
+// Auto switch (Dec 13): off until turned on; a hand switch makes it hold; off again on request.
+test("auto switch: on, holds after a hand switch, off", async () => {
+  let st = await get("/api/autoswitch");
+  assert.equal(st.on, false, "off until someone turns it on");
+  assert.ok(Array.isArray(st.sections));
+  assert.ok(await until(async () => (await get("/api/state")).atem?.online, 8000), "ATEM connected");
+  const r = await post("/api/autoswitch", { on: true, from: "test" });
+  assert.equal(r.on, true, JSON.stringify(r));
+  assert.equal((await get("/api/state")).autoSwitch.on, true);
+  await post("/api/switcher", { cmd: "program", source: 3 });
+  assert.ok(await until(async () => /Holding/.test((await get("/api/autoswitch")).status), 3000), "a hand switch makes it wait");
+  st = await post("/api/autoswitch", { on: false });
+  assert.equal(st.on, false);
+  const s2 = await post("/api/autoswitch", { settings: { pace: "fast", transition: "auto", inputs: [1, 2, 3, 4], wide: 3 } });
+  assert.equal(s2.settings.pace, "fast"); assert.equal(s2.settings.wide, 3);
+});
+
 // Preset-only shots remember where the preset went, but only if the camera really moved (Dec 8: an
 // ignored preset left "Full Stage" remembering Podium's position, so it went nowhere).
 test("preset shot: an ignored preset isn't remembered; a real move is; relearn forgets", async () => {

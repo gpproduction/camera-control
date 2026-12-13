@@ -65,9 +65,11 @@ function mpill(label, state, word, tc, ticking) {
   const quiet = state === "idle" && word !== "PLAY"; // not running: just the name and a dot
   return `<span class="mpill ${state}" title="${esc(label)}: ${esc(word)}${time ? ` ${time}` : ""}"><i></i><span class="ml">${esc(short)}</span>${quiet ? "" : `<b>${esc(word)}</b>`}${time ? `<span class="tc">${time}</span>` : ""}</span>`;
 }
+let autoOn = null;
 function renderMedia() {
   const box = document.querySelector("#mediaPills"); if (!box) return;
   const m = media?.m, out = [];
+  if (autoOn) out.push(`<a class="mpill auto" href="switcher.html" title="Auto switch is running: ${esc(autoOn.status || "")}"><i></i><b>AUTO</b></a>`);
   const h = m?.hyperdeck;
   if (h?.enabled) {
     if (!h.connected) out.push(mpill("HyperDeck", "offline", "Offline"));
@@ -91,6 +93,7 @@ setInterval(renderMedia, 1000);
 
 export function showStatus(state) {
   checkBoot(state);
+  autoOn = state?.autoSwitch?.on ? state.autoSwitch : null;
   const pill = document.querySelector("#linkPill");
   if (!pill) return;
   if (state) { operatorTabs(state); renderFlow(state); }

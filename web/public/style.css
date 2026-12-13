@@ -787,3 +787,28 @@ details.helpbox > .help { margin-top: 6px; }
   .arate .iconbtn { width: 40px; height: 40px; }
 }
 .speedrow { display: flex; align-items: center; gap: 10px; } .speedrow input { flex: 1; } .speedrow b { min-width: 3.2em; text-align: right; font-weight: 600; }
+
+/* ---- Auto switch card (Switcher page, Dec 13) ---- */
+body.deny-autoswitch .op-autoswitch { display: none !important; }
+.autocard { margin-bottom: 10px; }
+.autohead { display: flex; align-items: center; gap: 14px; }
+.autotoggle { display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 18px; border-radius: 999px; background: var(--ctl); font-weight: 700; font-size: 14px; }
+.autotoggle i { width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--muted); }
+.autotoggle.armed { background: var(--warning); color: #000; } .autotoggle.armed i { box-shadow: inset 0 0 0 2px #000; }
+.autocard.on .autotoggle { background: var(--success); color: #000; } .autocard.on .autotoggle i { background: #000; box-shadow: none; animation: mpulse 1.6s ease-in-out infinite; }
+.autocard.on { box-shadow: inset 0 0 0 2px rgba(50,215,75,.45); }
+.autotext { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.autotext b { font-size: 14px; } .autotext .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.autoset { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 14px; }
+.autogrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px 18px; align-items: start; }
+.autogrid label, .autogrid > div { display: flex; flex-direction: column; gap: 6px; }
+.autoinputs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.autoplan { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.aprow { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; font-size: 13px; }
+.aprow.now { background: var(--raised); }
+.apl { padding: 2px 8px; border-radius: 999px; font-size: 12px; background: var(--ctl); }
+.apl.ok { box-shadow: inset 0 0 0 1px rgba(50,215,75,.5); }
+.apl.miss { color: var(--warning); box-shadow: inset 0 0 0 1px var(--warning); }
+.mpill.auto { text-decoration: none; color: var(--text); border-color: rgba(50,215,75,.6); background: rgba(50,215,75,.12); } .mpill.auto i { background: var(--success); } .mpill.auto b { color: var(--success); }
+@media (prefers-reduced-motion: reduce) { .autocard.on .autotoggle i { animation: none; } }
+.autoset > .tlabel { display: block; margin-top: 16px; }
