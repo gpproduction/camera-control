@@ -111,6 +111,7 @@ test("joystick stops by itself if the page goes quiet", async () => {
 test("tracking on and off use the settings call, not the menu command (which shows on SDI)", async () => {
   assert.equal((await post("/api/cam/cam1/tracking", { on: true })).ok, true);
   assert.equal(cam.track.trackMode, "tracking");
+  assert.equal(cam.track.lossPosition, "now", "losing the person keeps the camera where it is (Dec 13)");
   assert.equal((await post("/api/cam/cam1/tracking", { on: false })).ok, true);
   assert.equal(cam.track.trackMode, "off");
   assert.equal(cam.cgiUsed ?? 0, 0, "no menu command");

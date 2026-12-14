@@ -186,13 +186,19 @@ async function setTrackSettings(l, b, { remember = true } = {}) {
     boundingBoxes: ["off", "select-target", "multi-target"],
     trackMode: ["tracking", "autoframe", "off"],
     trackingSensitivity: ["low", "medium", "high"],
+    lossPosition: ["now", "home"],
   };
   const change = {};
-  for (const [k, v] of Object.entries(b || {})) if (allowed[k]?.includes(v)) change[k] = v;
+  for (const [k, v] of Object.entries(b || {})) if (allowed[k]?.includes(v) || (k === "lossPosition" && /^\d{1,3}$/.test(String(v)))) change[k] = String(v);
   if (!Object.keys(change).length) return { ok: false, error: "Nothing to change." };
   const now = await cameraRequest(l.cam.host, "/api/v1/control/track", l.login, { port: l.cam.httpPort ?? 80 });
   if (now.status !== 200) return { ok: false, error: `Camera answered ${now.status} reading its tracking settings.` };
   let current; try { current = JSON.parse(now.body.toString("utf8")); } catch { return { ok: false, error: "Camera's answer wasn't JSON." }; }
+  // Target lost → stay where it is (Dec 13: it was "0", preset 0, so when Pastor Josh walked off after
+  // the Message the camera turned away from the stage on air). Put back whenever tracking starts,
+  // unless the camera has its own choice in config (cam.lossPosition).
+  const lossWant = l.cam.lossPosition ?? "now";
+  if (change.trackMode && change.trackMode !== "off" && !("lossPosition" in change) && current.lossPosition !== lossWant) change.lossPosition = lossWant;
   const next = { ...current, ...change };
   const r = await cameraRequest(l.cam.host, "/api/v1/control/track", l.login, { port: l.cam.httpPort ?? 80, method: "POST", json: next });
   note(`${l.cam.name}: tracking settings ${JSON.stringify(change)} → ${r.status}`);

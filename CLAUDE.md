@@ -274,6 +274,11 @@ One camera today; more may be added, so keep camera config a list.
     Podium's position. Real cause: `settle` returned before the camera started moving (a preset recall starts ~0.5 s later), so `at` was where it already was. Now: wait up to 2.5 s for it to leave, then settle; keep only if it moved; tracking off first).
     `POST shot/relearn {name}` forgets `at` so the next Go uses the preset again.
     Tracking's `lossPosition` (target lost → go to a preset) may do the same.
+    **Dec 13: lossPosition was "0" (preset 0)**: when Pastor Josh walked off after the Message the camera
+    lost him for 6 s (lossTime) and turned to preset 0, away from the stage ("like it was going to sleep").
+    Now set to **"now"** (stay where it is; same value startPosition/stopPosition use), and setTrackSettings
+    puts it back whenever tracking starts (`cam.lossPosition` in config overrides). `track-settings` accepts
+    `lossPosition` now / home / a preset number.
   - **Follow keeps the shot's framing** with trackingZoomLevel **dynamic** (PTZOptics: "tracking
     while allowing manual zoom control") + composition top. **Tilt Lock only when needed**
     (`followKeeping` in finder.js, Dec 4 per user): follow without it, look after 2.5 s, and if the
