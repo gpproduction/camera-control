@@ -735,6 +735,7 @@ const routes = {
     if (b.person && typeof b.person === "object") {
       shot.person = { id: String(b.person.id ?? "").replace(/\D/g, "").slice(0, 20), position: String(b.person.position ?? "").slice(0, 60) };
       if (okPhoto(b.person.photo)) shot.person.photo = b.person.photo;
+      if (currentPlanId()) shot.plan = currentPlanId(); // cleared when the next plan loads
     }
     l.cam.shots = l.cam.shots.filter((x) => x !== mine).concat(shot);
     saveConfig();
@@ -1076,7 +1077,8 @@ const routes = {
     // uses the same preset (recalled once, then kept as a position, like any preset-only shot).
     const p = spot.position ?? spot.at;
     const shot = { name, ...(p ? { position: { pan: int16(p.pan), tilt: int16(p.tilt), zoom: Math.max(0, Math.round(Number(p.zoom) || 0)) } } : { preset: spot.preset }), ...(spot.name ? { standIn: spot.name } : {}),
-      person: { id: personId, position: String(b.positions ?? "").slice(0, 60), ...(okPhoto(b.photo) ? { photo: b.photo } : {}) } };
+      person: { id: personId, position: String(b.positions ?? "").slice(0, 60), ...(okPhoto(b.photo) ? { photo: b.photo } : {}) },
+      ...(currentPlanId() ? { plan: currentPlanId() } : {}) };
     l.cam.shots = l.cam.shots.filter((x) => x.person?.id !== personId && x.name.toLowerCase() !== name.toLowerCase()).concat(shot);
     saveConfig();
     note(spot.name ? `${l.cam.name}: ${name} will use the "${spot.name}" spot until they're seen there` : `${l.cam.name}: saved ${name}'s shot where the camera points`);
@@ -1390,6 +1392,33 @@ async function refreshWeek() {
     }
   } catch (e) { out.error = e.message; }
   week = out;
+  checkPlanPeople();
+}
+// The plan people's shots belong to: Backstage's (it moves on once the service is over); without
+// Backstage, Planning Center's next plan. Never guessed while Backstage hasn't answered yet, so a
+// restart can't clear today's people.
+function currentPlanId() {
+  if (backstage.url) { const id = backstage.summary()?.plan?.id; return id ? String(id) : null; }
+  return week.plan?.id && !week.error ? String(week.plan.id) : null;
+}
+function checkPlanPeople() { const id = currentPlanId(); if (id) clearOtherPlansPeople(id); }
+setInterval(checkPlanPeople, 15_000).unref();
+// People's shots are for one plan only (Dec 16, user: "I don't want to remember people week to week
+// since it tracks based on clothing"). When the next plan loads (Backstage moves on after the service),
+// every person shot saved for another plan goes, with its look. Place shots (Podium, Full Stage) stay.
+// Shots saved before this existed carry no plan and count as another plan's.
+function clearOtherPlansPeople(planId) {
+  const gone = [];
+  for (const l of live.values()) {
+    const keep = l.cam.shots.filter((s) => !s.person || String(s.plan ?? "") === planId);
+    if (keep.length === l.cam.shots.length) continue;
+    gone.push(...l.cam.shots.filter((s) => !keep.includes(s)).map((s) => s.name));
+    l.cam.shots = keep;
+    if (l.following && !keep.some((s) => s.name === l.following)) l.following = null;
+  }
+  if (!gone.length) return;
+  saveConfig();
+  note(`This week: new plan, so last plan's people were cleared (${gone.length}: ${gone.join(", ")})`);
 }
 function weekSummary() {
   if (!pcoSet && !backstage.url) return null;

@@ -172,6 +172,29 @@ test("auto switch: on, holds after a hand switch, off", async () => {
   assert.equal(s2.settings.pace, "fast"); assert.equal(s2.settings.wide, 3);
 });
 
+// People's shots last one plan (Dec 16): when Backstage moves to the next plan they go; places stay.
+test("this week: the next plan clears last plan's person shots, keeps place shots", async () => {
+  await post("/api/week/refresh");
+  const put = (name, person) => post("/api/cam/cam1/shot/put", { name, position: { pan: 10, tilt: 5, zoom: 100 }, scanned: true, ...(person ? { person: { id: person } } : {}) });
+  assert.equal((await put("Plan Person", "1")).ok, true);
+  assert.equal((await put("Plan Place")).ok, true);
+  let names = (await get("/api/state")).cameras[0].shots.map((s) => s.name);
+  assert.ok(names.includes("Plan Person") && names.includes("Plan Place"));
+  await post("/api/week/refresh"); // same plan: nothing goes
+  names = (await get("/api/state")).cameras[0].shots.map((s) => s.name);
+  assert.ok(names.includes("Plan Person"), "kept within the same plan");
+  const old = dash.plan.id;
+  dash.plan.id = "901"; // Backstage moved on after the service
+  try {
+    await wait(2500); // Camera Control polls Backstage
+    await post("/api/week/refresh");
+    names = (await get("/api/state")).cameras[0].shots.map((s) => s.name);
+    assert.ok(!names.includes("Plan Person"), `person shot cleared (${names})`);
+    assert.ok(names.includes("Plan Place"), "place shot kept");
+    assert.ok((await get("/api/state")).log.some((e) => /last plan's people were cleared/.test(e.s)));
+  } finally { dash.plan.id = old; await wait(2500); await post("/api/week/refresh"); }
+});
+
 // Preset-only shots remember where the preset went, but only if the camera really moved (Dec 8: an
 // ignored preset left "Full Stage" remembering Podium's position, so it went nowhere).
 test("preset shot: an ignored preset isn't remembered; a real move is; relearn forgets", async () => {

@@ -71,6 +71,12 @@ Nicoloff had no PTZ shots (worship → other cameras only); Sumer Smith and Josh
   speakers first). Confirmation doesn't matter: only declined people are left out. Scheduled people with no
   shot show as flagged tiles. Someone not at soundcheck gets a **stand-in spot** (`shot/standin`,
   e.g. Podium); the first Follow there learns their look (`shot/look`).
+- **People's shots last one plan** (Dec 16, user: "I don't want to remember people week-to-week since it
+  tracks based on clothing"): a person shot (`s.person`, from Stage Scan / soundcheck / stand-in) is stamped
+  with the plan it was saved for (`s.plan` = `currentPlanId()`: Backstage's plan id, or PCO's next plan when
+  Backstage isn't set up; never guessed before Backstage answers). `checkPlanPeople` (every 15 s and after each
+  week refresh) removes person shots of any other plan, look included; place shots stay. Unstamped (older)
+  person shots count as another plan's. Logged "This week: new plan, so last plan's people were cleared".
 - **Soundcheck page** (`public/phone.html`): Stage Scan on a phone: this week's people, scan once,
   tap Find + tap the person, the shot is framed close (frameOn) and saved with photo and look.
 - **Look (Dec 5, "Studio")**: the user chose a neutral MxU-like style over an Apple/blue one (mockups:
