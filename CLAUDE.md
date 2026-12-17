@@ -313,7 +313,11 @@ One camera today; more may be added, so keep camera config a list.
   → the slow move, tap while moving → stop; any other camera move also cancels it (MOVES wrapper clears
   `l.moving`). `POST move/save` (needs `allow.saveShots`) / `move/go` (in MOVES: live guard, auto-switch
   hold) / `move/stop`. Fake camera gained `cam.goal` (absolute moves at the commanded step speed when
-  `cam.motion`). **Not yet run on the real camera.** The Dec 4 work stays on `moving-shots` for reference: The work is
+  `cam.motion`). **Verified on the real camera Dec 16** (~9:13 pm, off Program; an operator was in the
+  booth — their Podium recall cancelled the first try exactly as designed, logged "stopped by hand"):
+  cue landed exactly on `from`; the run panned 250 counts in ~9.5 s at a steady ~27 counts/s (so speed 1
+  is ~27/s at zoom ~14000, vs 22.5 zoomed out Dec 4; estimates run ~15% long), tilt held, landed on the
+  pan target exactly and the zoom 38 counts past its target (within the 300-count nearPos band). The Dec 4 work stays on `moving-shots` for reference: The work is
   on the `moving-shots` branch (`web/lib/glide.js`). Findings worth keeping, measured on the real
   camera: pan step 1 ≈ 22.5 counts/s (≈1.6°/s), step 3 ≈ 37; tilt step 1 ≈ 21; zoom step 0 ≈ 815
   counts/s; right/up raise pan/tilt, so slow pans/zooms need "creeping" (absolute moves to a point
