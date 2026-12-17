@@ -1,0 +1,13 @@
+#!/bin/bash
+# Builds the menu-bar app on this Mac (build-menubar.sh) and opens it. Run it again any time
+# to rebuild. Output goes to web/camera-control.log.
+MAC="$(cd "$(dirname "$0")/../../.." && pwd)"
+LOG="$MAC/../web/camera-control.log"
+APP="$HOME/Applications/Camera Control Server.app"
+echo "$(date '+%-m/%-d/%Y, %-I:%M:%S %p')  [installer] building the menu-bar app" >> "$LOG"
+if "$MAC/build-menubar.sh" >> "$LOG" 2>&1; then
+  /usr/bin/open "$APP"
+  /usr/bin/osascript -e 'display notification "Look for the camera in the menu bar." with title "Camera Control Server installed"' >/dev/null 2>&1 || true
+else
+  /usr/bin/osascript -e 'display alert "Camera Control Server couldn'"'"'t be built" message "See web/camera-control.log in the camera-control folder."' >/dev/null 2>&1
+fi

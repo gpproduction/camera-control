@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Match Color · Camera Control</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#111112">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="matchwin">
+<div class="pagetitle"><h1>Match Color</h1><span id="camName" class="pill">…</span></div>
+
+<main class="matchpage">
+  <p class="purpose">Makes the PTZ look like your Canon cameras. Aim both at the stage under the service lights and grab a picture of the ATEM multiview from OBS.
+    <b>Click</b> the <b class="ref">Canon</b>'s tile, then the <b class="ptz">PTZ</b>'s tile, and press <b>Match</b>. It compares the whole pictures, leaving out blown-out and black parts.
+    Biggest and best: PTZ on Program and the Canon on Preview. Or <b>drag</b> a box on a gray card in each (white paper blows out, so it can't be measured).</p>
+
+  <div class="matchgrid">
+    <div class="leftcol">
+    <section class="step picstep">
+      <div class="row">
+        <select id="source" aria-label="OBS source"></select>
+        <select id="layout" aria-label="What the picture is">
+          <option value="multiview">ATEM multiview</option>
+          <option value="single">One camera (program feed)</option>
+        </select>
+        <button id="grab">Grab picture</button>
+        <label class="check nomargin"><span>Keep grabbing</span><input type="checkbox" id="keep"></label>
+        <span id="grabState" class="muted nomargin"></span>
+        <span id="obsState" class="muted nomargin"></span>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <span class="muted nomargin">Click a tile, or drag a box, for:</span>
+        <div class="seg" id="drawWhich" role="group" aria-label="Which box to draw">
+          <button data-which="ref" class="on">Canon</button>
+          <button data-which="ptz">PTZ</button>
+        </div>
+      </div>
+      <p id="boxWarn" class="warn" hidden></p>
+      <div class="canvaswrap"><canvas id="pic" width="1280" height="720"></canvas><p id="picHint" class="muted">Press Grab picture.</p></div>
+    </section>
+    <section class="step lookstep">
+        <h2>Looks</h2>
+        <form id="lookForm" class="row">
+          <input id="lookName" placeholder="Name, e.g. Sunday morning" maxlength="40" autocomplete="off">
+          <button>Save look</button>
+        </form>
+        <ul id="looks" class="looks"></ul>
+        <p class="muted small">A look saves the PTZ's picture settings, to put back with one press when the lights change.</p>
+      </section>
+    </div>
+
+    <div class="side">
+      <section class="step">
+        <h2>Compare</h2>
+        <div class="swatches">
+          <div><div id="swRef" class="sw"></div><span class="ref">Canon</span></div>
+          <div><div id="swPtz" class="sw"></div><span class="ptz">PTZ</span></div>
+        </div>
+        <table class="cmp">
+          <tr><td>Warmth</td><td id="cWarm">–</td></tr>
+          <tr><td>Tint</td><td id="cTint">–</td></tr>
+          <tr><td>Brightness</td><td id="cLum">–</td></tr>
+          <tr><td>Saturation</td><td id="cSat">–</td></tr>
+          <tr><td>Difference</td><td id="cScore">–</td></tr>
+        </table>
+        <label class="check spread"><span>Hold the Canon numbers (for grabbing one camera at a time)</span><input type="checkbox" id="hold"></label>
+        <div class="row">
+          <button id="match" class="go">Match</button>
+          <button id="stopMatch" class="ghost" hidden>Stop</button>
+          <button id="undo" class="ghost" hidden>Undo</button>
+          <span id="matchState" class="muted nomargin"></span>
+        </div>
+        <p class="muted small">Match switches the PTZ to Kelvin white balance and adjusts its Kelvin, red/blue fine tuning, saturation and brightness, checking new pictures after each change (about two minutes). If it can't get closer, it puts the PTZ back.</p>
+      </section>
+
+      <section class="step">
+        <h2>PTZ picture</h2>
+        <label class="field">White balance
+          <select id="wb">
+            <option value="var">Kelvin (VAR)</option><option value="auto">Auto</option><option value="indoor">Indoor (3200K)</option>
+            <option value="outdoor">Outdoor (5600K)</option><option value="onepush">One Push</option><option value="manual">Manual</option>
+          </select></label>
+        <div class="slider"><span>Kelvin</span><input id="kelvin" type="range" min="2500" max="8000" step="100"><b id="kelvinV"></b></div>
+        <div class="slider"><span>Red</span><input id="rTune" type="range" min="-10" max="10" step="1"><b id="rTuneV"></b></div>
+        <div class="slider"><span>Blue</span><input id="bTune" type="range" min="-10" max="10" step="1"><b id="bTuneV"></b></div>
+        <div class="slider"><span>Saturation</span><input id="saturation" type="range" min="0" max="14" step="1"><b id="saturationV"></b></div>
+        <div class="slider"><span>Hue</span><input id="hue" type="range" min="0" max="14" step="1"><b id="hueV"></b></div>
+        <div class="slider"><span>Brightness</span><input id="brightness" type="range" min="0" max="14" step="1"><b id="brightnessV"></b></div>
+        <p class="muted small">Kelvin and Red/Blue only apply in Kelvin (VAR) mode. Brightness works with the camera's auto exposure.</p>
+      </section>
+
+
+    </div>
+  </div>
+</main>
+
+<script src="match.js" type="module"></script>
+</body>
+</html>
