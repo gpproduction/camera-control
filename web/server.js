@@ -349,6 +349,53 @@ function nudgeSize(l, zoom) {
   const pcd = cal?.panCpd ?? 14.4, tcd = cal?.tiltCpd ?? 14.4;
   return { pan: Math.max(1, Math.round(hfov * 0.025 * pcd)), tilt: Math.max(1, Math.round(hfov * 9 / 16 * 0.04 * tcd)) };
 }
+// ---------- Moving shots (Dec 16, user: "build back in the shot … from one position to another; use the
+// camera's slowest speed option so it's not jittery") ----------
+// The Dec 4 version steered every axis on a schedule and crept with zoom-to steps; on camera that looked
+// jittery. This one lets the camera do the move itself: an absolute pan/tilt move at its slowest speed
+// steps (1 = ~22 counts/s ≈ 1.6°/s, measured Dec 4) and the zoom at its slowest speed (0, ~675–815
+// counts/s), stopped when it gets there. Tap once: go to the start (a normal move, off air ideally).
+// Tap again at the start: the slow move. Tap while moving: stop.
+const MOVE_RATE = { 1: 22, 2: 29, 3: 37 }; // pan/tilt counts per second at speed steps 1–3 (Dec 4 measurements; 2 between)
+const moveSpeed = (s) => Math.max(1, Math.min(3, Math.round(Number(s.speed) || 1)));
+function moveSeconds(s) {
+  if (!s.from || !s.to) return null;
+  const r = MOVE_RATE[moveSpeed(s)];
+  const pt = Math.max(Math.abs(s.to.pan - s.from.pan), Math.abs(s.to.tilt - s.from.tilt)) / r;
+  const z = Math.abs((s.to.zoom ?? 0) - (s.from.zoom ?? 0)) / 675;
+  return Math.max(1, Math.round(Math.max(pt, z)));
+}
+const nearPos = (a, b) => a && b && Math.abs(a.pan - b.pan) <= 40 && Math.abs(a.tilt - b.tilt) <= 40 && Math.abs((a.zoom ?? 0) - (b.zoom ?? 0)) <= 300;
+function stopMove(l, why) {
+  if (!l.moving) return;
+  l.moving = null;
+  l.visca.stop(); l.visca.zoomStep(0);
+  if (why) note(`${l.cam.name}: moving shot stopped (${why})`);
+}
+async function runMove(l, s, my) {
+  const sp = moveSpeed(s), to = s.to, gone = () => l.easeId !== my || !l.moving;
+  l.moving = { name: s.name, phase: "moving" };
+  note(`${l.cam.name}: moving shot "${s.name}" (speed ${sp}, about ${moveSeconds(s)} s)`);
+  const here = await l.visca.position();
+  l.visca.goTo({ pan: int16(to.pan), tilt: int16(to.tilt), zoom: null }, { pan: sp, tilt: sp });
+  const dz = (to.zoom ?? here?.zoom ?? 0) - (here?.zoom ?? 0);
+  const zdir = Math.abs(dz) > 40 ? Math.sign(dz) : 0;
+  if (zdir) l.visca.zoomStep(zdir, 0);
+  let zooming = !!zdir;
+  const until = Date.now() + (moveSeconds(s) * 1.8 + 10) * 1000;
+  while (Date.now() < until) {
+    await new Promise((r) => setTimeout(r, 100));
+    if (gone()) { if (zooming) l.visca.zoomStep(0); return; }
+    const p = await l.visca.position();
+    if (!p) continue;
+    // Stop the zoom just short (~0.1 s at speed 0) so it doesn't run past.
+    if (zooming && (to.zoom - p.zoom) * zdir <= 70) { l.visca.zoomStep(0); zooming = false; }
+    if (!zooming && Math.abs(p.pan - to.pan) <= 2 && Math.abs(p.tilt - to.tilt) <= 2) break;
+  }
+  if (zooming) l.visca.zoomStep(0);
+  if (l.moving?.name === s.name) l.moving = null;
+}
+
 function goToPosition(l, p, fast = false) {
   const speed = fast === "smooth" ? { pan: 0x04, tilt: 0x03 } : fast ? { pan: 0x18, tilt: 0x14 } : { pan: 0x10, tilt: 0x0e };
   l.visca.goTo({ pan: int16(p.pan), tilt: int16(p.tilt), zoom: p.zoom == null ? null : Math.max(0, Math.min(0x7fff, Math.round(p.zoom))) }, speed);
@@ -404,7 +451,9 @@ async function readBody(req) {
 }
 const publicCam = (l) => ({
   id: l.cam.id, name: l.cam.name, host: l.cam.host, online: l.visca.online,
-  tracking: l.tracking, shots: l.cam.shots.map((s) => ({ name: s.name, preset: s.preset, position: s.position ?? s.at ?? null, scanned: !!s.scanned, kind: s.kind ?? "one", members: s.members ?? null, person: s.person ?? null, look: s.look ?? null, size: s.size ?? null, thumb: s.thumbAt ?? null, standIn: s.standIn ?? null })),
+  tracking: l.tracking, shots: l.cam.shots.map((s) => ({ name: s.name, preset: s.preset, position: s.position ?? s.at ?? null, scanned: !!s.scanned, kind: s.kind ?? "one", members: s.members ?? null, person: s.person ?? null, look: s.look ?? null, size: s.size ?? null, thumb: s.thumbAt ?? null, standIn: s.standIn ?? null,
+    ...(s.kind === "move" ? { from: s.from, to: s.to, speed: moveSpeed(s), seconds: moveSeconds(s) } : {}) })),
+  moving: l.moving ? { name: l.moving.name, phase: l.moving.phase } : null,
   hasLogin: !!l.login?.user, video: !!l.video, calibration: l.cam.calibration ?? null,
   atemInput: l.cam.atemInput ?? null, live: onLive(l), preview: onPreview(l), tally: l.cam.tally !== false,
   liveGuard: l.cam.liveGuard !== false,
@@ -492,7 +541,7 @@ const routes = {
     if (v) l.zoomTimer = setTimeout(() => l.visca.zoom(0), 600);
     return { ok: true };
   },
-  "POST /api/cam/:id/stop": (l) => { clearInterval(l.creep?.timer); l.creep = null; l.visca.stop(); l.visca.zoom(0); return { ok: true }; },
+  "POST /api/cam/:id/stop": (l) => { clearInterval(l.creep?.timer); l.creep = null; l.moving = null; l.visca.stop(); l.visca.zoom(0); return { ok: true }; },
   "POST /api/cam/:id/home": (l) => { l.visca.home(); return { ok: true }; },
   "POST /api/cam/:id/focus": (l) => { l.visca.focusOnce(); return { ok: true }; },
 
@@ -775,6 +824,41 @@ const routes = {
     note(`${l.cam.name}: saved shot "${s.name}" as preset ${s.preset}`);
     return { ok: true, shot: s };
   },
+  "POST /api/cam/:id/move/save": async (l, b) => {
+    const name = String(b.name || "").trim().slice(0, 40);
+    if (!name) return { ok: false, error: "Give the moving shot a name." };
+    const pos = (p) => p && Number.isFinite(Number(p.pan)) && Number.isFinite(Number(p.tilt)) ? { pan: int16(p.pan), tilt: int16(p.tilt), zoom: Math.max(0, Math.min(0x7fff, Math.round(Number(p.zoom) || 0))) } : null;
+    const from = pos(b.from), to = pos(b.to);
+    if (!from || !to) return { ok: false, error: "Set the start and the end first." };
+    if (nearPos(from, to) && Math.abs(from.pan - to.pan) + Math.abs(from.tilt - to.tilt) + Math.abs(from.zoom - to.zoom) < 10) return { ok: false, error: "The start and the end are the same place." };
+    const old = l.cam.shots.find((x) => x.name.toLowerCase() === name.toLowerCase());
+    if (old && old.kind !== "move") return { ok: false, error: `There's already a shot called "${name}".` };
+    const shot = { name, kind: "move", from, to, speed: moveSpeed({ speed: b.speed }) };
+    l.cam.shots = old ? l.cam.shots.map((x) => (x === old ? shot : x)) : l.cam.shots.concat(shot);
+    saveConfig();
+    const here = await l.visca.position();
+    if (nearPos(here, to)) await captureThumb(l, shot); // the picture where it ends
+    note(`${l.cam.name}: moving shot "${name}" saved (speed ${shot.speed}, about ${moveSeconds(shot)} s)`);
+    return { ok: true, shot: { ...shot, seconds: moveSeconds(shot) } };
+  },
+  // One button: not at the start → go to the start; at the start → the slow move; moving → stop.
+  "POST /api/cam/:id/move/go": async (l, b) => {
+    const s = l.cam.shots.find((x) => x.name === b.name && x.kind === "move");
+    if (!s) return { ok: false, error: "No such moving shot." };
+    if (l.moving?.name === s.name && !b.restart) { stopMove(l, "stopped by hand"); return { ok: true, did: "stop" }; }
+    const my = l.easeId;
+    if (l.tracking) await setTracking(l, false);
+    const here = await l.visca.position();
+    if (!nearPos(here, s.from) || b.cue) {
+      l.moving = { name: s.name, phase: "cueing" };
+      await moveTo(l, s.from).catch(() => {});
+      if (l.moving?.name === s.name && l.easeId === my) l.moving = null;
+      return { ok: true, did: "cue" };
+    }
+    runMove(l, s, my).catch((e) => { l.moving = null; note(`${l.cam.name}: moving shot "${s.name}" failed (${e.message})`); });
+    return { ok: true, did: "run", seconds: moveSeconds(s) };
+  },
+  "POST /api/cam/:id/move/stop": (l) => { const was = !!l.moving; stopMove(l, "stop"); return { ok: true, was }; },
   "POST /api/cam/:id/shot/delete": (l, b) => {
     l.cam.shots = l.cam.shots.filter((x) => x.name !== b.name);
     try { fs.unlinkSync(thumbFile(l, String(b.name))); } catch {}
@@ -1255,7 +1339,7 @@ const routes = {
 // says so (allowLive: true, which the page asks for with a confirm), or has turned the Live
 // warning off for that camera (liveGuard: false, the checkbox under the joystick).
 // Changing a Live camera's colour shows too, so it follows the same rule.
-const MOVES = new Set(["drive", "zoom", "home", "goto", "ease-pan", "zoom-end", "shot/recall", "color", "look/apply", "follow-here", "request", "nudge", "exposure"]);
+const MOVES = new Set(["drive", "zoom", "home", "goto", "ease-pan", "zoom-end", "shot/recall", "color", "look/apply", "follow-here", "request", "nudge", "exposure", "move/go"]);
 for (const key of Object.keys(routes)) {
   const what = key.replace("POST /api/cam/:id/", "");
   const moves = key.startsWith("POST /api/cam/:id/") && (MOVES.has(what) || what === "tracking");
@@ -1263,6 +1347,7 @@ for (const key of Object.keys(routes)) {
   const fn = routes[key];
   routes[key] = (l, b, req) => {
     if (what !== "ease-pan") l.easeId = (l.easeId ?? 0) + 1; // any other move stops an eased pan
+    if (what !== "move/go" && l.moving) l.moving = null; // and a moving shot (the camera takes the new move)
     const starts = what !== "tracking" || b.on; // turning tracking off never moves anything
     if (starts && !b.fromAuto && l.cam.atemInput === autoSettings().ptz && !(what === "drive" && !b.pan && !b.tilt) && !(what === "zoom" && !b.v)) autoSwitch.manual("ptz");
     if (starts && onLive(l) && l.cam.liveGuard !== false && !b.allowLive && !(what === "drive" && !b.pan && !b.tilt) && !(what === "zoom" && !b.v)) {
@@ -1409,14 +1494,18 @@ setInterval(checkPlanPeople, 15_000).unref();
 // Shots saved before this existed carry no plan and count as another plan's.
 function clearOtherPlansPeople(planId) {
   const gone = [];
+  let adopted = 0;
   for (const l of live.values()) {
-    const keep = l.cam.shots.filter((s) => !s.person || String(s.plan ?? "") === planId);
+    // A person shot with no stamp was saved while the plan wasn't known yet (PCO or Backstage
+    // still answering): it belongs to the plan that's current now, so stamp it, don't delete it.
+    for (const s of l.cam.shots) if (s.person && s.plan == null) { s.plan = planId; adopted++; }
+    const keep = l.cam.shots.filter((s) => !s.person || String(s.plan) === planId);
     if (keep.length === l.cam.shots.length) continue;
     gone.push(...l.cam.shots.filter((s) => !keep.includes(s)).map((s) => s.name));
     l.cam.shots = keep;
     if (l.following && !keep.some((s) => s.name === l.following)) l.following = null;
   }
-  if (!gone.length) return;
+  if (!gone.length) { if (adopted) saveConfig(); return; }
   saveConfig();
   note(`This week: new plan, so last plan's people were cleared (${gone.length}: ${gone.join(", ")})`);
 }
@@ -1500,7 +1589,7 @@ function operatorBlocks(method, key, req) {
   if (setup.includes(key)) return "Setup is locked in operator mode.";
   // Operate off (e.g. the switcher's computer): no camera moves, unless a camera page is allowed there.
   if (!a.operate && !a.scan && !a.match && key.startsWith("POST /api/cam/:id/")) return "Camera control is off in operator mode on this browser.";
-  if (!a.saveShots && ["POST /api/cam/:id/shot/save", "POST /api/cam/:id/shot/put", "POST /api/cam/:id/shot/standin", "POST /api/cam/:id/shot/order", "POST /api/cam/:id/shot/relearn"].includes(key)) return "Saving shots is off in operator mode.";
+  if (!a.saveShots && ["POST /api/cam/:id/shot/save", "POST /api/cam/:id/shot/put", "POST /api/cam/:id/shot/standin", "POST /api/cam/:id/shot/order", "POST /api/cam/:id/shot/relearn", "POST /api/cam/:id/move/save"].includes(key)) return "Saving shots is off in operator mode.";
   if (!a.deleteShots && key === "POST /api/cam/:id/shot/delete") return "Deleting shots is off in operator mode.";
   if (!a.liveWarning && key === "POST /api/cam/:id/live-guard") return "The Live warning can't be changed in operator mode.";
   if (!a.match && ["POST /api/cam/:id/color", "POST /api/cam/:id/look/save", "POST /api/cam/:id/look/delete"].includes(key)) return "Match Color is off in operator mode.";

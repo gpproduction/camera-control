@@ -45,6 +45,7 @@
     <form id="saveShot" class="saveshot">
       <input id="shotName" placeholder="Name this shot" maxlength="40" autocomplete="off" aria-label="Shot name">
       <button type="submit" class="primary sm">Save shot</button>
+      <button type="button" id="moveNew" class="sm" title="A slow move from one position to another, at the camera's slowest speed">Moving shot</button>
     </form>
   </div>
   <div id="places" class="places"></div>
@@ -142,6 +143,17 @@
   <p class="label spotor">Or their spot</p>
   <div id="spotList" class="spotgrid"></div>
   <div class="dlgfoot"><button id="spotCancel" class="pillbtn">Cancel</button></div>
+</dialog>
+<dialog id="moveDlg" class="dlg movedlg">
+  <h3>Moving shot</h3>
+  <p class="sub">A slow, steady move from one position to another, made by the camera itself at its slowest speeds. Aim the camera with the joystick or controls, then set each end.</p>
+  <div class="mvrow"><b>Start</b><span id="mvFromText" class="sub">Not set</span><button id="mvFrom" type="button" class="sm">Use where it is now</button></div>
+  <div class="mvrow"><b>End</b><span id="mvToText" class="sub">Not set</span><button id="mvTo" type="button" class="sm">Use where it is now</button></div>
+  <div class="mvrow"><b>Speed</b><div class="seg" id="mvSpeed" role="group" aria-label="Speed"><button type="button" data-v="1">Slowest</button><button type="button" data-v="2">Slower</button><button type="button" data-v="3">Slow</button></div><span id="mvEst" class="sub"></span></div>
+  <div class="mvrow"><b>Name</b><input id="mvName" maxlength="40" placeholder="Push in on the band" autocomplete="off"></div>
+  <p id="mvMsg" class="sub warnline"></p>
+  <p class="sub">On the Camera Control page: tap the shot to go to its start (off air), tap it again to make the move, tap once more to stop.</p>
+  <div class="dlgfoot"><button id="mvCancel" type="button">Cancel</button><button id="mvSave" type="button" class="primary" disabled>Save moving shot</button></div>
 </dialog>
 <dialog id="joyDlg" class="dlg joydlg">
   <h3>Joystick</h3>

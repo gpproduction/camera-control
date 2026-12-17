@@ -75,8 +75,9 @@ Nicoloff had no PTZ shots (worship → other cameras only); Sumer Smith and Josh
   tracks based on clothing"): a person shot (`s.person`, from Stage Scan / soundcheck / stand-in) is stamped
   with the plan it was saved for (`s.plan` = `currentPlanId()`: Backstage's plan id, or PCO's next plan when
   Backstage isn't set up; never guessed before Backstage answers). `checkPlanPeople` (every 15 s and after each
-  week refresh) removes person shots of any other plan, look included; place shots stay. Unstamped (older)
-  person shots count as another plan's. Logged "This week: new plan, so last plan's people were cleared".
+  week refresh) removes person shots of any other plan, look included; place shots stay. An unstamped person
+  shot (saved while the plan wasn't known yet, e.g. right after a restart with PCO still answering) is
+  **adopted** into the current plan at the next check, not deleted (Dec 16 fix: it used to be cleared). Logged "This week: new plan, so last plan's people were cleared".
 - **Soundcheck page** (`public/phone.html`): Stage Scan on a phone: this week's people, scan once,
   tap Find + tap the person, the shot is framed close (frameOn) and saved with photo and look.
 - **Look (Dec 5, "Studio")**: the user chose a neutral MxU-like style over an Apple/blue one (mockups:
@@ -302,8 +303,17 @@ One camera today; more may be added, so keep camera config a list.
     keeps VISCA up; on wake the camera restarts (drops the TCP connection, back in ~5–30 s) and ends at
     home (pan/tilt 0). Schedule `config.powerSchedule` (default wake Sundays 07:00, Mac's clock;
     never sleeps a camera on Program). Not on Operate (user's request).
-- **Moving shots** (position 1 → 2 over a set time) were built Dec 4 and **removed from the app
-  the same night at the user's request** ("not stable enough yet for my operators"). The work is
+- **Moving shots, 2nd try (Dec 16, user: "build back in the shot … go from one position to another. use
+  the camera's slowest speed option so it's not jittery")**: unlike Dec 4's glide.js (schedule + creep,
+  jittery), the camera makes the move itself: one absolute pan/tilt move at speed step 1–3 (`MOVE_RATE`
+  22/29/37 counts/s, Dec 4 measurements) and the zoom at its slowest variable speed (step 0), stopped ~70
+  counts short by a 100 ms watch loop. Saved as `kind:"move"` shots (`from`, `to`, `speed`; shown with
+  "Slowest · about N s"). Builder: **Moving shot** button beside Save shot → dialog, each end = "Use where
+  it is now". The tile is one button: tap → go to the start (normal speed; do it off air), tap at the start
+  → the slow move, tap while moving → stop; any other camera move also cancels it (MOVES wrapper clears
+  `l.moving`). `POST move/save` (needs `allow.saveShots`) / `move/go` (in MOVES: live guard, auto-switch
+  hold) / `move/stop`. Fake camera gained `cam.goal` (absolute moves at the commanded step speed when
+  `cam.motion`). **Not yet run on the real camera.** The Dec 4 work stays on `moving-shots` for reference: The work is
   on the `moving-shots` branch (`web/lib/glide.js`). Findings worth keeping, measured on the real
   camera: pan step 1 ≈ 22.5 counts/s (≈1.6°/s), step 3 ≈ 37; tilt step 1 ≈ 21; zoom step 0 ≈ 815
   counts/s; right/up raise pan/tilt, so slow pans/zooms need "creeping" (absolute moves to a point

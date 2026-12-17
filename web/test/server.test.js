@@ -108,6 +108,37 @@ test("joystick stops by itself if the page goes quiet", async () => {
   assert.deepEqual([last[6], last[7]], [0x03, 0x03], "then stopped");
 });
 
+// Moving shots (Dec 16): tap → start; tap at the start → the camera's slowest absolute move + slowest zoom.
+test("moving shot: cue to the start, then a slow move at speed 1 that ends at the end", { timeout: 40000 }, async () => {
+  cam.pan = 0; cam.tilt = 0; cam.zoom = 1000; cam.motion = true; cam.vel = null; cam.goal = null;
+  try {
+    let r = await post("/api/cam/cam1/move/save", { name: "Glide", from: { pan: 100, tilt: 0, zoom: 1000 }, to: { pan: 160, tilt: 10, zoom: 1600 }, speed: 1 });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    const st = (await get("/api/state")).cameras[0].shots.find((s) => s.name === "Glide");
+    assert.equal(st.kind, "move"); assert.equal(st.speed, 1); assert.ok(st.seconds >= 2);
+    r = await post("/api/cam/cam1/move/go", { name: "Glide" });
+    assert.equal(r.did, "cue", "not at the start: goes there first");
+    assert.ok(Math.abs(cam.pan - 100) <= 2, `at the start (${cam.pan})`);
+    cam.moves = [];
+    r = await post("/api/cam/cam1/move/go", { name: "Glide" });
+    assert.equal(r.did, "run");
+    await wait(300);
+    assert.deepEqual(cam.moves.at(-1), [1, 1], "pan and tilt at the camera's slowest speed");
+    await wait(600);
+    assert.ok(cam.pan > 100 && cam.pan < 160, `moving slowly (${cam.pan})`);
+    assert.ok((await get("/api/state")).cameras[0].moving?.name === "Glide");
+    for (let i = 0; i < 80 && (await get("/api/state")).cameras[0].moving; i++) await wait(100);
+    assert.ok(Math.abs(cam.pan - 160) <= 2 && Math.abs(cam.tilt - 10) <= 2, `ended at the end (${cam.pan}, ${cam.tilt})`);
+    assert.ok(cam.zoom > 1450 && cam.zoom < 1700, `zoom stopped near the end (${cam.zoom})`);
+    // tap while moving = stop
+    await post("/api/cam/cam1/move/go", { name: "Glide" }); // cue back
+    await post("/api/cam/cam1/move/go", { name: "Glide" }); // run
+    r = await post("/api/cam/cam1/move/go", { name: "Glide" });
+    assert.equal(r.did, "stop");
+    assert.equal((await get("/api/state")).cameras[0].moving, null);
+  } finally { cam.motion = false; cam.goal = null; cam.vel = null; await post("/api/cam/cam1/shot/delete", { name: "Glide" }); }
+});
+
 test("tracking on and off use the settings call, not the menu command (which shows on SDI)", async () => {
   assert.equal((await post("/api/cam/cam1/tracking", { on: true })).ok, true);
   assert.equal(cam.track.trackMode, "tracking");

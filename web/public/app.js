@@ -93,7 +93,7 @@ function render() {
     if ((id && nextIds.has(id)) || nextNames.has(nm)) return "next";
     return "";
   };
-  const places = c.shots.filter((s) => !isPerson(s) && s.kind !== "two" && s.kind !== "move");
+  const places = c.shots.filter((s) => !isPerson(s) && s.kind !== "two");
   const following = c.tracking ? c.following : null;
   const avatar = (s) => s?.person?.photo ? `<img src="${esc(s.person.photo)}" alt="" referrerpolicy="no-referrer">` : SILHOUETTE;
   const faces = people.map((s) => {
@@ -130,10 +130,10 @@ function render() {
   const placesHtml = places.map((s, i) => `
     <div class="place ${s.name === lastGo ? "on" : ""}" draggable="true" data-name="${esc(s.name)}">
       <b class="shotnum" aria-hidden="true">${i + 1}</b>
-      <button class="placebtn" data-go="${esc(s.name)}" title="Go to ${esc(s.name)} (shot ${i + 1}). Drag to reorder.">
+      ${s.kind === "move" ? moveTile(c, s, i, k) : `<button class="placebtn" data-go="${esc(s.name)}" title="Go to ${esc(s.name)} (shot ${i + 1}). Drag to reorder.">
         ${s.thumb ? `<img src="/api/cam/${esc(c.id)}/thumb?name=${encodeURIComponent(s.name)}&t=${s.thumb}${k ? `&key=${encodeURIComponent(k)}` : ""}" alt="">` : ""}
         <span>${esc(s.name)}</span>
-      </button>
+      </button>`}
       <button class="del" data-del="${esc(s.name)}" aria-label="Delete ${esc(s.name)}" title="Delete">×</button>
     </div>`).join("") || (people.length ? "" : `<p class="muted nomargin">No shots yet. Aim the camera, name the shot, and save it, or run a Stage Scan.</p>`);
   // Only redraw when something changed, so a tap isn't lost to a redraw and a button that says
@@ -389,7 +389,7 @@ const joy = startGamepad({
       const ok = liveOk(dir === "in" || dir === "out" ? "Zoom" : "Move it"); if (!ok.ok) return;
       camApi("nudge", { dir, allowLive: ok.allowLive }).then((r) => { if (!r.ok) sayCtl(r.error); });
     }
-    else if (act.startsWith("shot")) document.querySelectorAll("#places .placebtn[data-go]")[Number(act.slice(4)) - 1]?.click();
+    else if (act.startsWith("shot")) document.querySelectorAll("#places .placebtn")[Number(act.slice(4)) - 1]?.click();
   },
 });
 // Setup: the same diagram as Setup → Joystick (joysetup.js); read-only on a locked browser.
@@ -513,8 +513,26 @@ $("#focus").onclick = () => camApi("focus", {});
 // ---------- shots ----------
 
 let lastGo = null;
+// Moving shot tile: tap → go to the start; tap at the start → the slow move; tap while moving → stop.
+const SPEEDS = { 1: "Slowest", 2: "Slower", 3: "Slow" };
+function moveTile(c, s, i, k) {
+  const m = c.moving?.name === s.name ? c.moving.phase : null;
+  const sub = m === "moving" ? "Moving… tap to stop" : m === "cueing" ? "Going to the start…" : `${SPEEDS[s.speed] ?? "Slowest"} · about ${s.seconds ?? "?"} s`;
+  return `<button class="placebtn movebtn${m ? ` is-${m}` : ""}" data-move="${esc(s.name)}" title="Moving shot ${i + 1}: tap to go to its start, tap again to make the slow move. Drag to reorder.">
+        ${s.thumb ? `<img src="/api/cam/${esc(c.id)}/thumb?name=${encodeURIComponent(s.name)}&t=${s.thumb}${k ? `&key=${encodeURIComponent(k)}` : ""}" alt="">` : ""}
+        <span><em class="mvicon" aria-hidden="true">→</em>${esc(s.name)}<small>${esc(sub)}</small></span>
+      </button>`;
+}
 async function shotClick(e) {
   const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.move) {
+    if (holdStop) stopHolding();
+    const r = await camApi("move/go", { name: b.dataset.move });
+    if (r.ok) { lastGo = b.dataset.move; sayCtl(r.did === "cue" ? `At the start of "${b.dataset.move}". Tap it again to move.` : r.did === "run" ? `Moving: about ${r.seconds} s. Tap it again to stop.` : "Stopped."); }
+    else if (!r.cancelled && r.error) sayCtl(r.error);
+    refresh();
+    return;
+  }
   if (b.dataset.go) { if (holdStop) stopHolding(); if (cam()?.tracking) await tracking(false); const r = await camApi("shot/recall", { name: b.dataset.go }); if (r.ok) lastGo = b.dataset.go; }
   const shot = b.dataset.follow && cam()?.shots.find((s) => s.name === b.dataset.follow);
   if (shot?.look && shot.position && cam()?.calibration) {
@@ -808,3 +826,37 @@ function renderTimer() {
 setInterval(renderTimer, 1000);
 
 
+
+
+// ---------- Moving shot builder (Dec 16) ----------
+const mv = { from: null, to: null, speed: 1 };
+const posText = (p) => p ? `pan ${p.pan}, tilt ${p.tilt}, zoom ${p.zoom}` : "Not set";
+function moveEstimate() {
+  if (!mv.from || !mv.to) return "";
+  const rate = { 1: 22, 2: 29, 3: 37 }[mv.speed];
+  const t = Math.max(Math.max(Math.abs(mv.to.pan - mv.from.pan), Math.abs(mv.to.tilt - mv.from.tilt)) / rate, Math.abs(mv.to.zoom - mv.from.zoom) / 675);
+  return `About ${Math.max(1, Math.round(t))} s at this speed.`;
+}
+function moveRender() {
+  $("#mvFromText").textContent = posText(mv.from);
+  $("#mvToText").textContent = posText(mv.to);
+  $("#mvFrom").textContent = mv.from ? "Set again" : "Use where it is now";
+  $("#mvTo").textContent = mv.to ? "Set again" : "Use where it is now";
+  for (const x of $("#mvSpeed").children) x.classList.toggle("on", Number(x.dataset.v) === mv.speed);
+  $("#mvEst").textContent = moveEstimate();
+  $("#mvSave").disabled = !(mv.from && mv.to && $("#mvName").value.trim());
+}
+$("#moveNew").onclick = () => { Object.assign(mv, { from: null, to: null, speed: 1 }); $("#mvName").value = ""; $("#mvMsg").textContent = ""; moveRender(); $("#moveDlg").showModal(); };
+for (const which of ["From", "To"]) $(`#mv${which}`).onclick = async () => {
+  const r = await camApi("position");
+  if (!r?.position) { $("#mvMsg").textContent = "Couldn't read where the camera is."; return; }
+  mv[which === "From" ? "from" : "to"] = r.position; moveRender();
+};
+$("#mvSpeed").onclick = (e) => { if (e.target.dataset.v) { mv.speed = Number(e.target.dataset.v); moveRender(); } };
+$("#mvName").oninput = moveRender;
+$("#mvCancel").onclick = () => $("#moveDlg").close();
+$("#mvSave").onclick = async () => {
+  const r = await camApi("move/save", { name: $("#mvName").value.trim(), from: mv.from, to: mv.to, speed: mv.speed });
+  if (!r.ok) { $("#mvMsg").textContent = r.error; return; }
+  $("#moveDlg").close(); refresh();
+};
