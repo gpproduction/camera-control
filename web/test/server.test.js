@@ -321,6 +321,11 @@ test("ease: pan ramps up, slows down and lands on target", async () => {
   assert.ok(r.steps[0] === 1, "starts at the slowest step");
   assert.ok(peak > 1, "speeds up");
   assert.ok(r.steps.at(-1) < peak, "slows down before stopping");
+  // Trail-off (Dec 20): the slow-down walks down one step at a time and ends in a glide at step 1.
+  assert.equal(r.steps.at(-1), 1, "ends at the slowest step");
+  const fall = r.steps.slice(r.steps.lastIndexOf(peak) + 1);
+  assert.ok(fall.every((v, i) => i === 0 || v === fall[i - 1] - 1), `the fall is one step at a time (${r.steps})`);
+  assert.ok(fall.length >= 3, `a long tail (${r.steps})`);
   assert.equal(cam.tilt, 50, "tilt untouched");
   assert.ok(Math.abs(cam.pan - 160) <= 6);
   // Leftward too, and nothing to do when already there.

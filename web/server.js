@@ -737,7 +737,7 @@ const routes = {
     if (isLocked(req) && !operatorPublic(req).allow.hold) return { ok: false, operator: true, error: "Hold inside lines is off in operator mode." };
     if (!Number.isFinite(Number(b.pan))) return { ok: false, error: "No pan given." };
     const id = (l.easeId = (l.easeId ?? 0) + 1);
-    const r = await easePan(l.visca, int16(b.pan), { seconds: Math.max(0.8, Math.min(6, Number(b.seconds) || 2)), cancelled: () => l.easeId !== id });
+    const r = await easePan(l.visca, int16(b.pan), { seconds: Math.max(0.8, Math.min(6, Number(b.seconds) || 2)), trail: Math.max(0.4, Math.min(3, Number(b.trail) || 1.2)), cancelled: () => l.easeId !== id });
     return { ok: true, ...r };
   },
   "POST /api/cam/:id/goto": async (l, b, req) => {
@@ -952,15 +952,21 @@ const routes = {
       l.visca.recall(s.preset);
       // A preset recall takes a moment to start: wait for the camera to leave (up to 2.5 s) before
       // waiting for it to stop, or "settled" comes back before it has moved (Dec 8: that's how
-      // Podium and Drum Cage came to remember the wrong positions).
+      // Podium and Drum Cage came to remember the wrong positions). A later move bumps easeId
+      // (MOVES wrapper), and this chain then keeps nothing: the camera isn't doing this recall
+      // any more, so any position it reads belongs to the newer move (Dec 20; two quick recalls
+      // in a row could cross their bookkeeping and chains overlapped on the VISCA socket).
+      const my = l.easeId;
       arrived = (async () => {
         for (let t = 0; t < 2500 && from; t += 150) {
           await new Promise((r) => setTimeout(r, 150));
+          if (l.easeId !== my) return false;
           const p = await l.visca.position();
           if (p && (Math.abs(p.pan - from.pan) > 3 || Math.abs(p.tilt - from.tilt) > 3 || Math.abs(p.zoom - from.zoom) > 40)) break;
         }
-        return settle(l.visca, 15000);
+        return l.easeId === my && settle(l.visca, 15000);
       })().then(async (ok) => {
+        if (l.easeId !== my) { l.visca.setColor(Object.fromEntries(Object.entries(keep).filter(([, v]) => v != null))); return false; }
         const back = Object.fromEntries(Object.entries(keep).filter(([, v]) => v != null));
         l.visca.setColor(back);
         await new Promise((r) => setTimeout(r, 400));

@@ -131,7 +131,16 @@ Nicoloff had no PTZ shots (worship → other cameras only); Sumer Smith and Josh
   eyes cross 16.25 % / 83.75 %, an **eased pan** re-centres it, pan only (`POST ease-pan`, `lib/ease.js`,
   Dec 6, user: small moves "not fluid"): drive at speed steps, +1 step every 220 ms up to a top step for
   ~2 s, brake from the remaining distance, stop, land with a speed-1 absolute move; any other move
-  cancels it. **Ease verified on the real camera Dec 6** (160 counts zoomed out: steps 1→6→1, landed
+  cancels it. **Trail-off (Dec 20, user: "mimicking a camera operator that would trail off slowing down
+  on a fluid head"; built but NOT yet installed on the Mac — user said not to update right now)**: easePan's
+  braking window is now `trail` seconds of travel (default 1.2, was a fixed 0.6; ease-pan accepts `trail`
+  0.4–3). The slow-down starts earlier, walks down one step at a time and ends in a ~1 s glide at step 1
+  (160 counts: 1>2>3>4>5>6>5>4>3>2>1, ~4.8 s; 80 counts becomes 1>2>3>2>1). The camera's OWN tracking
+  motion can't be shaped (firmware; sensitivity only). Also Dec 20: a preset recall's bookkeeping chain is
+  cancelled by any later move (`my = l.easeId`; colour still put back, nothing kept) — two quick recalls
+  could cross chains on the VISCA socket and keep nothing or the wrong spot; that was the flaky preset
+  test. npm test runs files one at a time (--test-concurrency=1) for this 2-core box.
+  **Ease verified on the real camera Dec 6** (160 counts zoomed out: steps 1→6→1, landed
   within 2 counts, ~3 s; camera was in standby — woken for the test and put back). The full Hold loop
   (detection → ease) **not yet tried with a person on stage**. Camera in standby answers pan/tilt
   inquiries with `90 61 41 FF` (not executable). Also fixed: the live-guard wrapper

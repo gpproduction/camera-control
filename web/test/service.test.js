@@ -201,7 +201,9 @@ test("preset shot: an ignored preset isn't remembered; a real move is; relearn f
   const shotOf = async () => (await get("/api/state")).cameras[0].shots.find((x) => x.name === "Pulpit");
   cam.presets.delete(12); // the camera doesn't know preset 12: recalling it does nothing
   await post("/api/cam/cam1/shot/recall", { name: "Pulpit", allowLive: true });
-  await wait(1500);
+  // The recall's bookkeeping runs on after the POST answers: wait for its log line, not a guess
+  // (Dec 20: a fixed wait left it running into the next recall, which crossed the two chains).
+  assert.ok(await until(async () => (await get("/api/state")).log.some((e) => /Pulpit.*position not kept/.test(e.s)), 10000), "the ignored recall finished");
   assert.equal((await shotOf()).position, null, "nothing kept when the camera didn't move");
   cam.presets.set(12, { pan: -300, tilt: 20, zoom: 5000, color: { ...cam.color } });
   await post("/api/cam/cam1/shot/recall", { name: "Pulpit", allowLive: true });
