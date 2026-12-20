@@ -25,6 +25,7 @@
       <div id="onair" class="onair"></div>
       <div id="trackBadge" class="trackbadge" hidden><i class="lamp"></i>TRACKING</div>
       <div id="camCaption" class="caption"></div>
+      <div id="deadzone" class="deadzone" hidden title="Mac tracking's hold zone: the camera stays still while they're inside it. Drag the middle to slide it, an edge to widen it."><b>HOLD ZONE</b><i class="h l"></i><i class="h r"></i></div>
       <svg id="safeMarks" class="safemarks" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true" hidden>
         <rect x="80" y="45" width="1440" height="810"/>
         <path d="M260 45V855M1340 45V855"/>
@@ -116,7 +117,7 @@
     <div class="switches">
       <label class="check" title="Tracking pans only; you set the height"><span>Tilt Lock</span><input type="checkbox" id="tiltLock"></label>
       <label class="check" title="Ask before moving it while it's on Program (live)"><span>Lock when live</span><input type="checkbox" id="liveGuard" checked></label>
-      <label class="check op-hold" title="Track holds still while the person is inside the inner safety lines (the Safe marks) and pans smoothly to re-centre them when they cross one. Pan only."><span>Hold inside lines</span><input type="checkbox" id="holdLines"></label>
+      <label class="check op-hold" title="Track uses Apple's person detection on the production Mac instead of the camera's own tracking: the camera holds still while they're inside the teal hold zone and follows like an operator when they leave it. Pan only. Turn it off to use the camera's own tracking."><span>Mac Vision tracking</span><input type="checkbox" id="holdLines"></label>
     </div>
     <p id="trackState" class="sub"></p>
   </section>

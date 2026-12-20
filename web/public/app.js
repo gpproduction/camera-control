@@ -4,10 +4,8 @@ import { SHOT_SIZES } from "./shotmath.js";
 import * as M from "./shotmath.js";
 import { topBar, showStatus } from "./shell.js";
 import { itemNote } from "./flow.js";
-import { startHold } from "./hold.js";
 import { startGamepad } from "./gamepad.js";
 import { mountJoySetup } from "./joysetup.js";
-let holdStop = null, holdCam = null, holdSay = ""; // Hold inside lines (see startHolding)
 
 // Safety marks over the picture, on or off per browser (Dec 6).
 {
@@ -56,16 +54,20 @@ function render() {
   for (const k of ["nudge", "goSpeed", "manualFocus", "brightness", "framing", "sensitivity", "hold", "joystick", "saveShots"]) document.body.classList.toggle(`deny-${k}`, !!op?.on && op.allow?.[k] === false);
   renderTimer();
   $(".frame").classList.toggle("tracking", c.tracking === true);
-  // Flashing light while the camera's own tracking (or Hold inside lines) is on.
-  if (holdStop && holdCam !== c.id) stopHolding();
-  const on = c.tracking === true || !!holdStop;
+  // Flashing light while tracking is on (the camera's own, or Mac Vision tracking).
+  const on = c.tracking === true;
   $("#trackBadge").hidden = !on;
-  // One button: Track to start, Stop tracking to stop.
+  // One button: Track to start, Stop tracking to stop. The engine (Mac or camera) is per camera.
+  const HOLD_WORDS = { starting: "Starting…", holding: "Holding still (inside the zone)", following: "Following", settling: "Settling", lost: "Lost sight of them; holding still", "no pictures": "No pictures to look at" };
   $("#trackOn").classList.toggle("active", on);
   if (!closing) {
     $("#trackOn span").textContent = on ? "Stop tracking" : "Track";
-    $("#trackOn small").textContent = holdStop ? holdSay : on ? (c.following ? `Following ${shortName(state, c.following, c.shots.find((x) => x.name === c.following)?.person?.id)}` : "") : c.closeMode ? "Close: shoulders up" : "";
+    $("#trackOn small").textContent = c.holdState ? `Mac: ${HOLD_WORDS[c.holdState] ?? c.holdState}${c.following ? ` · ${shortName(state, c.following, c.shots.find((x) => x.name === c.following)?.person?.id)}` : ""}`
+      : on ? (c.following ? `Following ${shortName(state, c.following, c.shots.find((x) => x.name === c.following)?.person?.id)}` : "")
+      : c.trackerKind === "mac" && c.vision && c.vision !== "ready" && c.vision !== "not started" ? `Mac Vision: ${c.vision}`
+      : c.closeMode ? "Close: shoulders up" : "";
   }
+  renderZone(c);
   $(".frame").classList.toggle("live", !!c.live);
   if (document.activeElement !== $("#liveGuard")) $("#liveGuard").checked = c.liveGuard !== false;
   $("#onair").textContent = c.live ? "PROGRAM" : c.preview ? "PREVIEW" : "";
@@ -213,22 +215,68 @@ async function tracking(on) {
   if (!r.ok) alert(`The camera didn't accept the tracking command.\n\n${JSON.stringify(r.tried, null, 1)}`);
   refresh();
 }
-// Hold inside the lines (hold.js): our own pan-only follow with a dead zone between the inner
-// safety lines; the camera's tracking stays off. Switch per browser.
-const holdOn = () => { try { return localStorage.getItem("holdLines") === "1"; } catch { return false; } };
-$("#holdLines").checked = holdOn();
-$("#holdLines").onchange = (e) => { try { localStorage.setItem("holdLines", e.target.checked ? "1" : "0"); } catch {} if (!e.target.checked && holdStop) stopHolding(); };
-function stopHolding() { holdStop?.(); holdStop = null; holdCam = null; render(); }
-async function startHolding() {
-  const c = cam();
-  if (!c?.calibration) return sayCtl("Hold inside lines needs the lens calibration (Stage Scan, step 1).");
-  if (c.tracking) await tracking(false);
-  holdCam = c.id; holdSay = "Holding";
-  holdStop = startHold({ cam: c, status: (t) => { holdSay = t; render(); } });
-  render();
+// Mac Vision tracking (Dec 20): the server runs it (Apple's detection on the Mac + the movable
+// teal deadzone). This switch picks the engine per camera; Track starts whichever is chosen.
+$("#holdLines").onchange = async (e) => {
+  const r = await camApi("tracker", { kind: e.target.checked ? "mac" : "camera" });
+  if (!r.ok) { e.target.checked = !e.target.checked; if (r.error) sayCtl(r.error); }
+  refresh();
+};
+function syncHoldSwitch(c) {
+  if (document.activeElement !== $("#holdLines")) $("#holdLines").checked = c.trackerKind === "mac";
 }
 const holdAllowed = () => !document.body.classList.contains("deny-hold");
-$("#trackOn").onclick = () => (holdStop ? stopHolding() : cam()?.tracking ? tracking(false) : holdOn() && holdAllowed() ? startHolding() : cam()?.closeMode ? runClose() : tracking(true));
+$("#trackOn").onclick = () => (cam()?.tracking ? tracking(false) : cam()?.closeMode ? runClose() : tracking(true));
+
+// The deadzone, drawn teal over the picture: drag the middle to slide it, an edge to widen it.
+let zoneDrag = null;
+function renderZone(c) {
+  syncHoldSwitch(c);
+  const el = $("#deadzone");
+  const show = c.trackerKind === "mac" && holdAllowed();
+  el.hidden = !show;
+  if (!show) return;
+  el.className = `deadzone${c.holdState ? ` is-${c.holdState.replace(/\s+/g, "-")}` : ""}`;
+  if (zoneDrag) return; // mid-drag: the fingers own it
+  const z = c.holdZone ?? { center: 0.5, width: 0.35 };
+  el.style.left = `${(z.center - z.width / 2) * 100}%`;
+  el.style.width = `${z.width * 100}%`;
+}
+{
+  const el = $("#deadzone"), wrap = () => el.parentElement.getBoundingClientRect();
+  el.addEventListener("pointerdown", (e) => {
+    const r = el.getBoundingClientRect(), x = e.clientX;
+    const edge = r.width > 70 ? 18 : r.width / 4;
+    const mode = x < r.left + edge ? "left" : x > r.right - edge ? "right" : "move";
+    const z = cam()?.holdZone ?? { center: 0.5, width: 0.35 };
+    zoneDrag = { mode, z: { ...z }, x0: x };
+    el.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  el.addEventListener("pointermove", (e) => {
+    if (!zoneDrag) return;
+    const w = wrap(), dx = (e.clientX - zoneDrag.x0) / w.width;
+    let { center, width } = zoneDrag.z;
+    if (zoneDrag.mode === "move") center += dx;
+    else if (zoneDrag.mode === "left") { const left = zoneDrag.z.center - zoneDrag.z.width / 2 + dx, right = zoneDrag.z.center + zoneDrag.z.width / 2; width = right - left; center = (left + right) / 2; }
+    else { const left = zoneDrag.z.center - zoneDrag.z.width / 2; const right = zoneDrag.z.center + zoneDrag.z.width / 2 + dx; width = right - left; center = (left + right) / 2; }
+    width = Math.max(0.12, Math.min(0.8, width));
+    center = Math.max(0.02 + width / 2, Math.min(0.98 - width / 2, center));
+    zoneDrag.now = { center, width };
+    el.style.left = `${(center - width / 2) * 100}%`;
+    el.style.width = `${width * 100}%`;
+  });
+  const done = async (e) => {
+    if (!zoneDrag) return;
+    const sent = zoneDrag.now;
+    zoneDrag = null;
+    try { el.releasePointerCapture(e.pointerId); } catch {}
+    if (sent) { const r = await camApi("hold-zone", sent); if (!r.ok && r.error) sayCtl(r.error); }
+    refresh();
+  };
+  el.addEventListener("pointerup", done);
+  el.addEventListener("pointercancel", done);
+}
 
 /** Close: our own shoulders-up framing, then follow (the camera's Close leaves too much headroom). */
 async function runClose(remoteAllowLive) {
@@ -367,7 +415,6 @@ const joy = startGamepad({
     if (joyRefused || (driver.active && !joyOwns)) return;
     if (!joyOwns) {
       const ok = liveOk("Move it"); if (!ok.ok) { joyRefused = true; return; }
-      if (holdStop) stopHolding();
       if (cam()?.tracking) tracking(false);
       joyOwns = true; driver.start(v, ok.allowLive);
     } else driver.set({ pan: Math.round(v.pan * 48) / 48, tilt: Math.round(v.tilt * 48) / 48 });
@@ -381,7 +428,7 @@ const joy = startGamepad({
   },
   press(act) {
     if (act === "track") $("#trackOn").click();
-    else if (act === "stop") { if (holdStop) stopHolding(); if (cam()?.tracking) tracking(false); camApi("stop"); }
+    else if (act === "stop") { if (cam()?.tracking) tracking(false); camApi("stop"); }
     else if (act === "safe") $("#safeToggle").click();
     else if (act.startsWith("nudge")) {
       const dir = act.slice(5).toLowerCase();
@@ -526,14 +573,13 @@ function moveTile(c, s, i, k) {
 async function shotClick(e) {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.move) {
-    if (holdStop) stopHolding();
     const r = await camApi("move/go", { name: b.dataset.move });
     if (r.ok) { lastGo = b.dataset.move; sayCtl(r.did === "cue" ? `At the start of "${b.dataset.move}". Tap it again to move.` : r.did === "run" ? `Moving: about ${r.seconds} s. Tap it again to stop.` : "Stopped."); }
     else if (!r.cancelled && r.error) sayCtl(r.error);
     refresh();
     return;
   }
-  if (b.dataset.go) { if (holdStop) stopHolding(); if (cam()?.tracking) await tracking(false); const r = await camApi("shot/recall", { name: b.dataset.go }); if (r.ok) lastGo = b.dataset.go; }
+  if (b.dataset.go) { if (cam()?.tracking) await tracking(false); const r = await camApi("shot/recall", { name: b.dataset.go }); if (r.ok) lastGo = b.dataset.go; }
   const shot = b.dataset.follow && cam()?.shots.find((s) => s.name === b.dataset.follow);
   if (shot?.look && shot.position && cam()?.calibration) {
     // A person from Stage Scan: find them even if they've moved, then follow.
@@ -545,7 +591,6 @@ async function shotClick(e) {
   }
   if (b.dataset.follow) {
     b.disabled = true; b.textContent = "Going…";
-    if (holdStop) stopHolding();
     const r = await camApi("shot/recall", { name: b.dataset.follow, follow: true });
     if (r.ok || r.settled) lastGo = b.dataset.follow;
     const was = cam()?.shots.find((s) => s.name === b.dataset.follow);

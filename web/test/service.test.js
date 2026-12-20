@@ -47,7 +47,8 @@ before(async () => {
     cameras: [{ id: "cam1", name: "Cam 1", host: "127.0.0.1", atemInput: 3, viscaPort: cam.viscaPort, httpPort: cam.httpPort, login: { user: "admin", pass: "secret" },
       shots: [{ name: "Podium", preset: 10, position: { pan: 40, tilt: -5, zoom: 6000 } }, { name: "Pulpit", preset: 12 }] }] }));
   srv = spawn(process.execPath, [path.join(here, "..", "server.js")], { env: { ...process.env, PORT: String(PORT), CAMERA_CONTROL_PCO_URL: pco.url, CAMERA_CONTROL_CONFIG: path.join(dir, "config.json"),
-    CAMERA_CONTROL_ACCESS_DIR: dir, CAMERA_CONTROL_NO_KEYCHAIN: "1", CAMERA_CONTROL_NO_VIDEO: "1", CAMERA_CONTROL_NO_DOWNLOAD: "1", CAMERA_CONTROL_NO_NDI: "1", CAMERA_CONTROL_NO_HTTPS: "1" }, stdio: "ignore" });
+    CAMERA_CONTROL_ACCESS_DIR: dir, CAMERA_CONTROL_NO_KEYCHAIN: "1", CAMERA_CONTROL_NO_VIDEO: "1", CAMERA_CONTROL_NO_DOWNLOAD: "1", CAMERA_CONTROL_NO_NDI: "1", CAMERA_CONTROL_NO_HTTPS: "1",
+    CAMERA_CONTROL_VISION_HELPER: path.join(here, "fake-vision.js"), CAMERA_CONTROL_FAKE_FRAME: "1", CC_FAKE_BOX_FILE: path.join(dir, "box.txt") }, stdio: "ignore" });
   await until(async () => (await get("/api/state")).cameras[0].online);
   await post("/api/setup", { atemHost: "127.0.0.1" }); // keeps the test port (only the address changes)
   await post("/api/obs/setup", { password: "obspass" });
@@ -193,6 +194,44 @@ test("this week: the next plan clears last plan's person shots, keeps place shot
     assert.ok(names.includes("Plan Place"), "place shot kept");
     assert.ok((await get("/api/state")).log.some((e) => /last plan's people were cleared/.test(e.s)));
   } finally { dash.plan.id = old; await wait(2500); await post("/api/week/refresh"); }
+});
+
+// Mac Vision tracking (Dec 20): the server holds inside the movable zone and follows outside it,
+// with the Setup/Operate toggle picking the engine. The person is test/fake-vision.js's box.
+test("mac tracking: zone saved, follows a person outside it, freezes when they vanish, engine toggles back", { timeout: 30000 }, async () => {
+  const box = (v) => fs.writeFileSync(path.join(dir, "box.txt"), v == null ? "" : String(v));
+  box(null);
+  let r = await post("/api/cam/cam1/hold-zone", { center: 0.75, width: 2 });
+  assert.equal(r.holdZone.width, 0.8, "width clamped");
+  assert.ok(Math.abs(r.holdZone.center - 0.58) < 0.02, `zone kept inside the picture (${JSON.stringify(r.holdZone)})`);
+  await post("/api/cam/cam1/hold-zone", { center: 0.5, width: 0.3 });
+  r = await post("/api/cam/cam1/tracker", { kind: "mac" });
+  assert.equal(r.trackerKind, "mac");
+  assert.equal((await get("/api/state")).cameras[0].trackerKind, "mac");
+  cam.motion = true; cam.vel = null; cam.goal = null;
+  try {
+    box(0.5); // standing dead centre
+    r = await post("/api/cam/cam1/tracking", { on: true, allowLive: true });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.ok(await until(async () => (await get("/api/state")).cameras[0].holdState === "holding", 6000), "holding inside the zone");
+    const panBefore = cam.pan;
+    await wait(800);
+    assert.equal(cam.pan, panBefore, "didn't move while they stood inside the zone");
+    box(0.95); // they walk out of the zone to the right
+    assert.ok(await until(async () => (await get("/api/state")).cameras[0].holdState === "following", 6000), "following them");
+    assert.ok(await until(() => cam.pan > panBefore + 3, 6000), `panned toward them (${cam.pan})`);
+    box(null); // gone from view: freeze, say lost
+    assert.ok(await until(async () => (await get("/api/state")).cameras[0].holdState === "lost", 8000), "lost");
+    const frozen = cam.pan;
+    await wait(900);
+    assert.ok(Math.abs(cam.pan - frozen) <= 1, "froze instead of searching");
+    // Back to the camera's own tracking: the Mac loop stops, the camera API takes over.
+    r = await post("/api/cam/cam1/tracker", { kind: "camera" });
+    assert.equal(r.trackerKind, "camera");
+    assert.ok(await until(async () => cam.track.trackMode === "tracking", 5000), "camera's own tracking took over");
+    await post("/api/cam/cam1/tracking", { on: false });
+    assert.equal((await get("/api/state")).cameras[0].holdState, null);
+  } finally { cam.motion = false; cam.vel = null; cam.goal = null; box(null); await post("/api/cam/cam1/tracking", { on: false }).catch(() => {}); await post("/api/cam/cam1/tracker", { kind: "camera" }).catch(() => {}); }
 });
 
 // Preset-only shots remember where the preset went, but only if the camera really moved (Dec 8: an

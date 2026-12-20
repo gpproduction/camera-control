@@ -73,6 +73,11 @@ function camRow(c = {}) {
       <button type="button" class="iconbtn" data-remove title="Remove this camera" aria-label="Remove this camera">✕</button>
     </div>
     <div class="camline login">
+      <span class="muted nomargin">Tracking</span>
+      <select name="tracker" aria-label="Tracking engine" title="What Track uses on this camera. Mac Vision: Apple's person detection on this Mac, with the teal hold zone and operator-style easing. Camera's own: the PTZ's built-in tracking. Switch back here any time if the Mac isn't holding up.">
+        <option value="camera"${c.tracker === "mac" ? "" : " selected"}>Camera's own tracking</option>
+        <option value="mac"${c.tracker === "mac" ? " selected" : ""}>Mac Vision (hold zone + easing)</option>
+      </select>
       <span class="muted nomargin">Web page login</span>
       <input name="user" placeholder="admin" value="${esc(c.user || "")}" autocomplete="off" aria-label="Login">
       <input name="password" type="password" placeholder="${c.hasPassword ? "Saved (type to replace)" : "Password"}" autocomplete="new-password" aria-label="Password">
@@ -129,7 +134,7 @@ $("#saveCams").onclick = async () => {
   const cameras = [...document.querySelectorAll(".camrow")].map((d) => {
     const v = (n) => d.querySelector(`[name=${n}]`).value.trim();
     return { id: d.dataset.id || undefined, name: v("name"), host: v("host"), viscaPort: v("viscaPort"), user: v("user"), password: v("password"),
-             atemInput: v("atemInput"), tally: d.querySelector("[name=tally]").checked };
+             atemInput: v("atemInput"), tally: d.querySelector("[name=tally]").checked, tracker: v("tracker") };
   });
   const r = await api("/api/setup", { cameras });
   $("#camMsg").textContent = r.ok ? "Saved." : r.error || "Couldn't save.";

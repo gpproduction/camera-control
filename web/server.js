@@ -23,6 +23,8 @@ import { HyperDeck, findHyperDecks } from "./lib/hyperdeck.js";
 import { ensureCerts } from "./lib/tls.js";
 import { easePan } from "./lib/ease.js";
 import { AutoSwitch, AUTO_DEFAULTS, cleanAutoSettings } from "./lib/autoswitch.js";
+import { Vision } from "./lib/vision.js";
+import { HoldTracker } from "./lib/tracker.js";
 import { keep, RESTART } from "./lib/keeper.js";
 import { execFile } from "node:child_process";
 
@@ -129,6 +131,8 @@ const onPreview = (l) => !!(atem?.online && l.cam.atemInput && atem.isPreview(l.
 // Tally: over NDI when it can (red on program, green on preview). Until NDI has found the
 // camera, the camera's VISCA tally command instead (lights its Standby light green on program).
 const ndiTally = process.env.CAMERA_CONTROL_NO_NDI ? null : new NdiTally(path.join(here, "native"), (m) => note(m));
+// Person detection on this Mac for Mac Vision tracking (Dec 20): built and started on first use.
+const vision = new Vision(path.join(here, "native"), (m) => note(m));
 ndiTally?.start();
 if (ndiTally) ndiTally.onSource = () => updateTally(); // switch from the VISCA fallback
 const tallyTests = new Map(); // camera id -> { program, preview } while testing
@@ -243,6 +247,15 @@ async function followHere(l, { tiltLock = false, name = null } = {}) {
 // VISCA "menu off" command to close it again.
 const TRACK_CGI = (on) => `/cgi-bin/ptzctrl.cgi?post_image_value&autotrack&${on ? 2 : 3}`;
 async function setTracking(l, on) {
+  // Mac Vision tracking: ours, not the camera's. Falls back to the camera's own tracking (with a
+  // note) when the helper can't run, so Track never silently does nothing.
+  if (on && trackerKind(l) === "mac") {
+    if (l.tracking) await setTrackSettings(l, { trackMode: "off" }).catch(() => {});
+    if (l.tracking) { l.tracking = false; await trackingStopped(l).catch(() => {}); }
+    if (await vision.start()) { holdOf(l).start(); return { ok: true, mac: true }; }
+    note(`${l.cam.name}: Mac Vision isn't available (${vision.state}); using the camera's own tracking`);
+  }
+  if (!on && l.hold?.running) { l.hold.stop(); if (!l.tracking) { l.following = null; return { ok: true, mac: true }; } }
   const tried = [];
   const viaApi = await setTrackSettings(l, { trackMode: on ? "tracking" : "off" }).catch((e) => ({ ok: false, error: e.message }));
   tried.push({ path: "/api/v1/control/track", ok: viaApi.ok, error: viaApi.error });
@@ -336,7 +349,7 @@ async function version(withUpstream = false) {
 const int16 = (v) => Math.max(-32768, Math.min(32767, Math.round(Number(v) || 0)));
 /** A nudge in counts at this zoom: ~2.5% of the picture across (pan) and ~4% down (tilt). Uses
  *  the lens calibration (horizontal field of view per zoom) when there is one. */
-function nudgeSize(l, zoom) {
+function hfovOf(l, zoom) {
   const cal = l.cam.calibration;
   let hfov = 60 / (1 + 19 * Math.pow(Math.max(0, zoom) / 16384, 1.6));
   if (cal?.zooms?.length) {
@@ -346,8 +359,36 @@ function nudgeSize(l, zoom) {
     else if (i < 0) { const a = z.at(-2) ?? z.at(-1), b = z.at(-1); hfov = a === b ? b.hfov : Math.max(1, b.hfov + (b.hfov - a.hfov) * (zoom - b.zoom) / (b.zoom - a.zoom)); }
     else { const a = z[i - 1], b = z[i]; hfov = a.hfov + (b.hfov - a.hfov) * (zoom - a.zoom) / (b.zoom - a.zoom); }
   }
+  return hfov;
+}
+function nudgeSize(l, zoom) {
+  const cal = l.cam.calibration, hfov = hfovOf(l, zoom);
   const pcd = cal?.panCpd ?? 14.4, tcd = cal?.tiltCpd ?? 14.4;
   return { pan: Math.max(1, Math.round(hfov * 0.025 * pcd)), tilt: Math.max(1, Math.round(hfov * 9 / 16 * 0.04 * tcd)) };
+}
+
+// ---------- Mac Vision tracking (Dec 20) ----------
+// Per camera: cam.tracker "camera" (the PTZ's own tracking, the default) or "mac" (Apple's Vision
+// on this Mac + lib/tracker.js: hold still inside the zone, operator-style follow outside it).
+// The Setup → Cameras toggle and the switch on Operate both set it.
+const trackerKind = (l) => (l.cam.tracker === "mac" ? "mac" : "camera");
+function zoneOf(l) {
+  const z = l.cam.holdZone ?? {};
+  const width = Math.max(0.12, Math.min(0.8, Number(z.width) || 0.35));
+  const center = Math.max(0.02 + width / 2, Math.min(0.98 - width / 2, Number(z.center) || 0.5));
+  return { center, width };
+}
+function holdOf(l) {
+  l.hold ??= new HoldTracker({
+    frame: () => l.video?.latest ?? (process.env.CAMERA_CONTROL_FAKE_FRAME ? Buffer.from("test frame") : null),
+    detect: (jpeg) => vision.detect(jpeg),
+    drive: (step) => (step ? l.visca.driveSteps(step, 0) : l.visca.driveSteps(0, 0)),
+    zone: () => zoneOf(l),
+    countsPerPicture: (zoom) => hfovOf(l, zoom) * (l.cam.calibration?.panCpd ?? 14.4),
+    zoom: async () => (await l.visca.position())?.zoom ?? null,
+    note,
+  });
+  return l.hold;
 }
 // ---------- Moving shots (Dec 16, user: "build back in the shot … from one position to another; use the
 // camera's slowest speed option so it's not jittery") ----------
@@ -451,9 +492,11 @@ async function readBody(req) {
 }
 const publicCam = (l) => ({
   id: l.cam.id, name: l.cam.name, host: l.cam.host, online: l.visca.online,
-  tracking: l.tracking, shots: l.cam.shots.map((s) => ({ name: s.name, preset: s.preset, position: s.position ?? s.at ?? null, scanned: !!s.scanned, kind: s.kind ?? "one", members: s.members ?? null, person: s.person ?? null, look: s.look ?? null, size: s.size ?? null, thumb: s.thumbAt ?? null, standIn: s.standIn ?? null,
+  tracking: l.tracking || !!l.hold?.running, shots: l.cam.shots.map((s) => ({ name: s.name, preset: s.preset, position: s.position ?? s.at ?? null, scanned: !!s.scanned, kind: s.kind ?? "one", members: s.members ?? null, person: s.person ?? null, look: s.look ?? null, size: s.size ?? null, thumb: s.thumbAt ?? null, standIn: s.standIn ?? null,
     ...(s.kind === "move" ? { from: s.from, to: s.to, speed: moveSpeed(s), seconds: moveSeconds(s) } : {}) })),
   moving: l.moving ? { name: l.moving.name, phase: l.moving.phase } : null,
+  trackerKind: trackerKind(l), holdZone: zoneOf(l),
+  holdState: l.hold?.running ? l.hold.state : null, vision: trackerKind(l) === "mac" ? vision.state : null,
   hasLogin: !!l.login?.user, video: !!l.video, calibration: l.cam.calibration ?? null,
   atemInput: l.cam.atemInput ?? null, live: onLive(l), preview: onPreview(l), tally: l.cam.tally !== false,
   liveGuard: l.cam.liveGuard !== false,
@@ -1222,6 +1265,45 @@ const routes = {
     return { ok: ok !== false };
   },
 
+  // ---------- Mac Vision tracking (Dec 20) ----------
+  // The movable deadzone: while the person's inside it the camera holds still. Drawn teal on the
+  // preview; drag its edges or slide it off-centre.
+  "POST /api/cam/:id/hold-zone": (l, b, req) => {
+    if (isLocked(req) && !operatorPublic(req).allow.hold) return { ok: false, operator: true, error: "Mac tracking is off in operator mode." };
+    l.cam.holdZone = { center: Number(b.center), width: Number(b.width) };
+    l.cam.holdZone = zoneOf(l); // clamped
+    saveConfig();
+    return { ok: true, holdZone: zoneOf(l) };
+  },
+  // Which tracking runs this camera: the Mac (Vision + hold zone) or the camera's own.
+  "POST /api/cam/:id/tracker": async (l, b, req) => {
+    if (isLocked(req) && !operatorPublic(req).allow.hold) return { ok: false, operator: true, error: "Mac tracking is off in operator mode." };
+    const kind = b.kind === "mac" ? "mac" : "camera";
+    if (kind === trackerKind(l)) return { ok: true, trackerKind: kind };
+    const wasOn = l.tracking || !!l.hold?.running;
+    if (wasOn) await setTracking(l, false).catch(() => {});
+    l.cam.tracker = kind === "mac" ? "mac" : undefined;
+    saveConfig();
+    if (wasOn) await setTracking(l, true).catch(() => {});
+    note(`${l.cam.name}: tracking engine → ${kind === "mac" ? "Mac Vision" : "the camera's own"}`);
+    return { ok: true, trackerKind: kind, tracking: l.tracking || !!l.hold?.running };
+  },
+  // Is Vision usable, and how fast? ?thumb=<file in thumbs/> runs detection on a saved picture.
+  "GET /api/vision": async (_, b) => {
+    const out = { state: vision.state, ready: vision.ready, ms: vision.ms, platform: process.platform };
+    const name = String(b?.thumb ?? "").replace(/[^A-Za-z0-9._-]/g, "");
+    if (name) {
+      try {
+        const jpeg = fs.readFileSync(path.join(THUMBS, name));
+        await vision.start();
+        const t0 = Date.now();
+        const r = await vision.detect(jpeg);
+        out.thumb = { name, people: r?.boxes?.length ?? null, boxes: r?.boxes ?? null, ms: r?.ms ?? null, roundTrip: Date.now() - t0 };
+      } catch (e) { out.thumb = { name, error: e.message }; }
+    }
+    return out;
+  },
+
   // ---------- Auto switch (lib/autoswitch.js) ----------
   "GET /api/autoswitch": () => ({ ok: true, ...autoSwitch.public(), sections: autoPreview() }),
   "POST /api/autoswitch": (_, b, req) => {
@@ -1273,7 +1355,7 @@ const routes = {
     return { ok: true, operator: operatorPublic(req) };
   },
 
-  "GET /api/setup": () => ({ powerSchedule: powerSchedule(), atemButtons: config.atem?.buttons ?? null, atemInputs: atem?.panel().inputs.filter((i) => i.bus && i.id >= 1 && i.id <= 999).map((i) => ({ id: i.id, short: i.short, long: i.long })) ?? [], hyperdeckHost: config.hyperdeck?.host ?? "", hyperdeckOnline: hyperdeck.online, atemHost: config.atem?.host ?? "", atemControl: config.atem?.control !== false, cameras: config.cameras.map((c) => ({ id: c.id, name: c.name, host: c.host, viscaPort: c.viscaPort ?? 5678, user: c.user ?? "", hasPassword: !!live.get(c.id)?.login?.pass, atemInput: c.atemInput ?? "", tally: c.tally !== false })) }),
+  "GET /api/setup": () => ({ powerSchedule: powerSchedule(), atemButtons: config.atem?.buttons ?? null, atemInputs: atem?.panel().inputs.filter((i) => i.bus && i.id >= 1 && i.id <= 999).map((i) => ({ id: i.id, short: i.short, long: i.long })) ?? [], hyperdeckHost: config.hyperdeck?.host ?? "", hyperdeckOnline: hyperdeck.online, atemHost: config.atem?.host ?? "", atemControl: config.atem?.control !== false, cameras: config.cameras.map((c) => ({ id: c.id, name: c.name, host: c.host, viscaPort: c.viscaPort ?? 5678, user: c.user ?? "", hasPassword: !!live.get(c.id)?.login?.pass, atemInput: c.atemInput ?? "", tally: c.tally !== false, tracker: c.tracker === "mac" ? "mac" : "camera" })) }),
   // Sleep / wake schedule (Setup → Cameras), by this Mac's clock: { rules: [{ action: "wake" |
   // "sleep", day: 0–6 (Sunday = 0) or -1 every day, time: "07:00" }] }. Default: wake Sundays 7:00.
   "POST /api/power-schedule": (_, b) => {
@@ -1316,7 +1398,8 @@ const routes = {
       next.push({ ...prev, id, name: String(c.name || `Cam ${i + 1}`).slice(0, 40), host: String(c.host).trim(),
                   viscaPort: Number(c.viscaPort) || 5678, httpPort: Number(c.httpPort) || prev.httpPort || 80,
                   user: c.user ? String(c.user) : undefined, shots: prev.shots ?? [],
-                  atemInput: Number(c.atemInput) > 0 ? Math.round(Number(c.atemInput)) : undefined, tally: c.tally !== false });
+                  atemInput: Number(c.atemInput) > 0 ? Math.round(Number(c.atemInput)) : undefined, tally: c.tally !== false,
+                  tracker: c.tracker === "mac" ? "mac" : undefined });
     }
     for (const id of old.keys()) if (!next.some((c) => c.id === id)) await deletePassword(id);
     config.cameras = next;
@@ -1354,6 +1437,7 @@ for (const key of Object.keys(routes)) {
   routes[key] = (l, b, req) => {
     if (what !== "ease-pan") l.easeId = (l.easeId ?? 0) + 1; // any other move stops an eased pan
     if (what !== "move/go" && l.moving) l.moving = null; // and a moving shot (the camera takes the new move)
+    if (l.hold?.running && ["drive", "home", "goto", "nudge", "move/go", "shot/recall", "follow-here", "ease-pan"].includes(what)) l.hold.stop("moved by hand");
     const starts = what !== "tracking" || b.on; // turning tracking off never moves anything
     if (starts && !b.fromAuto && l.cam.atemInput === autoSettings().ptz && !(what === "drive" && !b.pan && !b.tilt) && !(what === "zoom" && !b.v)) autoSwitch.manual("ptz");
     if (starts && onLive(l) && l.cam.liveGuard !== false && !b.allowLive && !(what === "drive" && !b.pan && !b.tilt) && !(what === "zoom" && !b.v)) {
@@ -1703,7 +1787,7 @@ async function handle(req, res) {
       if (!fn) return send(res, 404, { error: "Not found" });
       const blocked = operatorBlocks(req.method, key, req);
       if (blocked) return send(res, 200, { ok: false, operator: true, error: blocked });
-      const body = req.method === "POST" ? await readBody(req) : {};
+      const body = req.method === "POST" ? await readBody(req) : Object.fromEntries(url.searchParams);
       if (parts[1] === "cam") { const l = camOr404(parts[2], res); if (!l) return; return send(res, 200, await fn(l, body, req)); }
       return send(res, 200, await fn(null, body, req));
     }

@@ -389,8 +389,10 @@ details.step[open] > summary::after { transform: rotate(90deg); }
 .camhead { padding: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .camhead span:first-child { grid-column: 2; }
 .camrow { padding: 10px 0; border-top: 1px solid var(--line); }
-.camline.login { grid-template-columns: 10px 120px 1fr 1fr; margin-top: 8px; }
-.camline.login .muted { grid-column: 2; font-size: 12px; }
+.camline.login { grid-template-columns: 10px 70px 230px 110px 1fr 1fr; margin-top: 8px; }
+.camline.login .muted { grid-column: auto; font-size: 12px; }
+.camline.login .muted:first-child { grid-column: 2; }
+.camline.login select { width: 100%; }
 .camline input { width: 100%; }
 .camline .check { gap: 6px; font-size: 12px; }
 @media (max-width: 760px) { .camhead { display: none; } .camline, .camline.login { grid-template-columns: 1fr 1fr; } .camline .dot { display: none; } .setupmain { padding: 18px; } }
@@ -824,3 +826,17 @@ body.deny-autoswitch .op-autoswitch { display: none !important; }
 .mvrow input { grid-column: 2 / 4; }
 .mvrow .seg { justify-self: start; }
 .warnline { color: var(--warning); min-height: 1em; }
+
+/* ---- Mac Vision tracking: the hold zone (Dec 20) ---- */
+.deadzone { position: absolute; top: 4%; bottom: 4%; border: 1.5px dashed rgba(45,212,191,.55); border-top: none; border-bottom: none;
+  background: rgba(45,212,191,.045); cursor: grab; touch-action: none; z-index: 4; }
+.deadzone:active { cursor: grabbing; }
+.deadzone b { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); font-size: 10px; font-weight: 700; letter-spacing: .08em;
+  color: rgba(45,212,191,.75); background: rgba(10,10,12,.55); padding: 2px 8px; border-radius: 999px; pointer-events: none; white-space: nowrap; }
+.deadzone .h { position: absolute; top: 50%; width: 4px; height: 34px; transform: translateY(-50%); border-radius: 2px; background: rgba(45,212,191,.6); }
+.deadzone .h.l { left: -2.5px; } .deadzone .h.r { right: -2.5px; }
+.deadzone.is-following { border-color: rgba(45,212,191,.95); border-style: solid; }
+.deadzone.is-following b { color: rgba(45,212,191,1); }
+.deadzone.is-lost { border-color: var(--warning); } .deadzone.is-lost b { color: var(--warning); }
+.deadzone.is-no-pictures { border-color: var(--warning); }
+body.deny-hold .deadzone { display: none; }

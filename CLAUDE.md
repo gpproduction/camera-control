@@ -118,6 +118,26 @@ Nicoloff had no PTZ shots (worship → other cameras only); Sumer Smith and Josh
 - **Pages reload themselves after an Update** (user, Dec 5): `/api/state` carries `boot` (new at every
   server start); `checkBoot` in shell.js reloads when it changes (waits while typing; Stage Scan and the
   phone page don't poll while busy).
+- **Mac Vision tracking (Dec 20, user: use Apple's detection like Churchfront, operator easing, a movable
+  deadzone with a faint teal outline, a Setup toggle back to PTZ tracking "if the mac is not holding up")**:
+  per camera `cam.tracker` "camera" (default) | "mac", picked in Setup → Cameras or the "Mac Vision tracking"
+  switch on Operate (replaces the per-browser Hold inside lines; `public/hold.js` removed; ease-pan route
+  stays). Parts: `native/person-detect.m` (VNDetectHumanRectanglesRequest, upperBodyOnly; stdin 4-byte-BE-len
+  + JPEG → one JSON line {boxes:[{x,y,w,h,c}] top-left fractions, ms}; built on first use by `lib/vision.js`
+  with /usr/bin/cc like ndi-tally; one detection in flight, 6 s watchdog, CAMERA_CONTROL_VISION_HELPER=stub
+  for tests + CAMERA_CONTROL_FAKE_FRAME). `lib/tracker.js` HoldTracker: frames from l.video.latest; holds
+  STILL inside the zone; outside it follows pan-only at speed steps ramped ±1 per 200 ms (STEP_CPS measured
+  1:22.5 2:30 3:37.5 6:110; 4:55 5:78 interpolated — measure sometime), aiming just inside the zone, trailing
+  the walk using **world** velocity (cx + own panning integrated from commanded steps — picture velocity alone
+  made it chase its own reflection and hunt, caught in the unit test); person lost → freeze, never search;
+  nearest-to-last box wins. `setTracking` routes by engine and falls back to camera tracking with a note if
+  Vision can't run; manual moves (drive/goto/nudge/recall/move-go/home/follow-here/ease-pan via MOVES wrapper)
+  stop it. Zone `cam.holdZone {center,width}` (clamped 0.12–0.8), `POST hold-zone` / `POST tracker` (allow.hold),
+  `GET /api/vision?thumb=` = helper state + bench on a saved thumb. Teal dashed `#deadzone` overlay on the
+  preview (drag middle = slide, edges = widen; solid while following, amber when lost; hidden under deny-hold).
+  GET api routes now receive query params as `b`. Tests: tracker unit sim (closed loop), service test with
+  `test/fake-vision.js` (box from CC_FAKE_BOX_FILE), zone screenshot. **Helper not yet built/benched on the
+  real Mac; no real person-on-stage run yet.**
 - **Safety marks** (Dec 6, user): faint **Safe** button over the Camera Control picture toggles
   marks measured from the user's photo of the ATEM multiview: 90% box (5% inset), 4:3 of that box (lines at 16.25/83.75%, box top to bottom), ticks ~9% in from the middle of each edge crossing the box; no centre cross, per browser
   (`localStorage.safeMarks`). The SVG is shown with `toggleAttribute("hidden")`: SVG has no `.hidden`.
