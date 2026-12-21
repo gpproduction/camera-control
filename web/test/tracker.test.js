@@ -24,7 +24,7 @@ test("mac tracking: holds inside the zone, follows a walker one step at a time, 
     countsPerPicture: () => w.cpp,
     zoom: async () => 0,
     note: () => {},
-  }, { tick: 40, ramp: 80, lossFreeze: 400, lossLost: 1200 });
+  }, { tick: 40, ramp: 80, lossFreeze: 400, lossLost: 1200, videoLag: 0 }); // this world serves frames instantly
 
   tr.start();
   await wait(1200); // standing still, inside the zone
@@ -62,4 +62,35 @@ test("mac tracking: holds inside the zone, follows a walker one step at a time, 
   assert.ok(w.steps.length - stepsBefore <= 2, "finding them again didn't cause a lurch");
   tr.stop();
   assert.equal(tr.state, "off");
+});
+
+// Dec 20 ~7:28 pm (user's recording, "Not good"): the real pictures run ~0.5 s behind the lens,
+// and steering on them raw made the camera swing past the person and hunt side to side. With the
+// pan-history correction the tracker must bring a STANDING person into the zone in one clean
+// move: no reversal, and at rest once they're inside.
+test("mac tracking: delayed pictures don't make it overshoot or hunt", { timeout: 30000 }, async () => {
+  const LAG = 500, cpp = 900;
+  const w = { person: 0.95, cam: 0, vel: 0, t: Date.now(), steps: [0], hist: [] };
+  const tickTo = (now) => { w.cam += w.vel * (now - w.t) / 1000; w.t = now; };
+  const cxNow = () => 0.5 + (w.person - 0.5 - w.cam);
+  const sample = (now) => { w.hist.push({ t: now, cx: cxNow() }); while (w.hist[0].t < now - 2000) w.hist.shift(); };
+  const cxLagged = (now) => { let v = w.hist[0]?.cx ?? cxNow(); for (const h of w.hist) { if (h.t <= now - LAG) v = h.cx; else break; } return v; };
+  const tr = new HoldTracker({
+    frame: () => Buffer.from("jpeg"),
+    detect: async () => { const now = Date.now(); tickTo(now); sample(now); const cx = cxLagged(now); return { boxes: [{ x: cx - 0.05, y: 0.2, w: 0.1, h: 0.5, c: 0.9 }] }; },
+    drive: (step) => { const now = Date.now(); tickTo(now); sample(now); w.vel = step === 0 ? 0 : Math.sign(step) * STEP_CPS[Math.abs(step)] / cpp; w.steps.push(step); },
+    zone: () => ({ center: 0.5, width: 0.3 }),
+    countsPerPicture: () => cpp,
+    zoom: async () => 0,
+    note: () => {},
+  }, { tick: 40, ramp: 80, lossFreeze: 400, lossLost: 1200, videoLag: LAG });
+  tr.start();
+  await wait(9000);
+  tickTo(Date.now());
+  assert.ok(!w.steps.some((s) => s < 0), `never reversed past them (${w.steps})`);
+  assert.equal(tr.step, 0, `at rest once they're inside (${w.steps})`);
+  assert.ok(Math.abs(cxNow() - 0.5) <= 0.15 + 0.03, `brought them into the zone (cx ${cxNow().toFixed(2)})`);
+  const recent = w.steps.slice(-1);
+  assert.equal(recent[0], 0, "resting at the end");
+  tr.stop();
 });

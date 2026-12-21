@@ -40,6 +40,8 @@ export class HoldTracker {
     this.cx = null; this.vx = 0;        // where they are (fraction) and how fast they WALK (fraction/s)
     this.step = 0;                       // signed speed step being driven right now
     this.panEst = 0; this.lastInt = 0;   // our own panning so far, in counts (integrated commands)
+    this.videoLag = opts.videoLag ?? 600; // ms the pictures run behind (RTSP → ffmpeg → MJPEG)
+    this.panHist = [];                   // [{t, p}] recent panEst samples, for reading pan "as of" a frame
   }
 
   info() { return { state: this.state, step: this.step, cx: this.cx }; }
@@ -58,7 +60,7 @@ export class HoldTracker {
     this.state = "starting";
     this.cx = null; this.vx = 0; this.step = 0;
     this.lastSeen = Date.now(); this.lastBoxAt = 0; this.lastStepAt = 0; this.engaged = false;
-    this.panEst = 0; this.lastInt = Date.now(); this.worldX = null;
+    this.panEst = 0; this.lastInt = Date.now(); this.worldX = null; this.panHist = []; this.rawCx = null;
     this.zoomVal = null; this.zoomAt = 0;
     this.timer = setInterval(() => this.pump().catch(() => {}), this.tick);
     this.timer.unref?.();
@@ -91,8 +93,8 @@ export class HoldTracker {
   pick(boxes) {
     const good = boxes.filter((b) => (b.c ?? 1) >= 0.3);
     if (!good.length) return null;
-    if (this.cx == null) return good.reduce((a, b) => ((b.c ?? 0) > (a.c ?? 0) ? b : a));
-    return good.reduce((a, b) => (Math.abs(b.x + b.w / 2 - this.cx) < Math.abs(a.x + a.w / 2 - this.cx) ? b : a));
+    if (this.rawCx == null) return good.reduce((a, b) => ((b.c ?? 0) > (a.c ?? 0) ? b : a));
+    return good.reduce((a, b) => (Math.abs(b.x + b.w / 2 - this.rawCx) < Math.abs(a.x + a.w / 2 - this.rawCx) ? b : a));
   }
 
   decide(box) {
@@ -103,16 +105,25 @@ export class HoldTracker {
     const cppNow = this.d.countsPerPicture(this.zoomVal ?? 0);
     if (box) {
       const cx = box.x + box.w / 2;
-      // Their speed in the WORLD, not the picture: our own panning shifts the picture, and
-      // measuring them through it made the loop chase its own reflection (hunting). Adding back
-      // what we've panned cancels our motion out.
-      const worldX = cx + this.panEst / cppNow;
+      // The pictures run ~videoLag behind the lens (RTSP → ffmpeg → MJPEG), so this detection
+      // says where they were, not where they are. Steering on it raw made the camera keep
+      // panning until the old frames caught up — long past them, then back: the side-to-side
+      // swing in the Dec 20 7:28 pm recording. So pair the stale cx with our pan total AS OF
+      // that frame (the world position is then right even mid-pan, and a standing person reads
+      // as standing), and project where they sit in the CURRENT picture from how far we have
+      // panned since.
+      const panThen = this.panAt(now - this.videoLag);
+      const worldX = cx + panThen / cppNow;
       const dt = this.lastBoxAt ? (now - this.lastBoxAt) / 1000 : 0;
       if (dt > 0 && dt < 1.5 && this.worldX != null) {
         const v = (worldX - this.worldX) / dt;
         this.vx = this.vx * 0.6 + v * 0.4; // smoothed walking speed, pictures per second
       }
-      this.cx = cx; this.worldX = worldX;
+      let shift = (this.panEst - panThen) / cppNow;          // how far the picture moved since that frame
+      shift = Math.max(-0.5, Math.min(0.5, shift));           // sanity if calibration is off
+      this.rawCx = cx;
+      this.cx = Math.max(0, Math.min(1, cx - shift));         // where they are in the picture NOW
+      this.worldX = worldX;
       this.lastBoxAt = now; this.lastSeen = now;
     } else {
       if (now - this.lastSeen > this.lossLost) this.say("lost");
@@ -170,6 +181,18 @@ export class HoldTracker {
   integrate(now = Date.now()) {
     if (this.step) this.panEst += Math.sign(this.step) * cps(Math.abs(this.step)) * (now - this.lastInt) / 1000;
     this.lastInt = now;
+    const h = this.panHist;
+    h.push({ t: now, p: this.panEst });
+    while (h.length && h[0].t < now - 3000) h.shift();
+  }
+
+  /** Our pan total as of time t (counts), read back from the recent history. */
+  panAt(t) {
+    const h = this.panHist;
+    if (!h.length) return this.panEst;
+    if (t <= h[0].t) return h[0].p;
+    for (let i = h.length - 1; i >= 0; i--) if (h[i].t <= t) return h[i].p;
+    return this.panEst;
   }
 
   setStep(step, force = false) {

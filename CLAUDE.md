@@ -148,8 +148,16 @@ Nicoloff had no PTZ shots (worship → other cameras only); Sumer Smith and Josh
 - **Hotter pursuit (Dec 20 ~7:15 pm, user's screen recording: a quick exit reached the picture's edge
   before the camera got going)**: the tracker now engages when the person APPROACHES the zone edge with
   speed (`soon = err + vx·0.5 s` past the edge while walking outward), gap gain 0.9 → 1.3, vx 0.85 → 0.95,
-  ramp 200 → 150 ms, and far outside the zone (>0.8·width from centre) steps change at 0.55×ramp. Video
-  pipeline delay (~0.5–1 s RTSP→ffmpeg→MJPEG) is the remaining lag source if it's still late.
+  ramp 200 → 150 ms, and far outside the zone (>0.8·width from centre) steps change at 0.55×ramp. **Dec 20 ~7:28 pm ("Not good", recording: the camera
+  swung PAST him and hunted side to side — the hotter gains exposed that the loop steered on raw
+  stale pictures)**: the video runs ~0.5 s behind the lens, so while panning the error read far too
+  big (kept panning till old frames caught up) and a standing person seemed to walk in the pan
+  direction (stale cx + current panEst), feeding vx forward. Now the tracker keeps a 3 s history of
+  its own panning (`panHist`/`panAt`), pairs each detection with the pan total AS OF that frame
+  (`videoLag` opt, default 600 ms), and projects the person into the CURRENT picture (shift clamped
+  ±0.5). Unit test with a 500 ms-lagged world: no reversal, at rest inside the zone; the same test
+  with the correction off fails. If it still trails/overshoots on stage, measure the real pipeline
+  lag and set videoLag to it.
   `.ctlcol max-width` lifted under 920 px (user: "still not full width" — Plus/Max phones got main 410 but
   the controls column capped at 390).
 - **Phone pass (Dec 20, user's screenshots)**: html/body `overflow-x: clip`; the tab bar scrolls inside
