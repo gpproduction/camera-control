@@ -129,7 +129,8 @@ struct RouteButton: Codable, Hashable, Identifiable {
 ///       "trackSpeed": 1, "ptzSpeed": 1, "trackTilt": true, "trackZoom": true,
 ///       "mixNames": [ "Live stream", "Side screens" ],
 ///       "screens": [ { "name": "Lobby TVs", "aux": [4, 5], "note": "Converters 4 and 5" } ],
-///       "routes": [ { "label": "Lobby: stream", "set": [ { "aux": 4, "source": 10010 }, { "aux": 5, "source": 10010 } ] } ]
+///       "routes": [ { "label": "Lobby: stream", "set": [ { "aux": 4, "source": 10010 }, { "aux": 5, "source": 10010 } ] } ],
+///       "backstage": { "address": "192.168.1.100:8080", "station": "Cameras" }
 ///     }
 ///
 /// `ndi` names an NDI source exactly as it appears on the network (Setup lists them).
@@ -163,10 +164,12 @@ struct AppConfig: Codable, Equatable {
     /// Changes to the follow-shot framing, by size: "shoulders", "waist", "full".
     var framing: [String: FramingRule] = [:]
     var trackTuning = TrackTuning()
+    /// Production chat with Backstage. The chat key is kept in the Keychain, not here.
+    var backstage = BackstageLink()
 
     init() {}
 
-    private enum Keys: String, CodingKey { case atemHost, me, sources, cameras, keys, trackSpeed, ptzSpeed, trackTilt, trackZoom, mixNames, pictures, screens, routes, framing, trackTuning }
+    private enum Keys: String, CodingKey { case atemHost, me, sources, cameras, keys, trackSpeed, ptzSpeed, trackTilt, trackZoom, mixNames, pictures, screens, routes, framing, trackTuning, backstage }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
@@ -185,6 +188,25 @@ struct AppConfig: Codable, Equatable {
         routes = try c.decodeIfPresent([RouteButton].self, forKey: .routes) ?? []
         framing = try c.decodeIfPresent([String: FramingRule].self, forKey: .framing) ?? [:]
         trackTuning = try c.decodeIfPresent(TrackTuning.self, forKey: .trackTuning) ?? TrackTuning()
+        backstage = try c.decodeIfPresent(BackstageLink.self, forKey: .backstage) ?? BackstageLink()
+    }
+}
+
+/// Where Backstage is and who this Mac is in its production chat:
+/// "backstage": { "address": "192.168.1.100:8080", "station": "Cameras" }.
+/// No address: chat is off. The chat key goes in the Keychain (Setup, Backstage chat).
+struct BackstageLink: Codable, Equatable {
+    var address = ""
+    var station = "Cameras"
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey { case address, station }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        address = try c.decodeIfPresent(String.self, forKey: .address) ?? ""
+        let s = (try c.decodeIfPresent(String.self, forKey: .station) ?? "").trimmingCharacters(in: .whitespaces)
+        station = s.isEmpty ? "Cameras" : s
     }
 }
 

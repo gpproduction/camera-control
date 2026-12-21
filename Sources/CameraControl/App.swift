@@ -135,6 +135,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             booth.ptz.cameras = cams
         }
         booth.store.attach(booth)
+        // Production chat with Backstage, when Setup has its address. Not during self-tests.
+        if !booth.store.readOnly { BackstageChat.shared.start() }
         AutoTracker.shared.attach()
         // Claude's way in (through the Camera Control MCP server). Not during self-tests, which
         // may run beside the real app.
