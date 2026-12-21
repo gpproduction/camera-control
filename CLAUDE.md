@@ -157,7 +157,10 @@ Nicoloff had no PTZ shots (worship → other cameras only); Sumer Smith and Josh
   (`videoLag` opt, default 600 ms), and projects the person into the CURRENT picture (shift clamped
   ±0.5). Unit test with a 500 ms-lagged world: no reversal, at rest inside the zone; the same test
   with the correction off fails. If it still trails/overshoots on stage, measure the real pipeline
-  lag and set videoLag to it.
+  lag and set videoLag to it. **~7:56 pm ("working better" but the stop-then-trim to centre "looks
+  unnatural")**: disengage was latched to the aim point (inner), so after braking it trimmed the last
+  bit. Now it lets go anywhere inside the zone (≤ 0.9·edge) once they're truly still; the brake's
+  carry-through does the rest. Unit test: one 0→moving episode, never two.
   `.ctlcol max-width` lifted under 920 px (user: "still not full width" — Plus/Max phones got main 410 but
   the controls column capped at 390).
 - **Phone pass (Dec 20, user's screenshots)**: html/body `overflow-x: clip`; the tab bar scrolls inside

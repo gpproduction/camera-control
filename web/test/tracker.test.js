@@ -88,6 +88,10 @@ test("mac tracking: delayed pictures don't make it overshoot or hunt", { timeout
   await wait(9000);
   tickTo(Date.now());
   assert.ok(!w.steps.some((s) => s < 0), `never reversed past them (${w.steps})`);
+  // One clean move: ramp up, brake, done — no stop-and-trim afterward (Dec 20 ~7:56 pm).
+  let episodes = 0;
+  for (let i = 1; i < w.steps.length; i++) if (w.steps[i - 1] === 0 && w.steps[i] !== 0) episodes++;
+  assert.equal(episodes, 1, `one move, not stop-and-readjust (${w.steps})`);
   assert.equal(tr.step, 0, `at rest once they're inside (${w.steps})`);
   assert.ok(Math.abs(cxNow() - 0.5) <= 0.15 + 0.03, `brought them into the zone (cx ${cxNow().toFixed(2)})`);
   const recent = w.steps.slice(-1);

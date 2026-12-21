@@ -146,7 +146,10 @@ export class HoldTracker {
     // got going — detection, video delay and the ramp-up all stack on top of a late start).
     const soon = err + this.vx * 0.5;
     if (!this.engaged && (Math.abs(err) > edge || (walking && Math.abs(soon) > edge && Math.sign(this.vx) === Math.sign(soon)))) { this.engaged = true; this.stillAt = null; }
-    if (this.engaged && Math.abs(err) <= inner && still) this.engaged = false;
+    // Let go once they're INSIDE the zone and truly still — not only at the aim point (Dec 20
+    // ~7:56 pm, user: braking to a stop and then trimming the last bit "looks unnatural"). An
+    // operator accepts slightly off-centre; the gentle brake already carries the shot inward.
+    if (this.engaged && Math.abs(err) <= edge * 0.9 && still) this.engaged = false;
 
     if (!this.engaged) { this.say(this.step ? "settling" : "holding"); return this.ease(0, now); }
     this.say("following");
