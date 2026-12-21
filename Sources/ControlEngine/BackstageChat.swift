@@ -18,7 +18,7 @@ public struct ChatMessage: Codable, Equatable, Identifiable, Sendable {
     /// "all", or the station it's for.
     public var to: String
     public var text: String
-    /// Sent with a cue button ("Standby", "Ready" …) rather than typed.
+    /// Sent with a cue button in an earlier version (shown in bold). New messages are always typed.
     public var cue: Bool
     /// The service item that was live when it was sent, if any.
     public var item: String?
@@ -63,27 +63,25 @@ public struct ChatMessage: Codable, Equatable, Identifiable, Sendable {
 public struct ChatState: Codable, Equatable, Sendable {
     public var enabled: Bool
     public var stations: [String]
-    public var cues: [String]
     /// Newest first: the last few hours, at most 60.
     public var messages: [ChatMessage]
 
-    public init(enabled: Bool = false, stations: [String] = [], cues: [String] = [], messages: [ChatMessage] = []) {
-        self.enabled = enabled; self.stations = stations; self.cues = cues; self.messages = messages
+    public init(enabled: Bool = false, stations: [String] = [], messages: [ChatMessage] = []) {
+        self.enabled = enabled; self.stations = stations; self.messages = messages
     }
 
-    private enum Keys: String, CodingKey { case enabled, stations, cues, messages }
+    private enum Keys: String, CodingKey { case enabled, stations, messages }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
         stations = try c.decodeIfPresent([String].self, forKey: .stations) ?? []
-        cues = try c.decodeIfPresent([String].self, forKey: .cues) ?? []
         // One message Backstage sends in a shape this version doesn't know is skipped, not the lot.
         messages = (try? c.decodeIfPresent([Lenient<ChatMessage>].self, forKey: .messages))?.compactMap(\.value) ?? []
     }
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: Keys.self)
         try c.encode(enabled, forKey: .enabled); try c.encode(stations, forKey: .stations)
-        try c.encode(cues, forKey: .cues); try c.encode(messages, forKey: .messages)
+        try c.encode(messages, forKey: .messages)
     }
 
     /// Messages for this station that it hasn't answered, newest first.
@@ -130,9 +128,33 @@ public enum BackstageChatWire {
         return (try? JSONDecoder().decode(Body.self, from: data))?.payload
     }
 
-    /// The body of a send: { from, to, text, cue }.
-    public static func sendBody(from: String, to: String, text: String, cue: Bool) -> Data {
-        (try? JSONSerialization.data(withJSONObject: ["from": from, "to": to, "text": text, "cue": cue])) ?? Data()
+    /// The body of a send: { from, text }. Backstage reads who it's for from an @station at the start.
+    public static func sendBody(from: String, text: String) -> Data {
+        (try? JSONSerialization.data(withJSONObject: ["from": from, "text": text])) ?? Data()
+    }
+
+    /// Who a message is for, read the same way Backstage reads it (server/chat.js parseMention):
+    /// "@FOH drums up?" → "FOH"; "@everyone …" or "@all …" → "all"; no @ at the start → "all".
+    /// Nil while it starts with @ but no station matches yet.
+    public static func recipient(of text: String, stations: [String]) -> String? {
+        let t = text.drop { $0 == " " }
+        guard t.first == "@" else { return "all" }
+        let rest = t.dropFirst()
+        for name in (stations + ["everyone", "all"]).sorted(by: { $0.count > $1.count }) {
+            guard rest.count >= name.count, rest.prefix(name.count).lowercased() == name.lowercased() else { continue }
+            let after = rest.dropFirst(name.count)
+            if let c = after.first, !" ,:.-–—".contains(c) { continue }
+            return name == "everyone" || name == "all" ? "all" : name
+        }
+        return nil
+    }
+
+    /// The stations to offer while someone is typing an @mention at the start ("@Ca" → Cameras),
+    /// with "everyone" first. Empty when the text doesn't start with @ or the mention is finished.
+    public static func suggestions(for text: String, stations: [String], me: String) -> [String] {
+        guard text.first == "@" else { return [] }
+        let q = text.dropFirst().lowercased()
+        return (["everyone"] + stations.filter { $0 != me }).filter { $0.lowercased().hasPrefix(q) }
     }
 
     /// Backstage's error message from a failed request ({ "error": "…" }), or a plain one.

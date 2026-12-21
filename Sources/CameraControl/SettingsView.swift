@@ -49,7 +49,7 @@ enum SetupPage: String, CaseIterable, Identifiable {
         case .keys: return "On and off buttons under Fade and Cut, such as lower thirds."
         case .cameras: return "The PTZ cameras, the switcher input each one feeds, and their saved shots."
         case .tracking: return "How auto tracking follows a person."
-        case .chat: return "Messages and cues with Front of House and the ProPresenter operator, through Backstage."
+        case .chat: return "Messages with Front of House and the ProPresenter operator, through Backstage."
         case .assistant: return "Let Claude set up and run Camera Control for you, in plain words."
         case .file: return "Everything in Setup is saved in one file that people and Claude can edit."
         }

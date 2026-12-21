@@ -2,8 +2,8 @@ import SwiftUI
 import AppKit
 import ControlEngine
 
-// Production chat on screen: a Chat button in the top bar that opens a popover with the cue
-// buttons, a typing box and the messages; a strip on Operate showing the newest message for
+// Production chat on screen: a Chat button in the top bar that opens a popover with a typing
+// box (@ and a station sends to that station only) and the messages; a strip on Operate showing the newest message for
 // this Mac with a Got it button; and Setup, Backstage chat.
 //
 // The typing box lives only in the popover. The popover is its own window, so while it's open
@@ -56,12 +56,13 @@ struct ChatPanel: View {
     @ObservedObject private var store = Booth.shared.store
     let close: () -> Void
     @State private var text = ""
-    @State private var to = "all"
     @FocusState private var typing: Bool
 
     var body: some View {
         let station = store.config.backstage.station
-        let targets = chat.state.targets(for: station)
+        let stations = chat.state.stations
+        let suggestions = BackstageChatWire.suggestions(for: text, stations: stations, me: station)
+        let to = BackstageChatWire.recipient(of: text, stations: stations)
         VStack(alignment: .leading, spacing: T.s3) {
             HStack(spacing: T.s2) {
                 Text("Production chat").font(.sans(15, .bold))
@@ -76,28 +77,42 @@ struct ChatPanel: View {
             } else if chat.link == .online && !chat.state.enabled {
                 Text("Chat is turned off in Backstage (Admin, Production chat).").font(.sans(13))
             } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: T.s2), count: 3), spacing: T.s2) {
-                    ForEach(chat.state.cues, id: \.self) { cue in
-                        Button { chat.send(cue, to: to, cue: true) { ok in if ok { close() } } } label: {
-                            Text(cue).frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(ControlButton())
-                        .disabled(chat.sending)
-                    }
-                }
                 HStack(spacing: T.s2) {
-                    Picker("To", selection: $to) {
-                        ForEach(targets, id: \.self) { t in Text(t == "all" ? "Everyone" : t).tag(t) }
-                    }
-                    .labelsHidden().pickerStyle(.menu).frame(width: 120)
-                    TextField("Message", text: $text)
+                    TextField("Message everyone, or type @ to pick a station", text: $text)
                         .textFieldStyle(ControlFieldStyle())
                         .focused($typing)
-                        .onSubmit(sendTyped)
-                        .onChange(of: text) { _, t in if t.count > 280 { text = String(t.prefix(280)) } }
+                        .onSubmit {
+                            // Return while the station list is showing picks the first one.
+                            if let first = suggestions.first { text = "@\(first) " } else { sendTyped() }
+                        }
+                        .onChange(of: text) { _, t in if t.count > 320 { text = String(t.prefix(320)) } }
                     Button("Send", action: sendTyped)
                         .buttonStyle(ControlButton(kind: .primary))
-                        .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || chat.sending)
+                        .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || chat.sending || to == nil)
+                }
+                if !suggestions.isEmpty {
+                    // The @ list: tap a station (or press Return for the first).
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(suggestions, id: \.self) { name in
+                            Button { text = "@\(name) "; typing = true } label: {
+                                HStack(spacing: 2) {
+                                    Text("@").foregroundStyle(T.inkMuted)
+                                    Text(name).font(.sans(13, .semibold))
+                                    Spacer(minLength: T.s3)
+                                    if name == "everyone" { Text("all stations").font(.sans(11)).foregroundStyle(T.inkMuted) }
+                                }
+                                .padding(.horizontal, 8).frame(height: 28).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(4)
+                    .background(RoundedRectangle(cornerRadius: T.rMD).fill(T.surfaceRaised))
+                    .overlay(RoundedRectangle(cornerRadius: T.rMD).stroke(T.line))
+                } else {
+                    Text(to == nil ? "Keep typing a station name." : to == "all" ? "To everyone" : "To \(to!) only")
+                        .font(.sans(12, to == "all" ? .regular : .semibold))
+                        .foregroundStyle(to == "all" || to == nil ? T.inkMuted : T.ink)
                 }
             }
             if let p = chat.problem {
@@ -121,7 +136,6 @@ struct ChatPanel: View {
         .background(T.surface)
         .onAppear {
             chat.problem = nil
-            if !targets.contains(to) { to = "all" }
             typing = true
         }
     }
@@ -129,7 +143,7 @@ struct ChatPanel: View {
     private func sendTyped() {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, !chat.sending else { return }
-        chat.send(t, to: to, cue: false) { ok in
+        chat.send(t) { ok in
             if ok { text = ""; close() }
         }
     }
@@ -218,7 +232,7 @@ struct BackstageChatSetup: View {
     @State private var note: String?
 
     var body: some View {
-        Card(title: "Backstage", help: "Backstage is the production dashboard on the NAS. Its chat lets Front of House, the ProPresenter operator and this Mac send each other short messages and cues during a service. Camera Control only listens to Backstage and sends chat; Backstage can't control the switcher or the cameras through it.") {
+        Card(title: "Backstage", help: "Backstage is the production dashboard on the NAS. Its chat lets Front of House, the ProPresenter operator and this Mac send each other short messages during a service. Camera Control only listens to Backstage and sends chat; Backstage can't control the switcher or the cameras through it.") {
             row("Address") {
                 TextField("Such as 192.168.1.100:8080", text: $address).textFieldStyle(ControlFieldStyle()).frame(width: 240)
                     .onSubmit(saveAddress)

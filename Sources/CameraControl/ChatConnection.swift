@@ -2,7 +2,7 @@ import Foundation
 import Combine
 import ControlEngine
 
-/// Production chat with Backstage: the messages and cues Front of House, the ProPresenter
+/// Production chat with Backstage: the messages Front of House, the ProPresenter
 /// operator and this Mac send each other during a service.
 ///
 /// Listens on Backstage's WebSocket for chat updates only, and reconnects on its own. Sends
@@ -139,11 +139,12 @@ final class BackstageChat: ObservableObject {
 
     // MARK: Sending
 
-    /// Sends a message or a cue. `done(true)` once Backstage has it.
-    func send(_ text: String, to: String, cue: Bool, done: ((Bool) -> Void)? = nil) {
+    /// Sends a message: to everyone, or to one station when it starts with @ and its name.
+    /// `done(true)` once Backstage has it.
+    func send(_ text: String, done: ((Bool) -> Void)? = nil) {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty else { return }
-        post("api/chat", BackstageChatWire.sendBody(from: station, to: to, text: String(body.prefix(280)), cue: cue), done: done)
+        post("api/chat", BackstageChatWire.sendBody(from: station, text: String(body.prefix(320))), done: done)
     }
 
     /// "Got it" for a message.
