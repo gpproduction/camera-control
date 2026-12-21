@@ -32,7 +32,7 @@ export class HoldTracker {
   constructor(deps, opts = {}) {
     this.d = deps;
     this.tick = opts.tick ?? 130;       // how often to offer Vision a frame
-    this.ramp = opts.ramp ?? 200;       // ms between speed-step changes (the ease feel)
+    this.ramp = opts.ramp ?? 150;       // ms between speed-step changes (the ease feel)
     this.lossFreeze = opts.lossFreeze ?? 1200; // ms without the person before stopping
     this.lossLost = opts.lossLost ?? 3000;     // ms before saying "lost"
     this.running = false;
@@ -130,7 +130,11 @@ export class HoldTracker {
     const walking = Math.abs(this.vx) * cppNow > 12; // ≈ 0.8°/s of real motion
     if (walking) this.stillAt = null; else this.stillAt ??= now;
     const still = this.stillAt && now - this.stillAt > 600;
-    if (!this.engaged && Math.abs(err) > edge) { this.engaged = true; this.stillAt = null; }
+    // Start the pan as they APPROACH the line with speed, like an operator would, not only once
+    // they've crossed it (Dec 20 video: a quick exit reached the picture's edge before the camera
+    // got going — detection, video delay and the ramp-up all stack on top of a late start).
+    const soon = err + this.vx * 0.5;
+    if (!this.engaged && (Math.abs(err) > edge || (walking && Math.abs(soon) > edge && Math.sign(this.vx) === Math.sign(soon)))) { this.engaged = true; this.stillAt = null; }
     if (this.engaged && Math.abs(err) <= inner && still) this.engaged = false;
 
     if (!this.engaged) { this.say(this.step ? "settling" : "holding"); return this.ease(0, now); }
@@ -141,7 +145,7 @@ export class HoldTracker {
     if (now - this.zoomAt > 2000) { this.zoomAt = now; this.d.zoom().then((z) => { if (z != null) this.zoomVal = z; }).catch(() => {}); }
     const cpp = cppNow;
     const gap = err - Math.sign(err) * inner;
-    let want = cpp * (gap * 0.9 + this.vx * 0.85);
+    let want = cpp * (gap * 1.3 + this.vx * 0.95);
     if (want * err < 0) want = 0; // never drive away from them
     const target = want === 0 ? 0 : Math.sign(want) * stepFor(Math.abs(want));
     this.ease(target, now);
@@ -150,7 +154,10 @@ export class HoldTracker {
   /** Move the driven speed one step at a time toward `target`; direction changes pass through 0. */
   ease(target, now) {
     if (this.step === target) return;
-    if (now - this.lastStepAt < this.ramp) return;
+    // Far outside the zone, urgency beats grace: step up nearly twice as fast to catch them.
+    const zone = this.d.zone?.() ?? { width: 0.3, center: 0.5 };
+    const far = this.cx != null && Math.abs(this.cx - zone.center) > zone.width * 0.8 && Math.abs(target) > Math.abs(this.step);
+    if (now - this.lastStepAt < (far ? this.ramp * 0.55 : this.ramp)) return;
     let next = this.step;
     if (this.step !== 0 && Math.sign(target || this.step) !== Math.sign(this.step)) next = this.step - Math.sign(this.step);
     else next = this.step + Math.sign(target - this.step);

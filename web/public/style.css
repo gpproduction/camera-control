@@ -857,6 +857,12 @@ html, body { overflow-x: clip; }
 .folded { display: none !important; }
 #shotsHead.closed .saveshot { display: none; }
 
+/* Stacked layout (the controls sit under the picture): the column takes the whole width — its
+   390 px cap is for the side-by-side desktop layout only (Dec 20, user: "still not full width"
+   on a Plus/Max-size phone). */
+@media (max-width: 920px) {
+  .ctlcol { max-width: none; }
+}
 @media (max-width: 760px) {
   .topbar .mediapills, .topbar .upnext { display: none !important; }
   #ctlCam { display: none; } /* the picture's own caption already names the camera */
