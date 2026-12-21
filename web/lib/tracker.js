@@ -203,6 +203,10 @@ export class HoldTracker {
   }
 
   setStep(step, force = false) {
+    // A camera with both command sockets busy (an operator's Companion driving too) can
+    // refuse a command, and a refused STOP would leave it panning (Churchfront saw this,
+    // their 749c58a). Stops are idempotent, so send each one twice.
+    if (step === 0 && this.step !== 0) setTimeout(() => { if (this.step === 0) { try { this.d.drive(0); } catch {} } }, 200);
     if (step === this.step && !force) return;
     this.integrate();
     this.step = step;

@@ -392,6 +392,21 @@ One camera today; more may be added, so keep camera config a list.
 - After a camera reboot, the Swift app lost control until restarted. The web app's
   VISCA connection must reconnect on its own.
 
+### Upstream check (Dec 21): Churchfront v0.1.3
+
+Fetched `churchfront/main` (remote added in the cloud checkout). Since our fork: native RTSP
+camera pictures in their Swift app (`RTSPFeed.swift`, stream logins in Keychain, reply-size caps);
+**VISCA drives never wait on inquiries** (their 749c58a: with TCP Nagle on, a drive queued ~0.4 s
+behind a position inquiry a moving PTZOptics holds back; with it off, command → first moving
+picture ≈ 0.18 s) — our `web/lib/visca.js` already had `setNoDelay(true)` and fire-and-forget
+drives, so nothing to copy; decoder-held pictures released at once — our ffmpeg already runs
+`-fflags nobuffer -flags low_delay`. Copied one idea: a camera with both VISCA command sockets
+busy (Companion driving too) can REFUSE a command (`60 03`), and a refused stop would leave the
+camera panning — HoldTracker now sends every stop twice (200 ms apart). Their 0.18 s
+command→picture figure suggests our `videoLag` 600 ms default is mostly pipeline + camera encode;
+a LAGTEST-style auto-measure (drive briefly, watch `l.video.latest` for motion onset) would pin it
+down — not built yet.
+
 ### Why Churchfront's tracker struggled on this camera
 
 Its tracker was built for Canon cameras, which report exact angles. For VISCA it
