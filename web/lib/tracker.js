@@ -121,9 +121,17 @@ export class HoldTracker {
     }
 
     const err = this.cx - zone.center;
-    const inner = edge * 0.3; // done once they're comfortably back inside
-    if (!this.engaged && Math.abs(err) > edge) this.engaged = true;
-    if (this.engaged && Math.abs(err) <= inner && Math.abs(this.vx) < 0.06) this.engaged = false;
+    const inner = edge * 0.3; // the spot it eases them back to
+    // "Still moving" is judged as an angle, not a share of the picture (Dec 20, user: the camera
+    // caught up with a walker, stopped, and lurched again when they left the zone — at a wide zoom
+    // a normal walk was falling under a picture-fraction threshold). An operator stays with a
+    // walker until they actually stop, so: once following, keep following while they walk, and
+    // only let go once they've been still for a moment AND they're back inside.
+    const walking = Math.abs(this.vx) * cppNow > 12; // ≈ 0.8°/s of real motion
+    if (walking) this.stillAt = null; else this.stillAt ??= now;
+    const still = this.stillAt && now - this.stillAt > 600;
+    if (!this.engaged && Math.abs(err) > edge) { this.engaged = true; this.stillAt = null; }
+    if (this.engaged && Math.abs(err) <= inner && still) this.engaged = false;
 
     if (!this.engaged) { this.say(this.step ? "settling" : "holding"); return this.ease(0, now); }
     this.say("following");

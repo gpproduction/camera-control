@@ -45,7 +45,6 @@ function render() {
   $("#camCaption").textContent = c.name + (c.online ? "" : " · not answering");
   $("#camTitle").textContent = c.name; $("#ctlCam").textContent = c.name;
   const plan = state.service?.plan;
-  $("#planDate").textContent = plan ? [plan.title, plan.dates].filter(Boolean).join(" · ") : "";
   for (const b of document.querySelectorAll("#framing button")) b.classList.toggle("on", b.dataset.h === (c.framing ?? "center"));
   for (const b of document.querySelectorAll("#sensitivity button")) b.classList.toggle("on", b.dataset.s === c.sensitivity);
   for (const b of document.querySelectorAll("#goSpeed button")) b.classList.toggle("on", b.dataset.gs === (c.goSpeed ?? "fast"));
@@ -144,6 +143,19 @@ function render() {
   showVideo(c);
   document.dispatchEvent(new CustomEvent("cc:state", { detail: { state, cam: c } }));
 }
+
+// This week and Shots fold away (Dec 20, user): the arrow on each heading, kept per browser.
+const secOpen = (k) => { try { return localStorage.getItem(`sec-${k}`) !== "0"; } catch { return true; } };
+function applySecs() {
+  for (const b of document.querySelectorAll(".secbtn")) {
+    const k = b.dataset.sec, open = secOpen(k);
+    b.setAttribute("aria-expanded", String(open));
+    b.closest(".divider").classList.toggle("closed", !open);
+    for (const sel of k === "week" ? ["#faces"] : ["#places", "#followState"]) $(sel)?.classList.toggle("folded", !open);
+  }
+}
+for (const b of document.querySelectorAll(".secbtn")) b.onclick = () => { try { localStorage.setItem(`sec-${b.dataset.sec}`, secOpen(b.dataset.sec) ? "0" : "1"); } catch {} applySecs(); };
+applySecs();
 
 $("#camStrip").onclick = (e) => {
   const b = e.target.closest("[data-cam]"); if (!b) return;

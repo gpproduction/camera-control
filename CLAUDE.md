@@ -136,8 +136,23 @@ Nicoloff had no PTZ shots (worship → other cameras only); Sumer Smith and Josh
   `GET /api/vision?thumb=` = helper state + bench on a saved thumb. Teal dashed `#deadzone` overlay on the
   preview (drag middle = slide, edges = widen; solid while following, amber when lost; hidden under deny-hold).
   GET api routes now receive query params as `b`. Tests: tracker unit sim (closed loop), service test with
-  `test/fake-vision.js` (box from CC_FAKE_BOX_FILE), zone screenshot. **Helper not yet built/benched on the
-  real Mac; no real person-on-stage run yet.**
+  `test/fake-vision.js` (box from CC_FAKE_BOX_FILE), zone screenshot. **On the real Mac Dec 20**: the helper
+  built itself on first use and detects people in saved thumbs in **6–29 ms** warm (907 ms first call, model
+  load); user ran it on stage the same evening — hold zone "working well".
+- **Keep following a walker (Dec 20 evening, user tested on stage)**: the tracker let go of a still-moving
+  person the moment it caught up (stop–start). Cause: "still moving" was judged in picture fractions, so a
+  normal walk at a wide zoom read as standing. Now `walking = |vx|·cpp > 12 counts/s (~0.8°/s)`; once
+  following it stays with them while they walk (equilibrium rides just inside the zone edge) and only lets
+  go after 600 ms of real stillness with them back inside (`stillAt`). Unit test asserts no zero-step while
+  the walker keeps going.
+- **Phone pass (Dec 20, user's screenshots)**: html/body `overflow-x: clip`; the tab bar scrolls inside
+  itself (`flex: 0 1 auto; min-width: 0` beats the Dec 8 flex-shrink: 0); under 760 px media pills + Up Next
+  hidden, #ctlCam hidden (the picture's caption already names the camera), This week people render as
+  compact ROWS (av 42 px, tags inline via order, del static), Shots two columns, the save row wraps (input
+  full width, Save shot + Moving shot equal halves). **This week and Shots fold** (`.secbtn` chevron on the
+  divider, per browser `sec-week`/`sec-shots`, `.folded`; #shotsHead.closed hides the save form). Plan
+  title/date removed from the Operate header (user: belongs on the order of service only) — #flowPlan now
+  shows "title · dates".
 - **Safety marks** (Dec 6, user): faint **Safe** button over the Camera Control picture toggles
   marks measured from the user's photo of the ATEM multiview: 90% box (5% inset), 4:3 of that box (lines at 16.25/83.75%, box top to bottom), ticks ~9% in from the middle of each edge crossing the box; no centre cross, per browser
   (`localStorage.safeMarks`). The SVG is shown with `toggleAttribute("hidden")`: SVG has no `.hidden`.

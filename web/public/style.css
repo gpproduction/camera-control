@@ -840,3 +840,46 @@ body.deny-autoswitch .op-autoswitch { display: none !important; }
 .deadzone.is-lost { border-color: var(--warning); } .deadzone.is-lost b { color: var(--warning); }
 .deadzone.is-no-pictures { border-color: var(--warning); }
 body.deny-hold .deadzone { display: none; }
+
+/* ---- Phone pass (Dec 20, user's screenshots) ---- */
+/* Nothing widens the page: the tab bar scrolls inside itself instead. */
+html, body { overflow-x: clip; }
+.topbar { min-width: 0; }
+.topbar .tabs { min-width: 0; flex: 0 1 auto; overflow-x: auto; scrollbar-width: none; }
+.topbar .tabs::-webkit-scrollbar { display: none; }
+
+/* Fold-away sections: the arrow on This week and Shots. */
+.secbtn { display: inline-flex; align-items: center; gap: 7px; padding: 2px 4px 2px 0; background: none; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.secbtn:hover { color: var(--text); filter: none; }
+.secbtn .chev { font-style: normal; font-size: 15px; line-height: 1; transform: rotate(90deg); transition: transform .2s var(--ease); }
+.divider.closed .secbtn .chev { transform: rotate(0deg); }
+.divider.sec > span:first-child { display: none; }
+.folded { display: none !important; }
+#shotsHead.closed .saveshot { display: none; }
+
+@media (max-width: 760px) {
+  .topbar .mediapills, .topbar .upnext { display: none !important; }
+  #ctlCam { display: none; } /* the picture's own caption already names the camera */
+  /* This week as a list, not big cards. */
+  .faces { gap: 8px; }
+  .face { width: 100%; flex-direction: row; align-items: center; gap: 10px; }
+  .facebtn { flex: 1; min-width: 0; width: auto; height: auto; min-height: 54px; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 5px 10px; border-radius: 12px; }
+  .facebtn .av { width: 42px; height: 42px; }
+  .facebtn .av .sil { width: 32px; height: 32px; margin-top: 8px; }
+  .facebtn .av.pair { width: auto; }
+  .facebtn .av.pair > * { width: 34px; height: 34px; }
+  .facebtn .av.pair .sil { width: 26px; height: 26px; margin-top: 6px; }
+  .facebtn .nm { max-width: none; flex: 1; min-width: 0; text-align: left; font-size: 14px; }
+  .facebtn .cuetag, .facebtn .spottag, .face .flag, .facebtn .tracklamp { position: static; transform: none; }
+  .facebtn .spottag { order: 3; } .facebtn .cuetag { order: 4; } .face .flag { order: 5; flex: none; } .facebtn .tracklamp { order: 6; }
+  .face .pill { flex: none; }
+  .face .del { position: static; order: 9; opacity: .8; flex: none; }
+  /* Shots: two tidy columns. */
+  .places { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .placebtn span { font-size: 14px; }
+  /* Name box and the two save buttons line up. */
+  #shotsHead { flex-wrap: wrap; row-gap: 8px; }
+  #shotsHead .saveshot { flex: 1 1 100%; flex-wrap: wrap; }
+  #shotsHead .saveshot input { flex: 1 1 100%; width: auto; height: 34px; }
+  #shotsHead .saveshot button { flex: 1; min-height: 34px; white-space: nowrap; }
+}

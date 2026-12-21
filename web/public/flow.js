@@ -12,7 +12,7 @@ export function renderFlow(state = last) {
   applyOpen();
   const sv = state.service?.state === "connected" ? state.service : null;
   if (!flowOn() || !sv) return;
-  $("#flowPlan").textContent = sv.plan?.dates ?? "";
+  $("#flowPlan").textContent = [sv.plan?.title, sv.plan?.dates].filter(Boolean).join(" · ");
   const who = (it) => (it.leaders ?? []).map((l) => (l.prefix ? `${l.prefix} ${l.short}` : l.short)).join(", ");
   const html = (sv.items ?? []).map((it) => it.type === "header"
     ? `<div class="fhead"><i></i><span>${esc(it.title)}</span><i></i></div>`

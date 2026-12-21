@@ -34,6 +34,12 @@ test("mac tracking: holds inside the zone, follows a walker one step at a time, 
   // They walk right, out of the zone; the camera follows and brings them back inside.
   const t0 = Date.now(), walker = setInterval(() => { w.tickTo(Date.now()); w.person = 0.55 + 0.08 * (Date.now() - t0) / 1000; }, 25);
   await wait(4000);
+  // Dec 20 (user): while they KEEP walking, the camera keeps following — it must not stop when it
+  // catches up and wait for them to leave the zone again.
+  const caughtUp = w.steps.length;
+  await wait(2500);
+  assert.ok(!w.steps.slice(caughtUp).includes(0), `kept moving with the walker (${w.steps.slice(caughtUp)})`);
+  assert.equal(tr.state, "following");
   clearInterval(walker);
   assert.ok(w.steps.some((s) => s > 0), "followed them to the right");
   assert.ok(Math.max(...w.steps.map(Math.abs)) <= 6, "never past step 6");

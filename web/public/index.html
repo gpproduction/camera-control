@@ -15,7 +15,6 @@
     <b id="camTitle" class="ptitle">Camera</b>
     <nav id="camStrip" class="camstrip" aria-label="Cameras"></nav>
     <span class="grow"></span>
-    <span id="planDate" class="sub"></span>
   </div>
   <section class="monitor">
     <div class="frame">
@@ -40,9 +39,9 @@
 
   <div id="split" class="split" role="separator" aria-orientation="horizontal" aria-label="Drag to make the picture bigger or smaller" tabindex="0" title="Drag up or down to resize. Double-click to reset."><span></span></div>
 
-  <div class="divider" id="weekHead" hidden><span>This week</span><i></i><span id="weekCount" class="sub"></span></div>
+  <div class="divider sec" id="weekHead" hidden><button type="button" class="secbtn" data-sec="week" aria-expanded="true"><i class="chev" aria-hidden="true">›</i><span>This week</span></button><i></i><span id="weekCount" class="sub"></span></div>
   <div id="faces" class="faces" hidden></div>
-  <div class="divider"><span>Shots</span><i></i>
+  <div class="divider sec" id="shotsHead"><button type="button" class="secbtn" data-sec="shots" aria-expanded="true"><i class="chev" aria-hidden="true">›</i><span>Shots</span></button><i></i>
     <form id="saveShot" class="saveshot">
       <input id="shotName" placeholder="Name this shot" maxlength="40" autocomplete="off" aria-label="Shot name">
       <button type="submit" class="primary sm">Save shot</button>
