@@ -91,7 +91,11 @@ export class HoldTracker {
 
   /** The person we're following: nearest to where they last were, else the surest detection. */
   pick(boxes) {
-    const good = boxes.filter((b) => (b.c ?? 1) >= 0.3);
+    // Once we have someone, keep them through low-confidence moments (head down at a phone,
+    // a dark patch) rather than flashing "lost" (Dec 20 ~8:13 pm, a 3 s loss mid-walk).
+    // Full confidence is only demanded to acquire someone in the first place.
+    const floor = this.rawCx == null || Date.now() - this.lastBoxAt > 4000 ? 0.3 : 0.15;
+    const good = boxes.filter((b) => (b.c ?? 1) >= floor);
     if (!good.length) return null;
     if (this.rawCx == null) return good.reduce((a, b) => ((b.c ?? 0) > (a.c ?? 0) ? b : a));
     return good.reduce((a, b) => (Math.abs(b.x + b.w / 2 - this.rawCx) < Math.abs(a.x + a.w / 2 - this.rawCx) ? b : a));

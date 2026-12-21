@@ -160,7 +160,9 @@ Nicoloff had no PTZ shots (worship → other cameras only); Sumer Smith and Josh
   lag and set videoLag to it. **~7:56 pm ("working better" but the stop-then-trim to centre "looks
   unnatural")**: disengage was latched to the aim point (inner), so after braking it trimmed the last
   bit. Now it lets go anywhere inside the zone (≤ 0.9·edge) once they're truly still; the brake's
-  carry-through does the rest. Unit test: one 0→moving episode, never two.
+  carry-through does the rest. Unit test: one 0→moving episode, never two. **~8:13 pm (one 3 s "lost sight" amber
+  flash while he looked down at his phone)**: `pick` now keeps a person it already has at
+  confidence ≥ 0.15 (0.3 is only to acquire, or after 4 s without them).
   `.ctlcol max-width` lifted under 920 px (user: "still not full width" — Plus/Max phones got main 410 but
   the controls column capped at 390).
 - **Phone pass (Dec 20, user's screenshots)**: html/body `overflow-x: clip`; the tab bar scrolls inside
