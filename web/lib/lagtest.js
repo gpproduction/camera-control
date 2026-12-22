@@ -20,6 +20,9 @@ export class GrayPipe {
     this.buf = Buffer.alloc(0);
     this.out = null; // (gray, tag) =>
     this.proc = spawn(ffmpeg, ["-hide_banner", "-loglevel", "error", "-fps_mode", "passthrough",
+      // Tiny probe: ffmpeg's default waits for ~5 MB of input before saying anything, which on a
+      // trickle of JPEGs is longer than the whole measurement.
+      "-probesize", "32768", "-analyzeduration", "0",
       "-f", "mjpeg", "-i", "pipe:0", "-vf", `scale=${W}:${H}`, "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"],
       { stdio: ["pipe", "pipe", "ignore"] });
     this.proc.stdout.on("data", (d) => {
