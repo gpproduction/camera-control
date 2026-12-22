@@ -418,7 +418,13 @@ three short pans — stop sent twice — motion onset timed, median, camera retu
 start), `POST /api/cam/:id/measure-lag` (in MOVES: live guard; allow.hold), saved as
 `cam.videoLag` (survives camera saves via {...prev}), fed to HoldTracker (holdOf), shown as a
 "Video delay" Measure button per camera in Setup → Cameras. Unit test with a 400 ms-lagged fake
-pipeline measures within ±120 ms and asserts the camera is left at rest.
+pipeline measures within ±120 ms and asserts the camera is left at rest. **Real-camera runs Dec 21
+evening**: three GrayPipe bugs found and fixed only by running it (default 5 MB probe decoded
+nothing in time; probesize must cover whole JPEGs, 32 KB → 262144; `-fps_mode` is an output
+option — stderr now kept and quoted in the error); final run decoded fine but "never moved":
+the sanctuary was dark (mean 17/255, 5.6 KB JPEGs), so a flat/dark picture (sd < 6) now gets a
+plain "turn the stage lights on" error. **Still to do: measure with lights on** (soundcheck, or
+the Setup → Cameras button) — until then videoLag stays the 600 ms default.
 
 ### Why Churchfront's tracker struggled on this camera
 

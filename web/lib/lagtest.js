@@ -107,6 +107,13 @@ export async function measureVideoLag({ frame, drive, position, goTo, pipe }, op
     while (diffs.length < 8 && Date.now() - t0 < 5000) await wait(120);
     if (diffs.length < 5) throw `not enough pictures are coming through to measure (${fed} in, ${decoded} decoded${pipe.err ? `; decoder said: ${pipe.err.trim().split("\n").pop()}` : ""})`;
     await wait(400); // and a touch more quiet after the probe burst
+    // A nearly black or featureless picture can't show motion (Dec 21: a dark sanctuary at
+    // night measured as "never moved"). Check there's something to see before panning.
+    if (lastGray) {
+      const mean = lastGray.reduce((a, b) => a + b, 0) / BYTES;
+      const sd = Math.sqrt(lastGray.reduce((a, b) => a + (b - mean) ** 2, 0) / BYTES);
+      if (sd < 6) throw "the picture is too dark or flat to measure — turn the stage lights on and try again";
+    }
     var floor = Math.max(1, Math.max(...diffs.map((x) => x.d)) * 1.6);
 
     const tries = [];
@@ -127,7 +134,7 @@ export async function measureVideoLag({ frame, drive, position, goTo, pipe }, op
       if (!(await quiet(700, 6000))) break; // picture never settled; stop early with what we have
       dir = -dir;
     }
-    if (!tries.length) throw "the picture never moved — is this camera's preview really this camera?";
+    if (!tries.length) throw "the picture never moved — check that there's light on the stage and that this preview really is this camera";
     tries.sort((a, b) => a - b);
     const ms = tries[Math.floor(tries.length / 2)];
     return { ms: Math.round(ms / 10) * 10, tries };
