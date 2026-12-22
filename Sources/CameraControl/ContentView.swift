@@ -13,10 +13,10 @@ struct ContentView: View {
             if booth.view == .engineer {
                 // Reachable before the switcher is found too: Setup is where its address goes.
                 EngineerView()
-                    .overlay(alignment: .top) { VStack(spacing: 0) { LinkBanner(); ConfigBanner() } }
+                    .overlay(alignment: .top) { VStack(spacing: 0) { LinkBanner(); ConfigBanner(); ChatBanner() } }
             } else if booth.connectedOnce || atem.link == .online {
                 VolunteerView()
-                    .overlay(alignment: .top) { VStack(spacing: 0) { LinkBanner(); ConfigBanner() } }
+                    .overlay(alignment: .top) { VStack(spacing: 0) { LinkBanner(); ConfigBanner(); ChatBanner() } }
             } else {
                 ConnectView()
             }
@@ -68,6 +68,7 @@ struct TopBar: View {
             }
             Spacer(minLength: T.s2)
             TopMonitors()
+            ChatButton()
             if atem.state.hasRecording {
                 StatusButton(title: atem.state.recording ? "Recording" : "Record", on: atem.state.recording, color: T.program) {
                     atem.setRecording(!atem.state.recording)

@@ -28,7 +28,7 @@ struct SwitcherWindow: View {
 
 /// The parts of Setup, as tabs across the top of the page.
 enum SetupPage: String, CaseIterable, Identifiable {
-    case switcher, sources, keys, cameras, tracking, assistant, file
+    case switcher, sources, keys, cameras, tracking, chat, assistant, file
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -37,6 +37,7 @@ enum SetupPage: String, CaseIterable, Identifiable {
         case .keys: return "Key buttons"
         case .cameras: return "Cameras"
         case .tracking: return "Tracking"
+        case .chat: return "Backstage chat"
         case .assistant: return "AI assistant"
         case .file: return "Setup file"
         }
@@ -48,6 +49,7 @@ enum SetupPage: String, CaseIterable, Identifiable {
         case .keys: return "On and off buttons under Fade and Cut, such as lower thirds."
         case .cameras: return "The PTZ cameras, the switcher input each one feeds, and their saved shots."
         case .tracking: return "How auto tracking follows a person."
+        case .chat: return "Messages with Front of House and the ProPresenter operator, through Backstage."
         case .assistant: return "Let Claude set up and run Camera Control for you, in plain words."
         case .file: return "Everything in Setup is saved in one file that people and Claude can edit."
         }
@@ -59,6 +61,7 @@ enum SetupPage: String, CaseIterable, Identifiable {
         case .keys: return "Upstream keys cut on and off; DSKs fade at their own rate. Choose an NDI preview with alpha (for example, your presentation app's lower thirds sent to NDI with alpha) to see the key laid over the Next and Live pictures."
         case .cameras: return "Canon (HTTP) works with no camera settings, reports where the camera points, and shows the presets saved on the camera. Most other cameras speak VISCA over IP (UDP 52381); PTZOptics also takes VISCA over TCP (5678). Set the switcher input each camera is plugged into, so putting it on Next lets the operator move it."
         case .tracking: return "Track (under the joystick) makes a Canon camera follow a person, using its preview picture. It frames them as a shoulders-up, waist-up or full-length follow shot: eyes near the upper third, headroom to suit the shot, lead room on the side they face or walk toward, and gentle eased moves. Zooming by hand keeps tracking and holds the new size. Moving the joystick, a shot or a preset hands the camera back."
+        case .chat: return "Put Backstage's address in, choose which station this Mac is, and paste the chat key from Backstage (Admin, Production chat). The key is kept in this Mac's Keychain, not in the setup file. A Chat button then shows in the top bar, and new messages for this Mac show across the top of Operate with a Got it button. While the chat box is open, Space, Return and the number keys type in it instead of working the switcher."
         case .assistant: return "Connecting adds Camera Control to the Claude desktop app on this Mac. Claude can then find your switcher and cameras on the network, set them up with you, and run the switcher when you ask. It checks with you before changing anything live. Claude for Mac is free from claude.ai/download."
         case .file: return "The file is plain JSON. You, the system owner or Claude can edit it directly; Camera Control picks up changes within a second. A copy of the last setup that loaded cleanly is kept beside it."
         }
@@ -85,6 +88,7 @@ struct SetupTab: View {
             case .keys: keyButtons
             case .cameras: cameras
             case .tracking: tracking
+            case .chat: BackstageChatSetup()
             case .assistant: AssistantSetup()
             case .file: configFile
             }
