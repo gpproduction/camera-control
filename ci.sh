@@ -14,5 +14,13 @@ done
 echo "building with SDK: ${SDKROOT:-the default}"
 
 swift build $SV
-swift test $SV
+# The Command Line Tools don't ship XCTest (it comes with Xcode), so on a Mac without Xcode
+# the tests can't run here — they run on Linux where this branch was written. Say so and move on.
+if ! swift test $SV 2>&1 | tee .swift-test.log; then
+  if grep -q "unable to resolve module dependency: 'XCTest'" .swift-test.log; then
+    echo "swift test skipped: the Command Line Tools don't include XCTest (needs Xcode)."
+  else
+    exit 1
+  fi
+fi
 ./build.sh
