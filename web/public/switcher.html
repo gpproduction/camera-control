@@ -17,10 +17,13 @@
   <section id="autoCard" class="swcard autocard op-autoswitch" hidden>
     <div class="autohead">
       <button id="autoToggle" class="autotoggle" aria-pressed="false"><i></i><span id="autoWord">Auto switch</span></button>
+      <div class="seg" id="autoMode" role="group" aria-label="Mode" title="Full Auto switches by itself (each pick sits on Preview for a moment first — touch the switcher to stop it). Assist only parks its suggestion on Preview with its reasoning; you do the cutting."><button data-v="full">Full Auto</button><button data-v="assist">Assist</button></div>
+      <div class="seg" id="autoMood" role="group" aria-label="Mood" hidden title="Upbeat cuts; Gentle uses the switcher's mix and lingers a little longer. Flip it as the set changes."><button data-v="upbeat">Upbeat</button><button data-v="gentle">Gentle</button></div>
       <div class="autotext"><b id="autoStatus">Off</b><span id="autoNow" class="sub"></span></div>
       <span class="grow"></span>
       <button id="autoMore" class="pillbtn" aria-expanded="false">Settings</button>
     </div>
+    <div id="autoFeed" class="autofeed" hidden></div>
     <div id="autoSet" class="autoset" hidden>
       <div class="autogrid">
         <label><span class="tlabel">Cameras 1–4 (ATEM inputs)</span><span id="autoInputs" class="autoinputs"></span></label>
@@ -28,8 +31,9 @@
         <div><span class="tlabel">Transition</span><div class="seg" id="autoTrans" role="group" aria-label="Transition"><button data-v="cut">Cut</button><button data-v="auto" title="The switcher's own transition (its style and rate)">Auto</button></div></div>
         <div><span class="tlabel">Pace</span><div class="seg" id="autoPace" role="group" aria-label="Pace"><button data-v="slow">Slow</button><button data-v="medium">Medium</button><button data-v="fast">Fast</button></div></div>
         <label><span class="tlabel">After a hand switch, wait</span><select id="autoHold"><option value="10">10 s</option><option value="20">20 s</option><option value="30">30 s</option><option value="60">1 min</option></select></label>
+        <div id="autoWeights" hidden><span class="tlabel">Showing less (you cut away quickly)</span><span id="autoWeightList" class="sub"></span> <button type="button" id="autoWeightReset" class="pillbtn">Treat all cameras evenly again</button></div>
       </div>
-      <p class="help">Camera 1 is the PTZ (the first ATEM input above). Before camera 1 moves to the next leader, the switcher goes to the wide camera; camera 1 moves, starts following, then goes on air. Program on anything that isn't one of these cameras (slides, a video) is left alone until a camera is back. Switching by hand, or moving camera 1 by hand, makes it wait, then it carries on. It turns off if the ATEM stops answering, and whenever Camera Control restarts.</p>
+      <p class="help">Full Auto switches by itself: each pick sits on Preview for a couple of seconds first, so touching the switcher stops it. Assist never switches: it parks its suggestion on Preview with its reasoning and you cut. During the Message it stays on the speaker with an occasional breath of wide; during videos and slides it moves camera 1 to the next leader so the first cut is ready. Camera 1 is the PTZ (the first ATEM input above). Before camera 1 moves to the next leader, the switcher goes to the wide camera; camera 1 moves, starts following, then goes on air. Program on anything that isn't one of these cameras (slides, a video) is left alone until a camera is back. Switching by hand, or moving camera 1 by hand, makes it wait, then it carries on. It turns off if the ATEM stops answering, and whenever Camera Control restarts.</p>
       <p class="tlabel">This service: who camera 1 will follow</p>
       <div id="autoPlan" class="autoplan"></div>
     </div>

@@ -1339,6 +1339,8 @@ const routes = {
       const r = autoSwitch.start(b.from ? String(b.from).slice(0, 30) : "");
       if (!r.ok) return r;
     }
+    if (b.mood === "upbeat" || b.mood === "gentle") autoSwitch.mood = b.mood;
+    if (b.resetWeights) { config.autoSwitch = { ...autoSettings(), weights: {} }; saveConfig(); }
     if (b.on === false) autoSwitch.stop("turned off");
     return { ok: true, ...autoSwitch.public() };
   },
@@ -1508,7 +1510,7 @@ function autoShotFor(leader, l = ptzLive()) {
 function autoSection() {
   const now = serviceSummary()?.now;
   if (!now) return null;
-  return { key: String(now.id ?? now.title ?? ""), title: now.title ?? "", leaders: now.leaders ?? [] };
+  return { key: String(now.id ?? now.title ?? ""), title: now.title ?? "", leaders: now.leaders ?? [], kind: SERMON.test(now.title ?? "") ? "message" : "worship" };
 }
 /** What auto switch would do in each section (for the Switcher page, so missing shots show before Sunday). */
 function autoPreview() {
@@ -1526,6 +1528,16 @@ const autoSwitch = new AutoSwitch({
     const r = await routes["POST /api/cam/:id/shot/recall"](l, { name: shot, follow: true, fromAuto: true });
     if (r && r.ok === false) throw new Error(r.error || "couldn't go to the shot");
   },
+  // Never put a PTZ on air whose Mac Vision tracker has lost its person or has no pictures.
+  ptzHealthy: () => {
+    const l = ptzLive();
+    if (!l) return { ok: false, why: "isn't connected" };
+    const state = l.hold?.running ? l.hold.state : null;
+    if (state === "lost") return { ok: false, why: "lost sight of them" };
+    if (state === "no pictures") return { ok: false, why: "has no pictures" };
+    return { ok: true };
+  },
+  saveWeights: (w) => { config.autoSwitch = { ...autoSettings(), weights: w }; saveConfig(); },
   note,
 });
 // The sermon usually has no one assigned to the item in Planning Center (Dec 6: only the songs do),

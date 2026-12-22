@@ -45,7 +45,20 @@ take the PTZ; dwell on the PTZ, cut to another of cameras 2–4, next leader whi
 on program; only switches when program is one of its cameras (ProPresenter etc. → waits); a program change it
 didn't make or a hand move of the PTZ (MOVES wrapper, not `fromAuto`) → holds `holdSeconds` (default 20);
 stops if the ATEM drops; waits while faded to black. Unit tests with a pretend ATEM (test/autoswitch.test.js)
-and a service test. **Not yet run on the real ATEM.** Real inputs (Dec 13): 1–5 Camera 1–5, 6 LOWER 1/3,
+and a service test. **Not yet run on the real ATEM.**
+**v2 (Dec 21, user brainstorm → "build it")**: `settings.mode` **Full Auto | Assist** (picker on
+the card). Full Auto parks each pick on Preview for ~2.5 s (VETO_MS) first — touching Preview or
+Program in that window counts as a hand switch and holds; Assist never cuts: it parks the
+suggestion on Preview with its reasoning and the operator cuts (a program change to the suggested
+input is an acceptance, not a hold). **Live reasoning feed** on the card while on (`say()` →
+`feed`, newest first, 10 shown). **Message pacing** (section.kind from the SERMON regex): stay on
+the speaker ~2.5–4 min, a 10–16 s breath of wide, gentle mixes, only speaker+wide. **Pre-position
+during videos**: while program isn't one of its cameras it still reads the section and frames the
+PTZ for the next leader. **ptzHealthy** dep: never takes a PTZ whose Mac tracker says lost/no
+pictures. **Wide holds ~1.35×**; mood toggle on the card (Upbeat=cut / Gentle=mix + 1.3× dwell,
+runtime only). **Override memory**: a hand switch within 5 s of an auto take drops that camera's
+weight ×0.85 (floor 0.4, `settings.weights`, saved; shown in Settings with a reset button);
+pickOther is weight-random. 11 unit tests, checked visually in the harness. Real inputs (Dec 13): 1–5 Camera 1–5, 6 LOWER 1/3,
 7 ProPresenter, 8/9 Camera 6/7, 10 FOH. Dec 13 plan: song leaders Nathan Hammond, Marisa Mize, Roslyn
 Nicoloff had no PTZ shots (worship → other cameras only); Sumer Smith and Josh Smith have shots.
 

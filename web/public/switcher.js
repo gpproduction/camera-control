@@ -233,6 +233,13 @@ function renderAuto() {
   $("#autoToggle").classList.toggle("armed", !on && Date.now() < armed);
   $("#autoStatus").textContent = auto.status || (on ? "Running" : "Off");
   $("#autoNow").textContent = auto.section ? `${auto.section}${auto.leader ? ` · ${auto.leader}` : ""}` : on ? "No section from Backstage" : "";
+  for (const b of $("#autoMode").children) b.classList.toggle("on", b.dataset.v === (auto.settings?.mode ?? "full"));
+  $("#autoMood").hidden = !on;
+  for (const b of $("#autoMood").children) b.classList.toggle("on", b.dataset.v === (auto.mood ?? "upbeat"));
+  // The live reasoning feed: why it's doing what it's doing, newest first, while it's on.
+  const feed = $("#autoFeed");
+  feed.hidden = !on || !(auto.feed ?? []).length;
+  if (!feed.hidden) set(feed, auto.feed.map((f) => `<div class="afline"><span class="aft">${new Date(f.t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}</span>${esc(f.s)}</div>`).join(""));
   if ($("#autoSet").hidden) return;
   const ins = (sw?.inputs ?? []).filter((i) => i.bus && i.id >= 1 && i.id <= 40);
   const name = (id) => ins.find((i) => i.id === id)?.long || ins.find((i) => i.id === id)?.short || `Input ${id}`;
@@ -241,6 +248,10 @@ function renderAuto() {
   for (const b of $("#autoTrans").children) b.classList.toggle("on", b.dataset.v === st.transition);
   for (const b of $("#autoPace").children) b.classList.toggle("on", b.dataset.v === st.pace);
   if (document.activeElement !== $("#autoHold")) $("#autoHold").value = String(st.holdSeconds);
+  const w = st.weights ?? {};
+  const low = Object.entries(w).filter(([, v]) => v < 1);
+  $("#autoWeights").hidden = !low.length;
+  if (low.length) $("#autoWeightList").textContent = low.map(([k, v]) => `${name(+k)} (${Math.round(v * 100)}%)`).join(", ");
   set($("#autoPlan"), (auto.sections ?? []).length ? auto.sections.map((x) => `<div class="aprow${x.title === auto.section ? " now" : ""}"><span>${esc(x.title)}</span><span class="grow"></span>${x.leaders.length ? x.leaders.map((l) => `<span class="apl ${l.shot ? "ok" : "miss"}" title="${l.shot ? `Camera 1 goes to "${esc(l.shot)}"` : "No shot for them on camera 1: other cameras only"}">${l.shot ? "" : "! "}${esc(l.name)}</span>`).join("") : `<span class="sub">no leader: other cameras</span>`}</div>`).join("") : `<p class="sub">No order of service from Backstage yet.</p>`);
 }
 async function autoSave(patch) {
@@ -262,5 +273,8 @@ $("#autoInputs").onchange = (e) => { const k = +e.target.dataset.k; const inputs
 $("#autoWide").onchange = (e) => autoSave({ wide: +e.target.value });
 $("#autoHold").onchange = (e) => autoSave({ holdSeconds: +e.target.value });
 $("#autoTrans").onclick = (e) => e.target.dataset.v && autoSave({ transition: e.target.dataset.v });
+$("#autoMode").onclick = (e) => e.target.dataset.v && autoSave({ mode: e.target.dataset.v });
+$("#autoMood").onclick = async (e) => { if (!e.target.dataset.v) return; const r = await api("/api/autoswitch", { mood: e.target.dataset.v }); if (!r.ok && r.error) note(r.error); autoPoll(); };
+$("#autoWeightReset").onclick = async () => { const r = await api("/api/autoswitch", { resetWeights: true }); if (!r.ok && r.error) note(r.error); autoPoll(); };
 $("#autoPace").onclick = (e) => e.target.dataset.v && autoSave({ pace: e.target.dataset.v });
 autoPoll(); setInterval(autoPoll, 1000);

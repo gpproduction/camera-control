@@ -898,3 +898,11 @@ html, body { overflow-x: clip; }
   border-radius: 999px; border: 1px solid rgba(255,255,255,.14); }
 .shotclock.amber { color: var(--warning); border-color: color-mix(in srgb, var(--warning) 55%, transparent); }
 .shotclock.red { color: var(--program); border-color: color-mix(in srgb, var(--program) 55%, transparent); }
+
+/* Auto switch v2 (Dec 21): the live reasoning feed, and the mode / mood pickers on the card. */
+.autofeed { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.04);
+  border: 1px solid rgba(255,255,255,.08); max-height: 132px; overflow-y: auto; }
+.afline { font-size: 12px; color: color-mix(in srgb, var(--ink, #e8e8ea) 72%, transparent); padding: 2px 0; }
+.afline:first-child { color: var(--ink, #e8e8ea); font-weight: 600; }
+.aft { font-variant-numeric: tabular-nums; opacity: .55; margin-right: 8px; }
+#autoMode, #autoMood { flex: 0 0 auto; }
