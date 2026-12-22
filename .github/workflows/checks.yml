@@ -20,10 +20,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      # Swift 5 language mode, as build.sh and ci.sh use: the manifest can't pin it (see Package.swift).
       - name: Build
-        run: swift build
+        run: swift build -Xswiftc -swift-version -Xswiftc 5
       - name: Tests
-        run: swift test
+        run: swift test -Xswiftc -swift-version -Xswiftc 5
 
   security:
     name: Security
