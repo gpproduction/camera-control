@@ -24,6 +24,7 @@ const until = async (f, ms = 5000) => { for (let t = 0; t < ms; t += 100) { try 
 let cam, atem, obs, pco, bs, srv, dir;
 
 // A pretend Backstage: the plan with leaders, and what ProPresenter shows.
+const bsChat = { enabled: true, stations: ["FOH", "Cameras", "ProPresenter", "Stage"], messages: [] };
 const dash = {
   plan: { id: "900", title: "Advent 2", dates: "December 6, 2026", items: [
     { id: "i0", title: "Pre-service", type: "header" },
@@ -37,8 +38,28 @@ const dash = {
 before(async () => {
   cam = await fakeCamera(); atem = await fakeAtem(); obs = await fakeObs(cam); pco = await fakePco();
   bs = http.createServer((req, res) => {
-    if (req.url === "/api/health") { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ ok: true, version: "1", bootId: "x" })); }
-    if (req.url === "/api/dashboard") { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify(dash)); }
+    const json = (code, body) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(body)); };
+    if (req.url === "/api/health") return json(200, { ok: true, version: "1", bootId: "x" });
+    if (req.url === "/api/dashboard") return json(200, dash);
+    // Production chat, as the real Backstage serves it (GET open; sends need the key).
+    if (req.url === "/api/chat" && req.method === "GET") return json(200, bsChat);
+    if (req.url?.startsWith("/api/chat") && req.method === "POST") {
+      if (req.headers["x-chat-key"] !== "testkey-123") return json(401, { error: "Bad chat key" });
+      let raw = ""; req.on("data", (d) => (raw += d));
+      return req.on("end", () => {
+        const b = JSON.parse(raw || "{}");
+        const ack = req.url.match(/^\/api\/chat\/([^/]+)\/ack$/);
+        if (ack) {
+          const m = bsChat.messages.find((x) => x.id === decodeURIComponent(ack[1]));
+          if (!m) return json(404, { error: "No such message" });
+          m.acks[b.from] = Date.now();
+          return json(200, { ok: true });
+        }
+        const to = /^@FOH\b/i.test(b.text ?? "") ? "FOH" : "all"; // enough of parseMention for the test
+        bsChat.messages.unshift({ id: `m${bsChat.messages.length + 1}`, at: Date.now(), from: b.from, to, text: b.text, cue: false, acks: {} });
+        return json(200, { ok: true });
+      });
+    }
     res.writeHead(404); res.end();
   });
   await new Promise((r) => bs.listen(0, "127.0.0.1", r));
@@ -278,6 +299,40 @@ test("operator mode: per browser; Setup locked there, allowed things only, off o
   await ip("/api/operator", { on: true, name: "Operator iPad" });
   await me("/api/operator", { unlock: ipad });
   assert.equal((await asGet(ipad)("/api/state")).operator.on, false, "unlocked from another browser");
+});
+
+test("production chat: reads, banners, sends with the key, Got it answers", { timeout: 20000 }, async () => {
+  // Saving station and key keeps the address; the key never comes back out.
+  const r = await post("/api/backstage/setup", { url: (await get("/api/backstage")).url, station: "Cameras", chatKey: "testkey-123" });
+  assert.equal(r.ok, true);
+  const b = await get("/api/backstage");
+  assert.equal(b.station, "Cameras");
+  assert.equal(b.chatKeySet, true);
+  assert.ok(!JSON.stringify(b).includes("testkey"), "the key never leaves the server");
+  // A message from FOH to everyone becomes the banner and counts as unread.
+  bsChat.messages.unshift({ id: "hello1", at: Date.now(), from: "FOH", to: "all", text: "Standby for walk-in", cue: false, acks: {} });
+  await until(async () => (await get("/api/state")).chat?.banner?.id === "hello1");
+  let c = (await get("/api/state")).chat;
+  assert.equal(c.online, true); assert.equal(c.enabled, true); assert.equal(c.unread, 1);
+  assert.equal(c.station, "Cameras"); assert.deepEqual(c.stations, ["FOH", "Cameras", "ProPresenter", "Stage"]);
+  // Got it: the ack lands in Backstage and the banner clears.
+  assert.equal((await post("/api/chat/ack", { id: "hello1" })).ok, true);
+  assert.ok(bsChat.messages.find((m) => m.id === "hello1").acks.Cameras, "Backstage got the ack");
+  await until(async () => (await get("/api/state")).chat.unread === 0);
+  // Sending: @FOH goes to FOH (Backstage reads the mention), from this station, 320 cap upstream.
+  assert.equal((await post("/api/chat", { text: "@FOH drums up please" })).ok, true);
+  const sent = bsChat.messages[0];
+  assert.equal(sent.from, "Cameras"); assert.equal(sent.to, "FOH"); assert.equal(sent.text, "@FOH drums up please");
+  // A between-others message is neither banner nor unread for us.
+  bsChat.messages.unshift({ id: "mx", at: Date.now(), from: "FOH", to: "Stage", text: "mics", cue: false, acks: {} });
+  await until(async () => (await get("/api/state")).chat.messages.some((m) => m.id === "mx"));
+  c = (await get("/api/state")).chat;
+  assert.equal(c.unread, 0); assert.equal(c.banner, null);
+  // A wrong key is a plain-words error.
+  await post("/api/backstage/setup", { url: b.url, chatKey: "wrong" });
+  const bad = await post("/api/chat", { text: "hello" });
+  assert.equal(bad.ok, false); assert.match(bad.error, /chat key/i);
+  await post("/api/backstage/setup", { url: b.url, chatKey: "testkey-123" }); // put it back
 });
 
 test("Switcher: program, preview, cut and the T-bar reach the ATEM", async () => {

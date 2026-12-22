@@ -906,3 +906,46 @@ html, body { overflow-x: clip; }
 .afline:first-child { color: var(--ink, #e8e8ea); font-weight: 600; }
 .aft { font-variant-numeric: tabular-nums; opacity: .55; margin-right: 8px; }
 #autoMode, #autoMood { flex: 0 0 auto; }
+
+/* Production chat (Dec 21): the CHAT pill, the banner strip under the top bar, and the panel. */
+.chatbtn { position: relative; height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.16);
+  background: rgba(255,255,255,.06); color: var(--ink, #e8e8ea); font: 700 11px/1 var(--font, inherit); letter-spacing: .06em; cursor: pointer; flex: 0 0 auto; }
+.chatbtn:hover { background: rgba(255,255,255,.11); }
+.chatbtn.off { opacity: .55; }
+.chatbadge { position: absolute; top: -6px; right: -6px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px;
+  background: var(--warning); color: #141414; font: 800 11px/17px var(--font, inherit); text-align: center; }
+.chatstrip { display: flex; align-items: center; gap: 10px; padding: 9px 14px; background: color-mix(in srgb, var(--warning) 16%, #1c1c1f);
+  border-bottom: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); font-size: 14px; }
+.chatstrip b { color: var(--warning); }
+.chatstrip .txt { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chatstrip .t, .chatstrip .more { color: color-mix(in srgb, var(--ink, #e8e8ea) 55%, transparent); font-size: 12px; flex: 0 0 auto; }
+.chatstrip .gotit { margin-left: auto; flex: 0 0 auto; height: 30px; padding: 0 16px; border-radius: 999px; border: 0;
+  background: var(--action, #e8e6e1); color: #141414; font: 800 12px/1 var(--font, inherit); letter-spacing: .05em; cursor: pointer; }
+.chatstrip .gotit:hover { filter: brightness(1.08); }
+.chatstrip .gotit:active { transform: scale(.97); }
+.chatpanel { position: fixed; top: 54px; right: 12px; z-index: 60; width: min(380px, calc(100vw - 24px));
+  background: var(--panel, #202024); border: 1px solid rgba(255,255,255,.12); border-radius: 14px; padding: 12px;
+  box-shadow: 0 12px 40px rgba(0,0,0,.5); display: flex; flex-direction: column; gap: 8px; }
+.chathead { display: flex; align-items: center; gap: 8px; }
+.chathead .sub { color: color-mix(in srgb, var(--ink, #e8e8ea) 55%, transparent); font-size: 12px; }
+.chatmsgs { max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.chatmsg { background: rgba(255,255,255,.045); border-radius: 10px; padding: 7px 10px; font-size: 13px; }
+.chatmsg.dim { opacity: .55; }
+.chatmsg.mine { background: rgba(255,255,255,.08); }
+.chatmsg b { font-size: 12px; }
+.chatmsg i { font-style: normal; color: color-mix(in srgb, var(--ink, #e8e8ea) 60%, transparent); font-size: 12px; margin-left: 5px; }
+.chatmsg .t { float: right; color: color-mix(in srgb, var(--ink, #e8e8ea) 45%, transparent); font-size: 11px; }
+.chatmsg p { margin: 3px 0 0; }
+.chatmsg p.cue { font-weight: 800; }
+.chatmsg .acks { color: color-mix(in srgb, var(--ok, #4ade80) 80%, transparent); font-size: 11px; }
+.chatsugg { display: flex; flex-direction: column; background: rgba(255,255,255,.05); border-radius: 10px; padding: 4px; }
+.chatsugg button { display: flex; gap: 4px; align-items: center; height: 30px; padding: 0 8px; border: 0; background: none;
+  color: var(--ink, #e8e8ea); font-size: 13px; font-weight: 600; cursor: pointer; border-radius: 7px; text-align: left; }
+.chatsugg button:hover { background: rgba(255,255,255,.09); }
+.chatsugg button i { font-style: normal; color: color-mix(in srgb, var(--ink, #e8e8ea) 55%, transparent); }
+.chatsugg button .sub { margin-left: auto; font-size: 11px; color: color-mix(in srgb, var(--ink, #e8e8ea) 55%, transparent); }
+.chatrow { display: flex; gap: 8px; }
+.chatrow input { flex: 1; min-width: 0; }
+.chatto { margin: 0; font-size: 12px; color: color-mix(in srgb, var(--ink, #e8e8ea) 55%, transparent); }
+.chatto.strong { color: var(--ink, #e8e8ea); font-weight: 700; }
+@media (max-width: 760px) { .chatbtn { order: 5; } .chatstrip { font-size: 13px; } }

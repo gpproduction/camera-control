@@ -19,6 +19,7 @@ import { NdiTally } from "./lib/ndi-tally.js";
 import { Obs } from "./lib/obs.js";
 import { Pco, okPhoto } from "./lib/pco.js";
 import { Backstage, leadersOf } from "./lib/backstage.js";
+import { Chat } from "./lib/chat.js";
 import { HyperDeck, findHyperDecks } from "./lib/hyperdeck.js";
 import { ensureCerts } from "./lib/tls.js";
 import { easePan } from "./lib/ease.js";
@@ -519,6 +520,7 @@ const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".
 const routes = {
   "GET /api/state": (_, __, req) => ({ boot: BOOT, joysticks: config.joysticks ?? {}, cameras: [...live.values()].map(publicCam), log: log.slice(0, 80),
     autoSwitch: autoSwitch.public(),
+    chat: chat.summary(),
     atem: config.atem?.host ? { host: config.atem.host, online: !!atem?.online, product: atem?.product || "", ...(atem?.online ? atem.onAir() : {}) } : null,
     ndiTally: ndiTally ? { state: ndiTally.state, sources: Object.fromEntries(ndiTally.sources) } : null,
     speed: config.ptzSpeed ?? 1,
@@ -1137,15 +1139,29 @@ const routes = {
   },
 
   // ---------- Backstage (where we are in the service) and this week's people ----------
-  "GET /api/backstage": () => ({ url: config.backstage?.url ?? "", ...(serviceSummary() ?? { state: "not set up" }) }),
+  "GET /api/backstage": () => ({ url: config.backstage?.url ?? "", station: config.backstage?.station || "Cameras", chatKeySet: !!config.backstage?.chatKey, chat: chat.summary(), ...(serviceSummary() ?? { state: "not set up" }) }),
   "POST /api/backstage/setup": async (_, b) => {
     const url = String(b.url ?? "").trim().replace(/\/+$/, "");
     if (url && !/^https?:\/\/[A-Za-z0-9.\-]+(:\d+)?$/.test(url)) return { ok: false, error: "Use an address like http://192.168.1.20:8080" };
-    config.backstage = url ? { url } : undefined;
+    const keep = config.backstage ?? {};
+    // The chat key is only ever written here (or cleared with ""); it never leaves the server.
+    const station = b.station != null ? String(b.station).trim().slice(0, 40) : keep.station;
+    const chatKey = b.chatKey != null ? String(b.chatKey).trim().slice(0, 128) : keep.chatKey;
+    config.backstage = url ? { url, ...(station ? { station } : {}), ...(chatKey ? { chatKey } : {}) } : undefined;
     saveConfig();
     backstage.set(url);
     if (url) await backstage.poll();
+    if (url) chat.poll().catch(() => {});
     return { ok: backstage.state === "connected" || !url, state: backstage.state };
+  },
+  // Production chat: ride-along state is in GET /api/state (chat); these two act.
+  "POST /api/chat": async (_, b, req) => {
+    if (isLocked(req) && !operatorPublic(req).allow.chat) return { ok: false, operator: true, error: "Chat is off in operator mode." };
+    return chat.send(b.text);
+  },
+  "POST /api/chat/ack": async (_, b, req) => {
+    if (isLocked(req) && !operatorPublic(req).allow.chat) return { ok: false, operator: true, error: "Chat is off in operator mode." };
+    return chat.ack(b.id);
   },
   // Looks for Backstage on this network (it answers /api/health with a bootId), ports 8080/8090.
   // The HyperDeck the ATEM records to (Switcher page): transport and clips over its own protocol.
@@ -1487,6 +1503,16 @@ pcoClient().catch(() => {});
 const hyperdeck = new HyperDeck(note);
 hyperdeck.set(config.hyperdeck?.host);
 const backstage = new Backstage(note);
+// Production chat (Dec 21, user; ported from the claude/backstage-chat Swift branch after it
+// turned out to target the reference app): short messages between FOH, ProPresenter, the stage
+// and this booth, kept by Backstage. The key lives in config.json (gitignored), never in git.
+const chat = new Chat({
+  url: () => config.backstage?.url ?? "",
+  key: () => config.backstage?.chatKey ?? "",
+  station: () => config.backstage?.station || "Cameras",
+  note,
+});
+chat.start();
 backstage.set(config.backstage?.url);
 
 // ---------- Auto switch ----------
@@ -1700,7 +1726,7 @@ backstage.on("change", async (where, was) => {
 
 // ---------- operator mode (per browser) ----------
 const OPERATOR_DEFAULTS = { operate: true, scan: false, phone: true, match: false, switcher: true, macros: true, aux: true, hyperdeck: true, autoswitch: true, saveShots: true, deleteShots: false, liveWarning: false,
-  nudge: true, goSpeed: true, manualFocus: false, brightness: false, framing: true, sensitivity: true, hold: true, joystick: true };
+  nudge: true, goSpeed: true, manualFocus: false, brightness: false, framing: true, sensitivity: true, hold: true, joystick: true, chat: true };
 const deviceOf = (req) => { const d = String(req?.headers?.["x-device"] ?? ""); return /^[A-Za-z0-9-]{8,64}$/.test(d) ? d : null; };
 /** The locked entries this request belongs to: its device id, or its sign-in. */
 function lockedIds(req) {

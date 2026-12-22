@@ -254,7 +254,26 @@ async function loadBackstage() {
   const b = await api("/api/backstage");
   $("#bsUrl").value = b.url || "";
   bsState(b);
+  // Production chat: the station picker (Backstage's list once it answers, else the saved one).
+  const c = b.chat ?? {};
+  const names = (c.stations?.length ? c.stations : [b.station || "Cameras"]);
+  $("#chatStation").innerHTML = names.map((n) => `<option${n === b.station ? " selected" : ""}>${esc(n)}</option>`).join("");
+  $("#chatKey").placeholder = b.chatKeySet ? "Key saved — paste to replace it" : "Paste the key from Backstage";
+  $("#chatState").textContent = !b.url ? "Set the Backstage address above first."
+    : !c.enabled && c.online ? "Chat is turned off in Backstage (Admin → Production chat)."
+    : !c.online ? "Backstage isn't answering chat yet."
+    : b.chatKeySet ? `On, as ${b.station || "Cameras"}. Sending works.`
+    : `On, as ${b.station || "Cameras"} — read only until the key is pasted here.`;
 }
+$("#chatSave").onclick = async () => {
+  const body = { url: $("#bsUrl").value.trim(), station: $("#chatStation").value };
+  const key = $("#chatKey").value.trim();
+  if (key) body.chatKey = key;
+  const r = await api("/api/backstage/setup", body);
+  $("#bsMsg").textContent = r.ok ? "Saved." : r.error || "Couldn't save.";
+  $("#chatKey").value = "";
+  loadBackstage();
+};
 function bsState(b) {
   const ok = b.state === "connected";
   $("#bsState").textContent = !b.url ? "Not set up." : ok
@@ -283,7 +302,7 @@ const OP_SECTIONS = [
   { tab: "operate", title: "Camera Control", sub: "The picture, shots, tracking and the joystick", items: {
     saveShots: ["Save shots", "New shots and stand-in spots"], deleteShots: ["Delete shots", ""], liveWarning: ["Turn \"Lock when live\" off", ""],
     nudge: ["Nudge buttons", "Small taps to reframe"], goSpeed: ["Go speed", "Fast or Smooth moves to a shot"], manualFocus: ["Manual focus", "Auto / Manual, Near and Far"],
-    brightness: ["Brightness and backlight", "Exposure − / + and backlight"], framing: ["Tracking framing", "Left, Center or Right"], sensitivity: ["Tracking sensitivity", "Low, Medium or High"], hold: ["Hold inside lines", "Track waits until the person crosses the inner safety lines"], joystick: ["USB joystick", "Pan, tilt and zoom from a joystick plugged into that computer"] } },
+    brightness: ["Brightness and backlight", "Exposure − / + and backlight"], framing: ["Tracking framing", "Left, Center or Right"], sensitivity: ["Tracking sensitivity", "Low, Medium or High"], hold: ["Hold inside lines", "Track waits until the person crosses the inner safety lines"], joystick: ["USB joystick", "Pan, tilt and zoom from a joystick plugged into that computer"], chat: ["Production chat", "Send and answer messages through Backstage"] } },
   { tab: "scan", title: "Stage Scan", sub: "Find everyone on stage and save a shot of each", items: { phone: ["Soundcheck (phone) page", "This week's people, on a phone"] } },
   { tab: "switcher", title: "Switcher", sub: "Program, preview, cut, auto and the T-bar", items: { macros: ["Macros", ""], aux: ["Aux outputs", ""], hyperdeck: ["HyperDeck recorder", "Record, play and clips"], autoswitch: ["Auto switch", "Turn it on and off, and its settings"] } },
   { tab: "match", title: "Match Color", sub: "Make the PTZ look like the Canon cameras", items: {} },

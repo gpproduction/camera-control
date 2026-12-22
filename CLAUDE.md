@@ -91,6 +91,23 @@ Nicoloff had no PTZ shots (worship → other cameras only); Sumer Smith and Josh
   week refresh) removes person shots of any other plan, look included; place shots stay. An unstamped person
   shot (saved while the plan wasn't known yet, e.g. right after a restart with PCO still answering) is
   **adopted** into the current plan at the next check, not deleted (Dec 16 fix: it used to be cleared). Logged "This week: new plan, so last plan's people were cleared".
+- **Production chat (Dec 21 night, user: the chat built that afternoon in the Swift fork was "the
+  wrong camera control software" — rebuilt in the web app; the Swift branch `claude/backstage-chat`
+  stays as reference and compiles via its ci.sh)**: short messages between FOH, ProPresenter, the
+  stage and the booth, kept by Backstage. `web/lib/chat.js` polls `GET <backstage>/api/chat` every
+  1.5 s (online = it answered, the HyperDeck lesson), sends `POST /api/chat {from,text}` and
+  `POST /api/chat/<id>/ack {from}` with the key in `x-chat-key`; key + station live in
+  `config.backstage {url, station ("Cameras"), chatKey}` — the key is written in Setup and never
+  returned by any GET (`chatKeySet` only). `public/lib-chatwire.js` (shared server+page) ports
+  Backstage's parseMention: leading `@FOH …` → FOH, `@everyone/@all` → all, no @ → all, half a
+  name → nobody yet. UI in shell.js on every page: CHAT pill with unread badge; panel (messages
+  with from → to, Got-it list, between-others dimmed; input with @ suggestions — Return picks the
+  first — and a "To everyone / To FOH only" line; its keydown stopPropagation keeps typing out of
+  page shortcuts); amber banner strip under the top bar with GOT IT for the newest message to this
+  station. Setup → Backstage gains station picker + key field; operator `allow.chat` (Operate
+  section). Tests: chatwire unit tests; service test (fake Backstage chat: banner, ack lands,
+  @FOH routing, wrong key = plain words, key never leaves the server); harness `chat` mode
+  screenshots + Got-it clears the strip.
 - **Soundcheck page** (`public/phone.html`): Stage Scan on a phone: this week's people, scan once,
   tap Find + tap the person, the shot is framed close (frameOn) and saved with photo and look.
 - **Look (Dec 5, "Studio")**: the user chose a neutral MxU-like style over an Apple/blue one (mockups:

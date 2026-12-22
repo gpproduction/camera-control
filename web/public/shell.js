@@ -3,6 +3,7 @@
 // camera's tally (LIVE / NEXT from the ATEM). Each page calls topBar("operate" | …).
 
 import { api, esc, getKey } from "./client.js";
+import { recipient, suggestions, isBetweenOthers } from "./lib-chatwire.js";
 import { mountFlow, renderFlow } from "./flow.js";
 
 let page = null;
@@ -28,12 +29,116 @@ export function topBar(current) {
     </nav>
     <span id="linkPill" class="linkpill">…</span><span id="mediaPills" class="mediapills" aria-live="polite"></span>
     <span class="grow"></span>
+    <button id="chatBtn" class="chatbtn" hidden aria-haspopup="dialog" title="Production chat with Front of House, ProPresenter and the stage (through Backstage)">CHAT<b id="chatBadge" class="chatbadge" hidden></b></button>
     <div id="upNext" class="upnext" hidden title="From Backstage (ProPresenter and the Planning Center plan)"></div>
     <div id="onAir" class="onairbox" hidden title="From the ATEM: what's on program and preview"></div>
     <div id="camTally" class="camtally"></div>`;
   document.body.prepend(bar);
+  // Production chat: the banner strip for a message to this station (Got it clears it), and
+  // the panel the CHAT button opens. The typing box only exists inside the panel.
+  const strip = document.createElement("div");
+  strip.id = "chatStrip"; strip.className = "chatstrip"; strip.hidden = true;
+  bar.after(strip);
+  const panel = document.createElement("div");
+  panel.id = "chatPanel"; panel.className = "chatpanel"; panel.hidden = true;
+  panel.setAttribute("role", "dialog"); panel.setAttribute("aria-label", "Production chat");
+  panel.innerHTML = `
+    <div class="chathead"><b>Production chat</b><span id="chatAs" class="sub"></span><span class="grow"></span><button id="chatClose" class="pillbtn" aria-label="Close">✕</button></div>
+    <div id="chatMsgs" class="chatmsgs" aria-live="polite"></div>
+    <div id="chatSugg" class="chatsugg" hidden></div>
+    <div class="chatrow">
+      <input id="chatText" maxlength="320" placeholder="Message everyone, or type @ to pick a station" autocomplete="off">
+      <button id="chatSend" class="primary">Send</button>
+    </div>
+    <p id="chatTo" class="chatto sub"></p>`;
+  document.body.append(panel);
+  wireChat();
   if (current !== "phone") mountFlow();
   return bar;
+}
+
+// ---------- production chat (Dec 21; Backstage keeps the messages) ----------
+let chatState = null; // the chat part of /api/state
+const whenAgo = (ms) => { const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? "now" : m < 60 ? `${m} min ago` : new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
+
+function wireChat() {
+  const panel = document.querySelector("#chatPanel"), text = document.querySelector("#chatText");
+  document.querySelector("#chatBtn").onclick = () => { panel.hidden = !panel.hidden; if (!panel.hidden) { renderChatPanel(); text.focus(); } };
+  document.querySelector("#chatClose").onclick = () => { panel.hidden = true; };
+  const send = async () => {
+    const t = text.value.trim();
+    if (!t || recipient(t, chatState?.stations ?? []) == null) return;
+    const r = await api("/api/chat", { text: t });
+    if (r.ok) { text.value = ""; renderChatInput(); } else if (r.error) document.querySelector("#chatTo").textContent = r.error;
+  };
+  document.querySelector("#chatSend").onclick = send;
+  text.addEventListener("keydown", (e) => {
+    e.stopPropagation(); // the panel's typing never reaches page shortcuts
+    if (e.key === "Enter") {
+      const sg = suggestions(text.value, chatState?.stations ?? [], chatState?.station);
+      if (sg.length) { text.value = `@${sg[0]} `; renderChatInput(); } else send();
+    }
+  });
+  text.addEventListener("input", renderChatInput);
+}
+
+function renderChatInput() {
+  const c = chatState ?? {}, text = document.querySelector("#chatText");
+  const sg = suggestions(text.value, c.stations ?? [], c.station);
+  const box = document.querySelector("#chatSugg");
+  box.hidden = !sg.length;
+  if (sg.length) {
+    box.innerHTML = sg.map((n) => `<button data-n="${esc(n)}"><i>@</i>${esc(n)}${n === "everyone" ? '<span class="sub">all stations</span>' : ""}</button>`).join("");
+    for (const b of box.querySelectorAll("button")) b.onclick = () => { text.value = `@${b.dataset.n} `; renderChatInput(); text.focus(); };
+  }
+  const to = recipient(text.value, c.stations ?? []);
+  const el = document.querySelector("#chatTo");
+  el.textContent = c.problem ? c.problem : !c.keySet ? "Read only: paste the chat key in Setup → Backstage to send." : to == null ? "Keep typing a station name." : to === "all" ? "To everyone" : `To ${to} only`;
+  el.classList.toggle("strong", to != null && to !== "all");
+  document.querySelector("#chatSend").disabled = !text.value.trim() || to == null || !c.keySet;
+}
+
+function renderChatPanel() {
+  const c = chatState ?? {};
+  document.querySelector("#chatAs").textContent = c.station ? `as ${c.station}` : "";
+  const msgs = (c.messages ?? []).slice(0, 15);
+  const html = !c.enabled && c.online ? `<p class="sub">Chat is turned off in Backstage (Admin → Production chat).</p>`
+    : !c.online ? `<p class="sub">Backstage isn't answering.</p>`
+    : msgs.length ? msgs.map((m) => `
+      <div class="chatmsg${isBetweenOthers(m, c.station) ? " dim" : ""}${m.from === c.station ? " mine" : ""}">
+        <b>${esc(m.from)}</b>${m.to !== "all" ? `<i>→ ${esc(m.to)}</i>` : ""}<span class="t">${whenAgo(m.at)}</span>
+        <p class="${m.cue ? "cue" : ""}">${esc(m.text)}</p>
+        ${Object.keys(m.acks ?? {}).length ? `<span class="acks">Got it: ${esc(Object.keys(m.acks).join(", "))}</span>` : ""}
+      </div>`).join("")
+    : `<p class="sub">No messages yet.</p>`;
+  const box = document.querySelector("#chatMsgs");
+  if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+  renderChatInput();
+}
+
+function renderChat(c, op) {
+  chatState = c;
+  const deny = !!op?.on && op.allow?.chat === false;
+  const btn = document.querySelector("#chatBtn");
+  if (!btn) return;
+  btn.hidden = !c?.setup || deny;
+  const badge = document.querySelector("#chatBadge");
+  badge.hidden = !c?.unread;
+  badge.textContent = c?.unread || "";
+  btn.classList.toggle("off", c?.setup && !c.online);
+  const panel = document.querySelector("#chatPanel");
+  if ((!c?.setup || deny) && panel) panel.hidden = true;
+  if (panel && !panel.hidden) renderChatPanel();
+  // The strip: the newest message for this station until someone presses Got it.
+  const strip = document.querySelector("#chatStrip");
+  const b = !deny && c?.setup ? c.banner : null;
+  const html = b ? `<b>${esc(b.from)}</b><span class="txt">${esc(b.text)}</span><span class="t">${whenAgo(b.at)}</span><button class="gotit">GOT IT</button>${c.unread > 1 ? `<span class="more">+${c.unread - 1} more</span>` : ""}` : "";
+  if (strip.dataset.html !== html) {
+    strip.innerHTML = html; strip.dataset.html = html;
+    const g = strip.querySelector(".gotit");
+    if (g) g.onclick = async () => { g.disabled = true; await api("/api/chat/ack", { id: b.id }); };
+  }
+  strip.hidden = !b;
 }
 
 /** Updates the bar from /api/state (pages that already poll it pass theirs in). */
@@ -96,7 +201,7 @@ export function showStatus(state) {
   autoOn = state?.autoSwitch?.on ? state.autoSwitch : null;
   const pill = document.querySelector("#linkPill");
   if (!pill) return;
-  if (state) { operatorTabs(state); renderFlow(state); }
+  if (state) { operatorTabs(state); renderFlow(state); renderChat(state.chat, state.operator); }
   if (!state) { pill.textContent = "Offline"; pill.className = "linkpill bad"; return; }
   const down = state.cameras.filter((c) => !c.online).map((c) => c.name);
   const atemDown = state.atem && !state.atem.online;
