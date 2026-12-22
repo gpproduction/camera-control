@@ -404,8 +404,13 @@ drives, so nothing to copy; decoder-held pictures released at once — our ffmpe
 busy (Companion driving too) can REFUSE a command (`60 03`), and a refused stop would leave the
 camera panning — HoldTracker now sends every stop twice (200 ms apart). Their 0.18 s
 command→picture figure suggests our `videoLag` 600 ms default is mostly pipeline + camera encode;
-a LAGTEST-style auto-measure (drive briefly, watch `l.video.latest` for motion onset) would pin it
-down — not built yet.
+a LAGTEST-style auto-measure is now built (user: "build what you think would be helpful"):
+`web/lib/lagtest.js` (GrayPipe: one ffmpeg turns JPEGs into 64×36 grey thumbs; 1.2 s noise floor,
+three short pans — stop sent twice — motion onset timed, median, camera returned to its exact
+start), `POST /api/cam/:id/measure-lag` (in MOVES: live guard; allow.hold), saved as
+`cam.videoLag` (survives camera saves via {...prev}), fed to HoldTracker (holdOf), shown as a
+"Video delay" Measure button per camera in Setup → Cameras. Unit test with a 400 ms-lagged fake
+pipeline measures within ±120 ms and asserts the camera is left at rest.
 
 ### Why Churchfront's tracker struggled on this camera
 

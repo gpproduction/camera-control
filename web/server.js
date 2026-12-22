@@ -25,6 +25,7 @@ import { easePan } from "./lib/ease.js";
 import { AutoSwitch, AUTO_DEFAULTS, cleanAutoSettings } from "./lib/autoswitch.js";
 import { Vision } from "./lib/vision.js";
 import { HoldTracker } from "./lib/tracker.js";
+import { GrayPipe, measureVideoLag } from "./lib/lagtest.js";
 import { keep, RESTART } from "./lib/keeper.js";
 import { execFile } from "node:child_process";
 
@@ -387,7 +388,7 @@ function holdOf(l) {
     countsPerPicture: (zoom) => hfovOf(l, zoom) * (l.cam.calibration?.panCpd ?? 14.4),
     zoom: async () => (await l.visca.position())?.zoom ?? null,
     note,
-  });
+  }, { videoLag: Number(l.cam.videoLag) || undefined });
   return l.hold;
 }
 // ---------- Moving shots (Dec 16, user: "build back in the shot … from one position to another; use the
@@ -1276,6 +1277,30 @@ const routes = {
     return { ok: true, holdZone: zoneOf(l) };
   },
   // Which tracking runs this camera: the Mac (Vision + hold zone) or the camera's own.
+  // How far behind the lens the preview runs (ms), measured: three brief pans, the picture
+  // watched for when motion appears, the camera put back. The tracker corrects by this.
+  "POST /api/cam/:id/measure-lag": async (l, b, req) => {
+    if (isLocked(req) && !operatorPublic(req).allow.hold) return { ok: false, operator: true, error: "Mac tracking is off in operator mode." };
+    if (!l.video?.latest) return { ok: false, error: "No live pictures to measure with." };
+    if (l.measuring) return { ok: false, error: "Already measuring." };
+    l.measuring = true;
+    try {
+      const r = await measureVideoLag({
+        frame: () => l.video?.latest ?? null,
+        drive: (step) => (step ? l.visca.driveSteps(step, 0) : l.visca.driveSteps(0, 0)),
+        position: () => l.visca.position(),
+        goTo: (p) => l.visca.goTo({ pan: p.pan, tilt: p.tilt, zoom: null }, { pan: 10, tilt: 10 }),
+        pipe: new GrayPipe(l.video.ffmpeg),
+      });
+      l.cam.videoLag = r.ms;
+      saveConfig();
+      l.hold = null; // rebuilt with the measured delay next time tracking starts
+      note(`${l.cam.name}: video runs ${r.ms} ms behind the lens (measured: ${r.tries.join(", ")} ms)`);
+      return { ok: true, videoLag: r.ms, tries: r.tries };
+    } catch (e) {
+      return { ok: false, error: typeof e === "string" ? e : "The measurement didn't finish." };
+    } finally { l.measuring = false; }
+  },
   "POST /api/cam/:id/tracker": async (l, b, req) => {
     if (isLocked(req) && !operatorPublic(req).allow.hold) return { ok: false, operator: true, error: "Mac tracking is off in operator mode." };
     const kind = b.kind === "mac" ? "mac" : "camera";
@@ -1355,7 +1380,7 @@ const routes = {
     return { ok: true, operator: operatorPublic(req) };
   },
 
-  "GET /api/setup": () => ({ powerSchedule: powerSchedule(), atemButtons: config.atem?.buttons ?? null, atemInputs: atem?.panel().inputs.filter((i) => i.bus && i.id >= 1 && i.id <= 999).map((i) => ({ id: i.id, short: i.short, long: i.long })) ?? [], hyperdeckHost: config.hyperdeck?.host ?? "", hyperdeckOnline: hyperdeck.online, atemHost: config.atem?.host ?? "", atemControl: config.atem?.control !== false, cameras: config.cameras.map((c) => ({ id: c.id, name: c.name, host: c.host, viscaPort: c.viscaPort ?? 5678, user: c.user ?? "", hasPassword: !!live.get(c.id)?.login?.pass, atemInput: c.atemInput ?? "", tally: c.tally !== false, tracker: c.tracker === "mac" ? "mac" : "camera" })) }),
+  "GET /api/setup": () => ({ powerSchedule: powerSchedule(), atemButtons: config.atem?.buttons ?? null, atemInputs: atem?.panel().inputs.filter((i) => i.bus && i.id >= 1 && i.id <= 999).map((i) => ({ id: i.id, short: i.short, long: i.long })) ?? [], hyperdeckHost: config.hyperdeck?.host ?? "", hyperdeckOnline: hyperdeck.online, atemHost: config.atem?.host ?? "", atemControl: config.atem?.control !== false, cameras: config.cameras.map((c) => ({ id: c.id, name: c.name, host: c.host, viscaPort: c.viscaPort ?? 5678, user: c.user ?? "", hasPassword: !!live.get(c.id)?.login?.pass, atemInput: c.atemInput ?? "", tally: c.tally !== false, tracker: c.tracker === "mac" ? "mac" : "camera", videoLag: c.videoLag ?? null })) }),
   // Sleep / wake schedule (Setup → Cameras), by this Mac's clock: { rules: [{ action: "wake" |
   // "sleep", day: 0–6 (Sunday = 0) or -1 every day, time: "07:00" }] }. Default: wake Sundays 7:00.
   "POST /api/power-schedule": (_, b) => {
@@ -1428,7 +1453,7 @@ const routes = {
 // says so (allowLive: true, which the page asks for with a confirm), or has turned the Live
 // warning off for that camera (liveGuard: false, the checkbox under the joystick).
 // Changing a Live camera's colour shows too, so it follows the same rule.
-const MOVES = new Set(["drive", "zoom", "home", "goto", "ease-pan", "zoom-end", "shot/recall", "color", "look/apply", "follow-here", "request", "nudge", "exposure", "move/go"]);
+const MOVES = new Set(["drive", "zoom", "home", "goto", "ease-pan", "zoom-end", "shot/recall", "color", "look/apply", "follow-here", "request", "nudge", "exposure", "move/go", "measure-lag"]);
 for (const key of Object.keys(routes)) {
   const what = key.replace("POST /api/cam/:id/", "");
   const moves = key.startsWith("POST /api/cam/:id/") && (MOVES.has(what) || what === "tracking");

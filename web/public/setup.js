@@ -78,10 +78,22 @@ function camRow(c = {}) {
         <option value="camera"${c.tracker === "mac" ? "" : " selected"}>Camera's own tracking</option>
         <option value="mac"${c.tracker === "mac" ? " selected" : ""}>Mac Vision (hold zone + easing)</option>
       </select>
+      <span class="muted nomargin" title="How far the live preview runs behind the lens. Mac Vision tracking corrects for this delay; measuring pans the camera a touch three times (do it off air) and puts it back.">Video delay</span>
+      ${c.id ? `<button type="button" class="pillbtn" data-lag>${c.videoLag ? `${c.videoLag} ms` : "Measure"}</button>` : "<span></span>"}
       <span class="muted nomargin">Web page login</span>
       <input name="user" placeholder="admin" value="${esc(c.user || "")}" autocomplete="off" aria-label="Login">
       <input name="password" type="password" placeholder="${c.hasPassword ? "Saved (type to replace)" : "Password"}" autocomplete="new-password" aria-label="Password">
     </div>`;
+  const lb = d.querySelector("[data-lag]");
+  if (lb) lb.onclick = async () => {
+    if (!confirm(`Measure ${c.name || "this camera"}'s video delay? It pans a touch three times and comes back — do this off air.`)) return;
+    lb.disabled = true; lb.textContent = "Measuring…";
+    let r = await api(`/api/cam/${encodeURIComponent(c.id)}/measure-lag`, {});
+    if (r.live && confirm(`${c.name} is on Program. Measure anyway?`)) r = await api(`/api/cam/${encodeURIComponent(c.id)}/measure-lag`, { allowLive: true });
+    lb.disabled = false;
+    if (r.ok) { lb.textContent = `${r.videoLag} ms`; }
+    else { lb.textContent = c.videoLag ? `${c.videoLag} ms` : "Measure"; if (r.error) alert(r.error); }
+  };
   const pb = d.querySelector("[data-power]");
   if (pb) {
     const show = (p, busy) => { pb.dataset.p = p || ""; pb.disabled = !!busy || !p; pb.textContent = busy || (p === "standby" ? "Wake" : p === "on" ? "Sleep" : "Sleep / Wake"); pb.classList.toggle("asleep", p === "standby");
