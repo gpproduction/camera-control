@@ -71,15 +71,16 @@ export async function measureVideoLag({ frame, drive, position, goTo, pipe }, op
   if (!pos0) { pipe.close(); throw "the camera didn't answer a position inquiry"; }
 
   const diffs = []; // { t, d } — t is when the JPEG arrived
-  let lastGray = null;
+  let lastGray = null, fed = 0, decoded = 0;
   pipe.out = (gray, t) => {
+    decoded++;
     if (lastGray) diffs.push({ t, d: mad(gray, lastGray) });
     lastGray = gray;
   };
   let lastFed = null;
   const feeder = setInterval(() => {
     const f = frame();
-    if (f && f !== lastFed) { lastFed = f; pipe.feed(f, Date.now()); }
+    if (f && f !== lastFed) { lastFed = f; fed++; pipe.feed(f, Date.now()); }
   }, tick);
 
   const done = () => { clearInterval(feeder); pipe.close(); };
@@ -97,7 +98,7 @@ export async function measureVideoLag({ frame, drive, position, goTo, pipe }, op
 
   try {
     await wait(1200); // baseline
-    if (diffs.length < 5) throw "not enough pictures are coming through to measure";
+    if (diffs.length < 5) throw `not enough pictures are coming through to measure (${fed} in, ${decoded} decoded)`;
     var floor = Math.max(1, Math.max(...diffs.map((x) => x.d)) * 1.6);
 
     const tries = [];
