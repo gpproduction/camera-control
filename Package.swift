@@ -1,4 +1,4 @@
-// swift-tools-version:5.9
+// swift-tools-version:6.0
 import PackageDescription
 
 let package = Package(
@@ -27,4 +27,7 @@ let package = Package(
         .testTarget(name: "ControlEngineTests", dependencies: ["ControlEngine"], path: "Tests/ControlEngineTests"),
         .testTarget(name: "CameraControlTests", dependencies: ["CameraControl", "ControlEngine"], path: "Tests/CameraControlTests"),
     ]
+    // The Mac's Command Line Tools (Dec 2026) can no longer link a 5.9 manifest, and their
+    // PackageDescription library is missing the language-mode symbols too — so the manifest
+    // stays plain 6.0 and the Swift 5 language mode is passed by build.sh and ci.sh instead.
 )

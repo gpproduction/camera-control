@@ -3,8 +3,17 @@
 set -e
 cd "$(dirname "$0")"
 MODE=${1:-release}
-swift build -c $MODE
-BIN="$(swift build -c $MODE --show-bin-path)/CameraControl"
+# Swift 5 language mode by flag: this Mac's Command Line Tools can't link a manifest that pins it.
+SV=(-Xswiftc -swift-version -Xswiftc 5)
+# The macOS 27 SDK's SwiftUI implements @State as a compiler macro; plain SPM under the
+# Command Line Tools doesn't pass the SDK's macro-plugin folder, so point at it ourselves.
+for d in /Library/Developer/CommandLineTools/SDKs/MacOSX*.sdk/usr/lib/swift/host/plugins(N) \
+         /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins(N); do
+  if ls $d/libSwiftUIMacros* >/dev/null 2>&1; then SV+=(-Xswiftc -plugin-path -Xswiftc $d); break; fi
+done
+
+swift build -c $MODE $SV
+BIN="$(swift build -c $MODE $SV --show-bin-path)/CameraControl"
 APP="Camera Control.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
