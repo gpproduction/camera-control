@@ -107,7 +107,18 @@ Nicoloff had no PTZ shots (worship → other cameras only); Sumer Smith and Josh
   station. Setup → Backstage gains station picker + key field; operator `allow.chat` (Operate
   section). Tests: chatwire unit tests; service test (fake Backstage chat: banner, ack lands,
   @FOH routing, wrong key = plain words, key never leaves the server); harness `chat` mode
-  screenshots + Got-it clears the strip.
+  screenshots + Got-it clears the strip. **Verified live Dec 22 morning** against the real
+  Backstage (v0.34.1): deployed eefaa3f, online at once with the real station list (FOH,
+  Cameras, ProPresenter, Stage, Director — Director is the phone app, always a station); key
+  set over `POST /api/backstage/setup`; send Cameras→"@FOH …" stored by Backstage with the
+  mention parsed (Backstage strips the leading @FOH from the stored text); inbound
+  Director→"@Cameras …" showed unread 1 + banner; Got it (`POST /api/chat/ack`) recorded
+  `acks: {Cameras}` in Backstage and cleared the banner; no GET on the real server returns the
+  key. The desktop app's browser pane refuses pages on its own machine (192.168.1.27), so the
+  key couldn't be pasted browser-side; it passed through Claude's context from the admin page —
+  if that matters, Backstage Admin → Production chat → **New key**, then re-enter it in
+  Camera Control's Setup → Backstage. The Swift Camera Control app is quit; only the web app
+  talks to the ATEM.
 - **Soundcheck page** (`public/phone.html`): Stage Scan on a phone: this week's people, scan once,
   tap Find + tap the person, the shot is framed close (frameOn) and saved with photo and look.
 - **Look (Dec 5, "Studio")**: the user chose a neutral MxU-like style over an Apple/blue one (mockups:
