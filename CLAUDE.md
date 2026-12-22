@@ -408,6 +408,14 @@ One camera today; more may be added, so keep camera config a list.
     podium hits the 20x zoom limit (chest-up). Earlier (Dec 4), with tiltLock on, verified on
     the real camera: after tracking on, zoom 14950 and tilt held, waist-up shot kept. Without it,
     tracking reframed to its own size (Medium, and composition had been set to Bottom).
+  - **One-push focus leaves the lens holding** (Dec 22, user: "autofocus is not working"): a
+    one-push trigger (the panel's **Once** button, the IR remote) puts the lens in focus-mode **4**
+    — focused once, then held; continuous AF never resumes. The camera sat soft while the panel
+    read Auto, because `GET focus-mode` mapped anything ≠3 to "auto". Found with a raw VISCA
+    inquiry (`81 09 04 38 FF` → `90 50 04 FF`). Fix: `POST /focus` restores auto ~1.5 s after the
+    push when the lens reports 4, and `GET focus-mode` repairs a stray hold (from the remote or a
+    preset) and logs "autofocus was holding after a one-push". Fake camera's lens does the same
+    hold; service test covers Once, a stray hold, and that real Manual stays manual.
   - Vertical composition **Top** gives the least headroom; it still leaves a lot.
     **Tilt Lock On** (pan only, height set by hand) framed best in testing.
   - Its motion is much smoother than Churchfront's tracker on this camera.

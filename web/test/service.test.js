@@ -165,6 +165,23 @@ test("zoom: a gentle zoom uses the camera's slowest speed (creep is off); more u
   await post("/api/cam/cam1/zoom", { v: 0, allowLive: true });
 });
 
+// Dec 22: the real camera sat soft all morning — a one-push ("Once") leaves the Move 4K's lens
+// HOLDING (mode 4) and continuous autofocus never comes back, while the panel said Auto.
+test("focus: Once can't kill autofocus (the one-push hold goes back to auto), and a stray hold is repaired", async () => {
+  cam.lens = true; cam.focusMode = 2;
+  assert.equal((await post("/api/cam/cam1/focus", {})).ok, true);
+  assert.ok(await until(() => cam.onePushes >= 1), "the one-push was sent");
+  assert.ok(await until(() => cam.focusMode === 2, 4000), "held at 4, then put back to auto");
+  assert.equal((await get("/api/cam/cam1/focus-mode")).mode, "auto");
+  cam.focusMode = 4; // a hold from elsewhere (IR remote, a preset): the next look repairs it
+  assert.equal((await get("/api/cam/cam1/focus-mode")).mode, "auto");
+  assert.ok(await until(() => cam.focusMode === 2), "repaired");
+  cam.focusMode = 3; // and real Manual stays manual
+  assert.equal((await get("/api/cam/cam1/focus-mode")).mode, "manual");
+  assert.equal(cam.focusMode, 3);
+  cam.focusMode = 2; cam.lens = false;
+});
+
 // The log's red dot (Dec 8): a connection lost or back by itself; the first connect after start isn't one.
 test("log: a camera dropping and coming back is marked; the start isn't", async () => {
   const before = (await get("/api/state")).log;

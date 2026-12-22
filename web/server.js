@@ -589,7 +589,16 @@ const routes = {
   },
   "POST /api/cam/:id/stop": (l) => { clearInterval(l.creep?.timer); l.creep = null; l.moving = null; l.visca.stop(); l.visca.zoom(0); return { ok: true }; },
   "POST /api/cam/:id/home": (l) => { l.visca.home(); return { ok: true }; },
-  "POST /api/cam/:id/focus": (l) => { l.visca.focusOnce(); return { ok: true }; },
+  // Focus once = a one-push trigger. On the Move 4K that leaves the lens HOLDING (mode 4, reported
+  // as neither auto nor manual) and continuous autofocus never comes back — seen Dec 22: the camera
+  // sat soft all morning while the panel said Auto. So after the push settles, put auto back.
+  "POST /api/cam/:id/focus": (l) => {
+    l.visca.focusOnce();
+    setTimeout(async () => {
+      try { if (await l.visca.focusMode() === 4) l.visca.setFocusMode(2); } catch {}
+    }, 1500);
+    return { ok: true };
+  },
 
   // Nudge: one small step, about 2.5% of the picture (from the lens calibration when there is
   // one), so it's the same size on screen zoomed in or out. dir: up | down | left | right | in | out.
@@ -610,7 +619,15 @@ const routes = {
   },
 
   // Focus by hand (Setup → Operator mode → Manual focus). GET: { mode: "auto" | "manual" }.
-  "GET /api/cam/:id/focus-mode": async (l) => { const m = await l.visca.focusMode(); return { ok: m != null, mode: m === 3 ? "manual" : "auto" }; },
+  "GET /api/cam/:id/focus-mode": async (l) => {
+    const m = await l.visca.focusMode();
+    if (m === 4) { // stuck holding after a one-push (IR remote, preset, or an old Once): repair it
+      l.visca.setFocusMode(2);
+      note(`${l.cam.name}: autofocus was holding after a one-push — set back to auto`);
+      return { ok: true, mode: "auto" };
+    }
+    return { ok: m != null, mode: m === 3 ? "manual" : "auto" };
+  },
   "POST /api/cam/:id/focus-mode": async (l, b) => { l.visca.setFocusMode(b.mode === "manual" ? 3 : 2); note(`${l.cam.name}: focus ${b.mode === "manual" ? "manual" : "auto"}`); const m = await l.visca.focusMode(); return { ok: true, mode: m === 3 ? "manual" : "auto" }; },
   // One short focus move: { dir: "near" | "far" } runs ~0.25 s at a slow speed, then stops.
   "POST /api/cam/:id/focus-move": async (l, b) => {
