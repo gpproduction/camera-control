@@ -451,3 +451,31 @@ test("operator mode: each locked browser has its own settings (switcher computer
   assert.equal((await as(cm)("/api/cam/cam1/nudge", { dir: "left", allowLive: true })).ok, true);
   await as(admin)("/api/operator", { unlock: id("Switcher Mac") }); await as(admin)("/api/operator", { unlock: id("Camera Mac") });
 });
+
+// Dec 22, user: one person runs the switcher, another the cameras — a locked browser whose
+// Operator-mode name is a Backstage station speaks as that station; the rest use the default.
+test("chat: a locked browser named after a station sends, acks and banners as that station", { timeout: 20000 }, async () => {
+  const stage = "stage-ipad-0000-4", plain = "plain-browser-0000-5";
+  const as = (dev) => async (p, b = {}) => (await fetch(base + p, { method: "POST", headers: { "Content-Type": "application/json", "X-Device": dev }, body: JSON.stringify(b) })).json();
+  const chatOf = async (dev) => (await (await fetch(base + "/api/state", { headers: { "X-Device": dev } })).json()).chat;
+  assert.equal((await as(stage)("/api/operator", { on: true, name: "stage" })).ok, true); // case ignored
+  assert.equal((await chatOf(stage)).station, "Stage", "the browser speaks as the station, in Backstage's casing");
+  assert.equal((await chatOf(plain)).station, "Cameras", "an unnamed browser keeps the default");
+  // Its sends carry Stage, and an @-less message is to everyone.
+  assert.equal((await as(stage)("/api/chat", { text: "ready on stage" })).ok, true);
+  assert.equal(bsChat.messages[0].from, "Stage");
+  // A message for Stage banners there, not on the default browser; its Got it records Stage.
+  bsChat.messages.unshift({ id: "forstage", at: Date.now(), from: "FOH", to: "Stage", text: "mic check", cue: false, acks: {} });
+  assert.ok(await until(async () => (await chatOf(stage)).banner?.id === "forstage"));
+  assert.notEqual((await chatOf(plain)).banner?.id, "forstage", "a message for Stage doesn't banner on the default browser");
+  assert.equal((await as(stage)("/api/chat/ack", { id: "forstage" })).ok, true);
+  assert.ok(bsChat.messages.find((m) => m.id === "forstage").acks.Stage, "the ack lands as Stage");
+  await until(async () => (await chatOf(stage)).unread === 0);
+  // A name that isn't a station falls back to the default.
+  const other = "named-other-0000-6";
+  assert.equal((await as(other)("/api/operator", { on: true, name: "Balcony" })).ok, true);
+  assert.equal((await chatOf(other)).station, "Cameras");
+  const admin2 = "admin-laptop-0000-3";
+  const devs = (await (await fetch(base + "/api/state", { headers: { "X-Device": admin2 } })).json()).operator.devices;
+  for (const n of ["stage", "Balcony"]) await as(admin2)("/api/operator", { unlock: devs.find((d) => d.name === n).id });
+});

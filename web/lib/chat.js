@@ -86,18 +86,20 @@ export class Chat {
     }
   }
 
-  /** Sends a message: to everyone, or to one station when it starts with @ and its name. */
-  send(text) {
+  /** Sends a message: to everyone, or to one station when it starts with @ and its name.
+   *  `from` is the asking browser's station (its Operator-mode name when that names a
+   *  station, Dec 22); without one it's this computer's default. */
+  send(text, from) {
     const t = String(text ?? "").trim().slice(0, 320);
     if (!t) return Promise.resolve({ ok: false, error: "Nothing to send." });
-    return this.request("/api/chat", { from: this.d.station(), text: t });
+    return this.request("/api/chat", { from: from || this.d.station(), text: t });
   }
   /** "Got it" for a message. */
-  ack(id) { return this.request(`/api/chat/${encodeURIComponent(String(id))}/ack`, { from: this.d.station() }); }
+  ack(id, from) { return this.request(`/api/chat/${encodeURIComponent(String(id))}/ack`, { from: from || this.d.station() }); }
 
-  /** What the pages need, small enough to ride along in /api/state. */
-  summary() {
-    const station = this.d.station();
+  /** What the pages need, small enough to ride along in /api/state; unread and the banner
+   *  are counted for the asking browser's station. */
+  summary(station = this.d.station()) {
     if (!this.base()) return { setup: false };
     const s = this.state;
     const msgs = s?.messages ?? [];

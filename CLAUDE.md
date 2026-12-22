@@ -118,7 +118,15 @@ Nicoloff had no PTZ shots (worship → other cameras only); Sumer Smith and Josh
   key couldn't be pasted browser-side; it passed through Claude's context from the admin page —
   if that matters, Backstage Admin → Production chat → **New key**, then re-enter it in
   Camera Control's Setup → Backstage. The Swift Camera Control app is quit; only the web app
-  talks to the ATEM.
+  talks to the ATEM. **Per-browser station (Dec 22, user: "one person running the switcher and
+  another running cameras … It should follow the Browser Name from the Operator Mode")**:
+  `chatStationFor(req)` in server.js — a locked browser whose Operator-mode device name matches
+  a Backstage station (case ignored, Backstage's casing wins) sends, acks, banners and counts
+  unread as that station; every other browser uses the default from Setup → Backstage (picker
+  relabelled "Browsers send as"). Rides through `chat.send/ack(…, from)` and `chat.summary(station)`;
+  the chat panel header already showed "as <station>" so it reflects it per browser. The name has
+  to BE a station (add e.g. "Switcher" to Backstage Admin → Production chat → Stations first);
+  an unmatched name falls back to the default. Service test locks a browser named "stage".
 - **Soundcheck page** (`public/phone.html`): Stage Scan on a phone: this week's people, scan once,
   tap Find + tap the person, the shot is framed close (frameOn) and saved with photo and look.
 - **Look (Dec 5, "Studio")**: the user chose a neutral MxU-like style over an Apple/blue one (mockups:

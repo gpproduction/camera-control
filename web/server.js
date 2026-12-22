@@ -520,7 +520,7 @@ const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".
 const routes = {
   "GET /api/state": (_, __, req) => ({ boot: BOOT, joysticks: config.joysticks ?? {}, cameras: [...live.values()].map(publicCam), log: log.slice(0, 80),
     autoSwitch: autoSwitch.public(),
-    chat: chat.summary(),
+    chat: chat.summary(chatStationFor(req)),
     atem: config.atem?.host ? { host: config.atem.host, online: !!atem?.online, product: atem?.product || "", ...(atem?.online ? atem.onAir() : {}) } : null,
     ndiTally: ndiTally ? { state: ndiTally.state, sources: Object.fromEntries(ndiTally.sources) } : null,
     speed: config.ptzSpeed ?? 1,
@@ -1156,7 +1156,7 @@ const routes = {
   },
 
   // ---------- Backstage (where we are in the service) and this week's people ----------
-  "GET /api/backstage": () => ({ url: config.backstage?.url ?? "", station: config.backstage?.station || "Cameras", chatKeySet: !!config.backstage?.chatKey, chat: chat.summary(), ...(serviceSummary() ?? { state: "not set up" }) }),
+  "GET /api/backstage": (_, __, req) => ({ url: config.backstage?.url ?? "", station: config.backstage?.station || "Cameras", chatKeySet: !!config.backstage?.chatKey, chat: chat.summary(chatStationFor(req)), ...(serviceSummary() ?? { state: "not set up" }) }),
   "POST /api/backstage/setup": async (_, b) => {
     const url = String(b.url ?? "").trim().replace(/\/+$/, "");
     if (url && !/^https?:\/\/[A-Za-z0-9.\-]+(:\d+)?$/.test(url)) return { ok: false, error: "Use an address like http://192.168.1.20:8080" };
@@ -1174,11 +1174,11 @@ const routes = {
   // Production chat: ride-along state is in GET /api/state (chat); these two act.
   "POST /api/chat": async (_, b, req) => {
     if (isLocked(req) && !operatorPublic(req).allow.chat) return { ok: false, operator: true, error: "Chat is off in operator mode." };
-    return chat.send(b.text);
+    return chat.send(b.text, chatStationFor(req));
   },
   "POST /api/chat/ack": async (_, b, req) => {
     if (isLocked(req) && !operatorPublic(req).allow.chat) return { ok: false, operator: true, error: "Chat is off in operator mode." };
-    return chat.ack(b.id);
+    return chat.ack(b.id, chatStationFor(req));
   },
   // Looks for Backstage on this network (it answers /api/health with a bootId), ports 8080/8090.
   // The HyperDeck the ATEM records to (Switcher page): transport and clips over its own protocol.
@@ -1530,6 +1530,16 @@ const chat = new Chat({
   note,
 });
 chat.start();
+/** Which station a browser speaks as (Dec 22, user: one person runs the switcher, another the
+ *  cameras). A locked browser whose Operator-mode name is a Backstage station (case ignored) is
+ *  that station; every other browser is this computer's default from Setup → Backstage. */
+function chatStationFor(req) {
+  const fallback = config.backstage?.station || "Cameras";
+  const d = config.operator?.devices?.[deviceOf(req) ?? ""];
+  const n = d?.name?.trim().toLowerCase();
+  if (!n) return fallback;
+  return (chat.state?.stations ?? []).find((s) => s.toLowerCase() === n) || fallback;
+}
 backstage.set(config.backstage?.url);
 
 // ---------- Auto switch ----------

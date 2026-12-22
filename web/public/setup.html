@@ -135,11 +135,11 @@
         <h3 class="subhead">Production chat</h3>
         <p id="chatState" class="muted"></p>
         <div class="row">
-          <label class="field">This computer is<select id="chatStation"></select></label>
+          <label class="field">Browsers send as<select id="chatStation"></select></label>
           <label class="field grow">Chat key<input id="chatKey" type="password" placeholder="Paste the key from Backstage" autocomplete="off"></label>
           <button id="chatSave" class="pillbtn">Save</button>
         </div>
-        <p class="help">Short messages with Front of House, the ProPresenter operator and the stage, through Backstage. In Backstage, open Admin → Production chat, copy the Camera Control key and paste it here. Without it, Camera Control shows the messages but can't send or answer them. The Chat button is in the top bar of every page; a message for this station shows across the top of Operate until someone presses Got it.</p>
+        <p class="help">Short messages with Front of House, the ProPresenter operator and the stage, through Backstage. In Backstage, open Admin → Production chat, copy the Camera Control key and paste it here. Without it, Camera Control shows the messages but can't send or answer them. The Chat button is in the top bar of every page; a message for a browser's station shows across the top until someone there presses Got it. <b>Who a browser speaks as:</b> a locked browser whose Operator mode name is one of the stations (say the switcher computer is named "Switcher", and "Switcher" is in Backstage's station list) sends and gets messages as that station; every other browser uses the station picked here. The chat panel's header says which one it is ("as Cameras").</p>
       </div>
       <p class="help">The same address you open Backstage's dashboard with, without /dashboard. Camera Control only reads Backstage's dashboard state; it never changes anything there.</p>
     </section>
