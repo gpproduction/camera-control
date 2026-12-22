@@ -389,13 +389,14 @@ details.step[open] > summary::after { transform: rotate(90deg); }
 .camhead { padding: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .camhead span:first-child { grid-column: 2; }
 .camrow { padding: 10px 0; border-top: 1px solid var(--line); }
-.camline.login { grid-template-columns: 10px 70px 230px 110px 1fr 1fr; margin-top: 8px; }
-.camline.login .muted { grid-column: auto; font-size: 12px; }
-.camline.login .muted:first-child { grid-column: 2; }
-.camline.login select { width: 100%; }
+.camline.tune { grid-template-columns: 10px 95px minmax(240px, 380px) max-content 92px; margin-top: 8px; }
+.camline.login { grid-template-columns: 10px 95px minmax(130px, 320px) minmax(130px, 320px); margin-top: 8px; }
+.camline.tune .muted, .camline.login .muted { grid-column: auto; font-size: 12px; }
+.camline.tune .muted:first-child, .camline.login .muted:first-child { grid-column: 2; }
+.camline.tune select { width: 100%; }
 .camline input { width: 100%; }
 .camline .check { gap: 6px; font-size: 12px; }
-@media (max-width: 760px) { .camhead { display: none; } .camline, .camline.login { grid-template-columns: 1fr 1fr; } .camline .dot { display: none; } .setupmain { padding: 18px; } }
+@media (max-width: 760px) { .camhead { display: none; } .camline, .camline.login, .camline.tune { grid-template-columns: 1fr 1fr; } .camline .dot { display: none; } .setupmain { padding: 18px; } }
 .powerbtn { width: 100%; min-height: 28px; padding: 0 6px; font-size: 12px; }
 .powerbtn.asleep { background: rgba(255,159,10,.16); color: var(--warning); }
 .schedrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--line); }

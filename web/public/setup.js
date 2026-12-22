@@ -72,7 +72,7 @@ function camRow(c = {}) {
       ${c.id ? `<button type="button" class="pillbtn powerbtn" data-power title="Sleep puts the camera in standby (picture off, lens stops hunting for focus); Wake starts it again.">…</button>` : "<span></span>"}
       <button type="button" class="iconbtn" data-remove title="Remove this camera" aria-label="Remove this camera">✕</button>
     </div>
-    <div class="camline login">
+    <div class="camline tune">
       <span class="muted nomargin">Tracking</span>
       <select name="tracker" aria-label="Tracking engine" title="What Track uses on this camera. Mac Vision: Apple's person detection on this Mac, with the teal hold zone and operator-style easing. Camera's own: the PTZ's built-in tracking. Switch back here any time if the Mac isn't holding up.">
         <option value="camera"${c.tracker === "mac" ? "" : " selected"}>Camera's own tracking</option>
@@ -80,6 +80,8 @@ function camRow(c = {}) {
       </select>
       <span class="muted nomargin" title="How far the live preview runs behind the lens. Mac Vision tracking corrects for this delay; measuring pans the camera a touch three times (do it off air) and puts it back.">Video delay</span>
       ${c.id ? `<button type="button" class="pillbtn" data-lag>${c.videoLag ? `${c.videoLag} ms` : "Measure"}</button>` : "<span></span>"}
+    </div>
+    <div class="camline login">
       <span class="muted nomargin">Web page login</span>
       <input name="user" placeholder="admin" value="${esc(c.user || "")}" autocomplete="off" aria-label="Login">
       <input name="password" type="password" placeholder="${c.hasPassword ? "Saved (type to replace)" : "Password"}" autocomplete="new-password" aria-label="Password">
