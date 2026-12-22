@@ -889,3 +889,12 @@ html, body { overflow-x: clip; }
   #shotsHead .saveshot input { flex: 1 1 100%; width: auto; height: 34px; }
   #shotsHead .saveshot button { flex: 1; min-height: 34px; white-space: nowrap; }
 }
+
+/* Shot clock on the Switcher tab: time on the current Program shot (Dec 21, user: keep the
+   live picture fresh). Green, then amber = think about the next shot, red = gone long. */
+.shotclock { display: inline-block; width: max-content; flex: 0 0 auto; vertical-align: middle; margin-top: -2px;
+  font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 700; letter-spacing: .03em;
+  color: color-mix(in srgb, var(--ink, #e8e8ea) 64%, transparent); margin-left: 8px; padding: 1px 7px;
+  border-radius: 999px; border: 1px solid rgba(255,255,255,.14); }
+.shotclock.amber { color: var(--warning); border-color: color-mix(in srgb, var(--warning) 55%, transparent); }
+.shotclock.red { color: var(--program); border-color: color-mix(in srgb, var(--program) 55%, transparent); }

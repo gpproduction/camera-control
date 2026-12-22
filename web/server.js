@@ -1237,7 +1237,7 @@ const routes = {
   "GET /api/switcher": () => {
     if (!config.atem?.host) return { ok: false, error: "Set the ATEM's address in Setup → ATEM." };
     if (config.atem.control === false) return { ok: false, error: "Switching is turned off in Setup → ATEM." };
-    return { ok: true, buttons: config.atem.buttons ?? null, ...(atem?.panel() ?? { online: false }) };
+    return { ok: true, buttons: config.atem.buttons ?? null, shotClock: shotClock(), ...(atem?.panel() ?? { online: false }) };
   },
   "POST /api/switcher": (_, b, req) => {
     if (isLocked(req)) {
@@ -1533,6 +1533,19 @@ const autoSwitch = new AutoSwitch({
 // speaking / preaching position) on the same plan, so the Service Order, Up Next and the person's
 // tile show them.
 const SERMON = /\b(message|sermon|teaching|preaching|homily)\b/i;
+/** The Switcher tab's shot clock: how long on one shot is fine, by where the service is.
+ *  During the Message, long holds are right (switch for a reason, not for freshness) — most
+ *  teams only start reaching for a change after a few minutes. In worship, cuts ride the
+ *  music: past ~10 s start thinking about the next shot, past ~20 s it reads as stale.
+ *  Overridable in config: atem.shotClock = { worship: {amber,red}, message: {amber,red} }, seconds. */
+function shotClock() {
+  const c = config.atem?.shotClock ?? {};
+  const pair = (o, amber, red) => ({ amber: Number(o?.amber) > 0 ? Number(o.amber) : amber, red: Number(o?.red) > 0 ? Number(o.red) : red });
+  const now = serviceSummary()?.now; // summary already fills the Message item's speaker
+  const message = !!(now && SERMON.test(now.title ?? ""));
+  const t = message ? pair(c.message, 150, 240) : pair(c.worship, 10, 20);
+  return { profile: message ? "message" : "worship", ...t };
+}
 const SPEAKER = /speak|preach|teach/i;
 function speakersOnPlan() {
   return (week.all ?? []).filter((p) => p.positions?.some((x) => SPEAKER.test(x))).map((p) => ({

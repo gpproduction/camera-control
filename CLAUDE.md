@@ -265,6 +265,14 @@ Nicoloff had no PTZ shots (worship → other cameras only); Sumer Smith and Josh
   tick locally between polls. Tabs, pills and Program/Preview don't shrink; Up Next gives way.
   **ATEM "dropping"** reported the same day = Camera Control restarts from updates (each restart
   reconnects the ATEM; the log shows one real drop, Dec 7 11:23).
+- **Shot clock (Dec 21, user: like Stream Deck timers "to help keep the live video fresh")**: a pill
+  beside PROGRAM on the Switcher tab, time since the ATEM's program last changed (atem.js stamps
+  `programSince[me]` on PrgI change; panel() carries it; the page ticks it every poll). Green →
+  amber ("think about the next shot") → red ("gone long"), pace picked by Backstage's on-now item:
+  the Message (SERMON regex) gets amber 2:30 / red 4:00 (long holds are right; switch for a reason),
+  everything else worship pace amber 10 s / red 20 s (cut on musical phrases). Overridable:
+  `config.atem.shotClock = { worship: {amber,red}, message: {amber,red} }` seconds (no Setup UI yet).
+  Tooltip explains the pace. Checked in the harness (chip sits in the PROGRAM label, ticks, compact).
 - **OBS chapter markers**: at each new Backstage item while OBS records (`CreateRecordChapter`,
   OBS 30.2+, Hybrid MP4). The only change Camera Control makes in OBS.
 - **Operator mode** (Setup → Operator mode): **per browser** (user, Dec 5). The page sends a

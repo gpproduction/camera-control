@@ -28,6 +28,23 @@ function order() {
   if (!sw.buttons?.length) return ext;
   return sw.buttons.map((id) => (id == null ? null : ext.find((i) => i.id === id) ?? null));
 }
+/** How long Program has sat on this shot: green, then amber ("think about the next shot"),
+ *  then red ("this has gone long"). The pace comes from where the service is — worship cuts
+ *  ride the music (amber 10 s), the Message holds for minutes (amber 2:30). */
+function shotClock(m) {
+  const el = $("#shotClock"), sc = sw?.shotClock;
+  if (!el) return;
+  if (!sc || !m.programSince) { el.hidden = true; return; }
+  const secs = Math.max(0, Math.floor((Date.now() - m.programSince) / 1000));
+  el.hidden = false;
+  el.textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+  el.classList.toggle("amber", secs >= sc.amber && secs < sc.red);
+  el.classList.toggle("red", secs >= sc.red);
+  el.title = sc.profile === "message"
+    ? `Time on this shot. Message pace: long holds are right — switch for a reason. Amber at ${Math.floor(sc.amber / 60)}:${String(sc.amber % 60).padStart(2, "0")}, red at ${Math.floor(sc.red / 60)}:${String(sc.red % 60).padStart(2, "0")}.`
+    : `Time on this shot. Worship pace: cut on musical phrases. Amber at ${sc.amber} s, red at ${sc.red} s.`;
+}
+
 function render() {
   document.dispatchEvent(new Event("sw:render"));
   const off = !sw?.ok || !sw.online;
@@ -50,6 +67,7 @@ function render() {
     Array.from({ length: cols }, (_, c) => btn(rows[r][c], sel, cls, cmd)).join("")
     + `<span></span>${btn(special[r][0], sel, cls, cmd)}<span></span>${btn(special[r][1], sel, cls, cmd)}${btn(special[r][2], sel, cls, cmd)}`).join("") + `</div>`;
   set($("#busProgram"), bus(m.program, "lit-pgm", "program"));
+  shotClock(m);
   set($("#busPreview"), bus(m.preview, "lit-pvw", "preview"));
   // Next transition: keys on air above, what the next transition takes below.
   const keys = m.keys ?? [], sel = m.nextSelection ?? 1;

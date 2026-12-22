@@ -21,7 +21,7 @@ export const isBusSource = (id) => id === 0 || (id >= 1 && id <= 999) || id === 
 export const isAuxSource = (id) => isBusSource(id) || (id >= 7000 && id < 7100) || (id >= 10000 && id < 11000);
 
 function freshState() {
-  return { product: "", version: "", inputs: new Map(), program: {}, preview: {}, position: {}, inTransition: {}, style: {}, nextSelection: {}, mixRate: {},
+  return { product: "", version: "", inputs: new Map(), program: {}, preview: {}, position: {}, inTransition: {}, style: {}, nextSelection: {}, mixRate: {}, programSince: {},
     keyOnAir: {}, prevTrans: {}, dskOnAir: {}, dskInTransition: {}, dskTie: {}, dskRate: {}, ftbBlack: {}, ftbInTransition: {}, ftbRate: {}, aux: {}, macros: new Map(), macroRunning: null };
 }
 
@@ -140,7 +140,7 @@ export class Atem extends EventEmitter {
         case "_ver": if (d.length >= 4) s.version = `${u16(0)}.${u16(2)}`; break;
         case "_pin": s.product = str(d, 0, 44); break;
         case "InPr": if (d.length >= 26) s.inputs.set(u16(0), { long: str(d, 2, 22), short: str(d, 22, 26) }); break;
-        case "PrgI": if (d.length >= 4) { const me = d[0], src = u16(2); if (s.program[me] !== src && s.inTransition[me]) { s.inTransition[me] = false; s.position[me] = 0; } s.program[me] = src; } break;
+        case "PrgI": if (d.length >= 4) { const me = d[0], src = u16(2); if (s.program[me] !== src) { s.programSince[me] = Date.now(); if (s.inTransition[me]) { s.inTransition[me] = false; s.position[me] = 0; } } s.program[me] = src; } break;
         case "PrvI": if (d.length >= 4) s.preview[d[0]] = u16(2); break;
         case "TrPs": if (d.length >= 6) { s.inTransition[d[0]] = d[1] !== 0; s.position[d[0]] = d[1] !== 0 ? u16(4) / 10000 : 0; } break;
         case "TrSS": if (d.length >= 5) { s.style[d[0]] = d[3]; s.nextSelection[d[0]] = d[4]; } break;
@@ -222,7 +222,7 @@ export class Atem extends EventEmitter {
     const inputs = ids.sort((a, b) => sortKey(a) - sortKey(b)).map((id) => ({ id, long: s.inputs.get(id).long, short: s.inputs.get(id).short || String(id), bus: isBusSource(id), aux: isAuxSource(id) }));
     const meCount = Math.max(1, ...Object.keys(s.program).map((k) => Number(k) + 1));
     const me = Array.from({ length: meCount }, (_, i) => ({
-      program: s.program[i] ?? null, preview: s.preview[i] ?? null, inTransition: !!s.inTransition[i], position: s.position[i] ?? 0,
+      program: s.program[i] ?? null, preview: s.preview[i] ?? null, inTransition: !!s.inTransition[i], position: s.position[i] ?? 0, programSince: s.programSince[i] ?? null,
       style: s.style[i] ?? 0, prevTrans: !!s.prevTrans?.[i], nextSelection: s.nextSelection[i] ?? 1, mixRate: s.mixRate[i] ?? 30,
       keys: Object.keys(s.keyOnAir[i] ?? {}).map(Number).sort((a, b) => a - b).map((k) => !!s.keyOnAir[i][k]),
       ftbBlack: !!s.ftbBlack[i], ftbInTransition: !!s.ftbInTransition[i], ftbRate: s.ftbRate[i] ?? 30,
