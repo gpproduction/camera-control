@@ -20,11 +20,14 @@ export class GrayPipe {
     this.buf = Buffer.alloc(0);
     this.out = null; // (gray, tag) =>
     this.proc = spawn(ffmpeg, ["-hide_banner", "-loglevel", "error", "-fps_mode", "passthrough",
-      // Tiny probe: ffmpeg's default waits for ~5 MB of input before saying anything, which on a
-      // trickle of JPEGs is longer than the whole measurement.
-      "-probesize", "32768", "-analyzeduration", "0",
+      // Small probe: ffmpeg's default waits for ~5 MB of input before saying anything, which on
+      // a trickle of JPEGs is longer than the whole measurement — but it must still cover a
+      // couple of whole frames (one 1280-wide JPEG runs ~50–100 KB; 32 KB decoded nothing).
+      "-probesize", "262144", "-analyzeduration", "0",
       "-f", "mjpeg", "-i", "pipe:0", "-vf", `scale=${W}:${H}`, "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"],
-      { stdio: ["pipe", "pipe", "ignore"] });
+      { stdio: ["pipe", "pipe", "pipe"] });
+    this.err = "";
+    this.proc.stderr.on("data", (d) => { this.err = (this.err + d).slice(-300); });
     this.proc.stdout.on("data", (d) => {
       this.buf = Buffer.concat([this.buf, d]);
       while (this.buf.length >= BYTES) {
@@ -97,8 +100,12 @@ export async function measureVideoLag({ frame, drive, position, goTo, pipe }, op
   };
 
   try {
-    await wait(1200); // baseline
-    if (diffs.length < 5) throw `not enough pictures are coming through to measure (${fed} in, ${decoded} decoded)`;
+    // Baseline: wait for enough decoded pictures to know the noise floor (the decoder spends
+    // the first few frames probing, so a fixed wait isn't enough).
+    const t0 = Date.now();
+    while (diffs.length < 8 && Date.now() - t0 < 5000) await wait(120);
+    if (diffs.length < 5) throw `not enough pictures are coming through to measure (${fed} in, ${decoded} decoded${pipe.err ? `; decoder said: ${pipe.err.trim().split("\n").pop()}` : ""})`;
+    await wait(400); // and a touch more quiet after the probe burst
     var floor = Math.max(1, Math.max(...diffs.map((x) => x.d)) * 1.6);
 
     const tries = [];
