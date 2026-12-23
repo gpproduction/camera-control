@@ -686,6 +686,27 @@ const routes = {
     return { ok: p === (on ? "on" : "standby"), power: p ?? null, error: p === (on ? "on" : "standby") ? null : `${l.cam.name} hasn't said it's ${on ? "awake" : "asleep"} yet. Give it a moment and check again.` };
   },
 
+  // Restart = standby, then on. The wake makes the camera reboot (verified Dec 5: it drops
+  // VISCA and is back in ~5–30 s, ending at home), so afterwards it's sent back to where it
+  // was pointing. For a camera that's gone odd (deaf tracking, soft focus, stuck lens).
+  "POST /api/cam/:id/restart": async (l, b) => {
+    if (onLive(l) && !b.allowLive) return { ok: false, live: true, error: `${l.cam.name} is on Program. Take it off air first, or confirm.` };
+    if (l.tracking) await setTracking(l, false).catch(() => {});
+    const was = await l.visca.position().catch(() => null);
+    note(`${l.cam.name}: restarting (off, then on — back in about 30 s)`);
+    l.visca.power(false);
+    for (let i = 0; i < 12; i++) { await new Promise((r) => setTimeout(r, 500)); if (await l.visca.powerState() === "standby") break; }
+    l.visca.power(true);
+    let p = null;
+    for (let i = 0; i < 90; i++) { await new Promise((r) => setTimeout(r, 500)); p = await l.visca.powerState(); if (p === "on") break; }
+    if (p) l.power = p;
+    if (p !== "on") return { ok: false, power: p ?? null, error: `${l.cam.name} hasn't come back yet. Give it a moment and check again.` };
+    let restored = false;
+    if (was) restored = !!(await moveTo(l, was).catch(() => false));
+    note(`${l.cam.name}: restarted${restored ? " and back on its shot" : ""}`);
+    return { ok: true, power: "on", restored };
+  },
+
   "POST /api/cam/:id/tracking": async (l, b) => setTracking(l, !!b.on),
 
   // The Live warning on or off for this camera: { on: true | false }. Saved, so it applies to
@@ -1778,7 +1799,7 @@ function operatorBlocks(method, key, req) {
   if (method !== "POST" || !isLocked(req)) return null;
   const a = operatorPublic(req).allow;
   const setup = ["POST /api/setup", "POST /api/obs/setup", "POST /api/pco/setup", "POST /api/backstage/setup", "POST /api/backstage/find", "POST /api/hyperdeck/setup", "POST /api/hyperdeck/find", "POST /api/week/settings", "POST /api/access-password",
-    "POST /api/joysticks", "POST /api/update", "POST /api/cam/:id/calibration", "POST /api/cam/:id/tally-test", "POST /api/cam/:id/power", "POST /api/power-schedule", "POST /api/cam/:id/track-settings/advanced"];
+    "POST /api/joysticks", "POST /api/update", "POST /api/cam/:id/calibration", "POST /api/cam/:id/tally-test", "POST /api/cam/:id/power", "POST /api/cam/:id/restart", "POST /api/power-schedule", "POST /api/cam/:id/track-settings/advanced"];
   if (setup.includes(key)) return "Setup is locked in operator mode.";
   // Operate off (e.g. the switcher's computer): no camera moves, unless a camera page is allowed there.
   if (!a.operate && !a.scan && !a.match && key.startsWith("POST /api/cam/:id/")) return "Camera control is off in operator mode on this browser.";

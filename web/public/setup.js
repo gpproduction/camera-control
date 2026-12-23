@@ -80,6 +80,7 @@ function camRow(c = {}) {
       </select>
       <span class="muted nomargin" title="How far the live preview runs behind the lens. Mac Vision tracking corrects for this delay; measuring pans the camera a touch three times (do it off air) and puts it back.">Video delay</span>
       ${c.id ? `<button type="button" class="pillbtn" data-lag>${c.videoLag ? `${c.videoLag} ms` : "Measure"}</button>` : "<span></span>"}
+      ${c.id ? `<button type="button" class="pillbtn" data-restart title="Turns the camera off and on again (about 30 s), then sends it back to where it was pointing. For a camera that's gone odd — do it off air.">Restart</button>` : "<span></span>"}
     </div>
     <div class="camline login">
       <span class="muted nomargin">Web page login</span>
@@ -95,6 +96,15 @@ function camRow(c = {}) {
     lb.disabled = false;
     if (r.ok) { lb.textContent = `${r.videoLag} ms`; }
     else { lb.textContent = c.videoLag ? `${c.videoLag} ms` : "Measure"; if (r.error) alert(r.error); }
+  };
+  const rb = d.querySelector("[data-restart]");
+  if (rb) rb.onclick = async () => {
+    if (!confirm(`Restart ${c.name || "this camera"}? Its picture goes away for about 30 seconds — do this off air.`)) return;
+    rb.disabled = true; rb.textContent = "Restarting…";
+    let r = await api(`/api/cam/${encodeURIComponent(c.id)}/restart`, {});
+    if (r.live && confirm(`${c.name} is on Program. Restart it anyway?`)) r = await api(`/api/cam/${encodeURIComponent(c.id)}/restart`, { allowLive: true });
+    rb.disabled = false; rb.textContent = "Restart";
+    if (!r.ok && r.error && !r.live) alert(r.error);
   };
   const pb = d.querySelector("[data-power]");
   if (pb) {

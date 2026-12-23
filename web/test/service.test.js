@@ -182,6 +182,17 @@ test("focus: Once can't kill autofocus (the one-push hold goes back to auto), an
   cam.focusMode = 2; cam.lens = false;
 });
 
+// Dec 23: Restart in Setup → Cameras — off, on, and back to where it was pointing.
+test("restart: standby, wake, and the camera is sent back to its shot", { timeout: 20000 }, async () => {
+  cam.pan = 1234; cam.tilt = 55; cam.zoom = 4000; cam.power = "on";
+  const r = await post("/api/cam/cam1/restart", { allowLive: true });
+  assert.equal(r.ok, true);
+  assert.equal(r.power, "on");
+  assert.equal(cam.power, "on", "ends awake");
+  assert.ok(r.restored, "sent back to its shot");
+  assert.equal(cam.pan, 1234); assert.equal(cam.tilt, 55);
+});
+
 // The log's red dot (Dec 8): a connection lost or back by itself; the first connect after start isn't one.
 test("log: a camera dropping and coming back is marked; the start isn't", async () => {
   const before = (await get("/api/state")).log;

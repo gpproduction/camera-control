@@ -427,6 +427,11 @@ One camera today; more may be added, so keep camera config a list.
   - Vertical composition **Top** gives the least headroom; it still leaves a lot.
     **Tilt Lock On** (pan only, height set by hand) framed best in testing.
   - Its motion is much smoother than Churchfront's tracker on this camera.
+  - **Restart button** (Setup → Cameras, Dec 23, user): `POST /api/cam/:id/restart` = tracking
+    off, remember position, standby, wait for it, on, wait up to 45 s for "on", then `moveTo`
+    the remembered spot (a wake reboot ends at home). Live guard with confirm, a Setup route
+    (beside Measure in the tune row). For a camera gone odd — deaf tracking, stuck lens.
+    Service test with the fake camera. Not yet tried on the real camera.
   - **Sleep / wake** (Setup → Cameras, Dec 5): VISCA standby `81 01 04 00 03 FF`, on `…02 FF`, inquiry
     `81 09 04 00 FF` → `90 50 02/03 FF`. **Verified on the real camera:** standby answers in ~2 s and
     keeps VISCA up; on wake the camera restarts (drops the TCP connection, back in ~5–30 s) and ends at
