@@ -41,6 +41,29 @@ final class BackstageChatTests: XCTestCase {
         XCTAssertEqual(s.targets(for: "Cameras"), ["all", "FOH", "ProPresenter"])
     }
 
+    func testNewMessagesToPopUp() throws {
+        let s = try XCTUnwrap(BackstageChatWire.state(fromFrame: frame))
+        var earlier = s
+        earlier.messages.removeFirst(2) // "b" and "a" are new
+        XCTAssertEqual(s.arrivals(after: earlier, for: "Cameras").map(\.id), ["b", "a"])
+        // FOH sent "b" itself, so only the message to everyone pops up there.
+        XCTAssertEqual(s.arrivals(after: earlier, for: "FOH").map(\.id), ["a"])
+        XCTAssertEqual(s.arrivals(after: s, for: "Cameras").map(\.id), [])
+    }
+
+    func testThreadIsOldestFirstWithTimesAndRuns() {
+        func m(_ id: String, _ minutes: Double, _ from: String, _ to: String = "all") -> ChatMessage {
+            ChatMessage(id: id, at: minutes * 60_000, from: from, to: to, text: id)
+        }
+        // Newest first, as Backstage sends them.
+        let s = ChatState(enabled: true, stations: [], messages: [m("e", 30, "FOH"), m("d", 4, "FOH", "Cameras"), m("c", 2, "FOH"), m("b", 1, "FOH"), m("a", 0, "Cameras")])
+        let t = s.thread
+        XCTAssertEqual(t.map(\.id), ["a", "b", "c", "d", "e"])
+        XCTAssertEqual(t.map(\.stamp), [true, false, false, false, true])
+        // "c" follows "b" from FOH to everyone; "d" goes to Cameras only, so it gets its name again.
+        XCTAssertEqual(t.map(\.run), [false, false, true, false, false])
+    }
+
     func testAddresses() {
         XCTAssertEqual(BackstageChatWire.baseURL("192.168.1.100:8080")?.absoluteString, "http://192.168.1.100:8080")
         XCTAssertEqual(BackstageChatWire.baseURL(" http://192.168.1.100:8080/admin ")?.absoluteString, "http://192.168.1.100:8080")

@@ -2,51 +2,91 @@ import SwiftUI
 import AppKit
 import ControlEngine
 
-// Production chat on screen: a Chat button in the top bar that opens a popover with a typing
-// box (@ and a station sends to that station only) and the messages; a strip on Operate showing the newest message for
-// this Mac with a Got it button; and Setup, Backstage chat.
+// Production chat on screen: a Chat button in the top bar that opens a popover laid out like
+// Messages (and like Backstage's own chat screens): oldest at the top, this Mac's messages on the
+// right, the typing box at the bottom (@ and a station sends to that station only). A new message
+// pops up under the Chat button for a few seconds, then fades away, leaving the count on the
+// button until the chat is opened; nobody has to press Got it to clear it. Setup, Backstage chat.
 //
 // The typing box lives only in the popover. The popover is its own window, so while it's open
 // Space, Return, the number keys and the arrows type there instead of cutting, fading or moving
 // a camera; they go back to the switcher when it closes. It closes after each message is sent.
 
-/// The Chat button in the top bar, with the number of messages waiting for "Got it".
+/// The Chat button in the top bar, with the number of messages not seen yet.
 struct ChatButton: View {
     @ObservedObject private var chat = BackstageChat.shared
-    @State private var open = false
 
     /// Hidden until Setup has Backstage's address.
     var body: some View {
         if chat.link != .off { button }
     }
 
-    private func tip(_ waiting: Int) -> String {
-        waiting == 0 ? "Production chat with Front of House and ProPresenter"
-            : "\(waiting) message\(waiting == 1 ? "" : "s") waiting for Got it"
+    private func tip(_ unread: Int) -> String {
+        unread == 0 ? "Production chat with Front of House and ProPresenter"
+            : "\(unread) new message\(unread == 1 ? "" : "s") in Chat"
     }
 
     private var button: some View {
-        let waiting = chat.unanswered.count
-        return Button { open.toggle() } label: {
+        let unread = chat.unread.count
+        return Button { chat.panelOpen.toggle() } label: {
             HStack(spacing: 6) {
                 Image(systemName: "bubble.left.and.bubble.right").font(.system(size: 12, weight: .semibold))
                 LabelText("Chat", size: 11)
-                if waiting > 0 {
-                    Text("\(waiting)").font(.sans(11, .bold)).foregroundStyle(T.onAction)
+                if unread > 0 {
+                    Text("\(unread)").font(.sans(11, .bold)).foregroundStyle(T.onAction)
                         .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
                         .background(Capsule().fill(T.accent))
                 }
             }
             .foregroundStyle(chat.link == .online ? T.ink : T.inkMuted)
             .padding(.horizontal, 10).frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: T.rSM).fill(waiting > 0 ? T.accent.opacity(0.18) : Color.clear))
-            .overlay(RoundedRectangle(cornerRadius: T.rSM).stroke(waiting > 0 ? T.accent.opacity(0.7) : T.lineStrong))
+            .background(RoundedRectangle(cornerRadius: T.rSM).fill(unread > 0 ? T.accent.opacity(0.18) : Color.clear))
+            .overlay(RoundedRectangle(cornerRadius: T.rSM).stroke(unread > 0 ? T.accent.opacity(0.7) : T.lineStrong))
         }
         .buttonStyle(.plain)
-        .help(tip(waiting))
-        .popover(isPresented: $open, arrowEdge: .bottom) {
-            ChatPanel(close: { open = false })
+        .help(tip(unread))
+        .accessibilityLabel(unread == 0 ? "Chat" : "Chat, \(unread) new")
+        .popover(isPresented: $chat.panelOpen, arrowEdge: .bottom) {
+            ChatPanel(close: { chat.panelOpen = false })
         }
+        // The pop-up hangs under the button, its right edge lined up with the button's.
+        .overlay(alignment: .topTrailing) { ChatToast().offset(y: 36) }
+    }
+}
+
+/// A new message for a few seconds under the Chat button. It pops in, then fades away upward
+/// into the button, where the count stays. Clicking it opens the chat.
+struct ChatToast: View {
+    @ObservedObject private var chat = BackstageChat.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            if let m = chat.toast {
+                Button { chat.panelOpen = true } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(m.to == "all" ? m.from : "\(m.from) to you").font(.sans(11, .semibold)).foregroundStyle(T.inkMuted)
+                        Text(m.text).font(.sans(14)).foregroundStyle(T.ink).lineLimit(3)
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .frame(width: 300, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(T.surfaceRaised))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(T.lineStrong))
+                    .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Open the chat")
+                .accessibilityLabel("New message from \(m.from): \(m.text)")
+                .id(m.id)
+                .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.asymmetric(
+                    insertion: AnyTransition.scale(scale: 0.92, anchor: .topTrailing).combined(with: .opacity),
+                    removal: AnyTransition.offset(y: -18).combined(with: .scale(scale: 0.9, anchor: .top)).combined(with: .opacity)))
+            }
+        }
+        .animation(.easeOut(duration: 0.3), value: chat.toast?.id)
+        .fixedSize()
     }
 }
 
@@ -60,84 +100,121 @@ struct ChatPanel: View {
 
     var body: some View {
         let station = store.config.backstage.station
-        let stations = chat.state.stations
-        let suggestions = BackstageChatWire.suggestions(for: text, stations: stations, me: station)
-        let to = BackstageChatWire.recipient(of: text, stations: stations)
-        VStack(alignment: .leading, spacing: T.s3) {
+        VStack(spacing: 0) {
             HStack(spacing: T.s2) {
                 Text("Production chat").font(.sans(15, .bold))
                 Spacer()
                 ChatLinkBadge()
             }
-            Text("You are \(station). Space, Return and the number keys work the switcher again when this closes.")
-                .font(.sans(11)).foregroundStyle(T.inkMuted).fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, T.s4).padding(.vertical, T.s3)
+            Divider().overlay(T.line)
 
             if chat.link == .off {
-                Text("Add Backstage's address in Setup, Backstage chat.").font(.sans(13))
+                note("Add Backstage's address in Setup, Backstage chat.")
             } else if chat.link == .online && !chat.state.enabled {
-                Text("Chat is turned off in Backstage (Admin, Production chat).").font(.sans(13))
+                note("Chat is turned off in Backstage (Admin, Production chat).")
             } else {
-                HStack(spacing: T.s2) {
-                    TextField("Message everyone, or type @ to pick a station", text: $text)
-                        .textFieldStyle(ControlFieldStyle())
-                        .focused($typing)
-                        .onSubmit {
-                            // Return while the station list is showing picks the first one.
-                            if let first = suggestions.first { text = "@\(first) " } else { sendTyped() }
-                        }
-                        .onChange(of: text) { _, t in if t.count > 320 { text = String(t.prefix(320)) } }
-                    Button("Send", action: sendTyped)
-                        .buttonStyle(ControlButton(kind: .primary))
-                        .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || chat.sending || to == nil)
-                }
-                if !suggestions.isEmpty {
-                    // The @ list: tap a station (or press Return for the first).
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(suggestions, id: \.self) { name in
-                            Button { text = "@\(name) "; typing = true } label: {
-                                HStack(spacing: 2) {
-                                    Text("@").foregroundStyle(T.inkMuted)
-                                    Text(name).font(.sans(13, .semibold))
-                                    Spacer(minLength: T.s3)
-                                    if name == "everyone" { Text("all stations").font(.sans(11)).foregroundStyle(T.inkMuted) }
-                                }
-                                .padding(.horizontal, 8).frame(height: 28).contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(4)
-                    .background(RoundedRectangle(cornerRadius: T.rMD).fill(T.surfaceRaised))
-                    .overlay(RoundedRectangle(cornerRadius: T.rMD).stroke(T.line))
-                } else {
-                    Text(to == nil ? "Keep typing a station name." : to == "all" ? "To everyone" : "To \(to!) only")
-                        .font(.sans(12, to == "all" ? .regular : .semibold))
-                        .foregroundStyle(to == "all" || to == nil ? T.inkMuted : T.ink)
-                }
-            }
-            if let p = chat.problem {
-                Text(p).font(.sans(12, .semibold)).foregroundStyle(T.danger).fixedSize(horizontal: false, vertical: true)
-            }
-
-            Divider().overlay(T.line)
-            if chat.state.messages.isEmpty {
-                Text("No messages yet.").font(.sans(12)).foregroundStyle(T.inkSubtle)
-                Spacer(minLength: 0)
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: T.s2) {
-                        ForEach(chat.state.messages) { m in ChatRow(message: m, station: station) }
-                    }
-                }
+                messages(station)
+                Divider().overlay(T.line)
+                compose(station)
             }
         }
-        .padding(T.s4)
-        .frame(width: 400, height: 520, alignment: .topLeading)
+        .frame(width: 400, height: 540)
         .background(T.surface)
         .onAppear {
             chat.problem = nil
             typing = true
         }
+    }
+
+    private func note(_ s: String) -> some View {
+        Text(s).font(.sans(13)).foregroundStyle(T.inkMuted).padding(T.s4)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// Oldest at the top, newest at the bottom. Opens at the newest and follows each new one.
+    private func messages(_ station: String) -> some View {
+        let rows = chat.state.thread
+        return ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 2) {
+                    if rows.isEmpty {
+                        Text("No messages yet. Write one below to send it to every station.")
+                            .font(.sans(12)).foregroundStyle(T.inkSubtle).multilineTextAlignment(.center)
+                            .padding(.top, T.s5)
+                    }
+                    ForEach(rows) { row in ChatBubble(row: row, station: station) }
+                    Color.clear.frame(height: 1).id("end")
+                }
+                .padding(.horizontal, T.s3).padding(.bottom, T.s3)
+            }
+            .frame(maxHeight: .infinity)
+            .onAppear { DispatchQueue.main.async { proxy.scrollTo("end", anchor: .bottom) } }
+            .onChange(of: rows.last?.id) { _, _ in
+                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("end", anchor: .bottom) }
+            }
+        }
+    }
+
+    /// The typing box at the bottom, with the @ list above it and who it goes to.
+    private func compose(_ station: String) -> some View {
+        let stations = chat.state.stations
+        let suggestions = BackstageChatWire.suggestions(for: text, stations: stations, me: station)
+        let to = BackstageChatWire.recipient(of: text, stations: stations)
+        let empty = text.trimmingCharacters(in: .whitespaces).isEmpty
+        let canSend = !empty && !chat.sending && to != nil
+        return VStack(alignment: .leading, spacing: T.s2) {
+            if let p = chat.problem {
+                Text(p).font(.sans(12, .semibold)).foregroundStyle(T.danger).fixedSize(horizontal: false, vertical: true)
+            }
+            if !suggestions.isEmpty {
+                // The @ list: click a station (or press Return for the first).
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(suggestions, id: \.self) { name in
+                        Button { text = "@\(name) "; typing = true } label: {
+                            HStack(spacing: 2) {
+                                Text("@").foregroundStyle(T.inkMuted)
+                                Text(name).font(.sans(13, .semibold))
+                                Spacer(minLength: T.s3)
+                                if name == "everyone" { Text("all stations").font(.sans(11)).foregroundStyle(T.inkMuted) }
+                            }
+                            .padding(.horizontal, 8).frame(height: 28).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(4)
+                .background(RoundedRectangle(cornerRadius: T.rMD).fill(T.surfaceRaised))
+                .overlay(RoundedRectangle(cornerRadius: T.rMD).stroke(T.line))
+            } else {
+                Text(to == nil ? "Keep typing a station name." : to == "all" ? "To everyone" : "To \(to!) only")
+                    .font(.sans(12, to == "all" ? .regular : .semibold))
+                    .foregroundStyle(to == "all" || to == nil ? T.inkMuted : T.ink)
+                    .padding(.leading, 4)
+            }
+            HStack(spacing: T.s2) {
+                TextField("Message", text: $text)
+                    .textFieldStyle(ControlFieldStyle())
+                    .focused($typing)
+                    .onSubmit {
+                        // Return while the station list is showing picks the first one.
+                        if let first = suggestions.first { text = "@\(first) " } else { sendTyped() }
+                    }
+                    .onChange(of: text) { _, t in if t.count > 320 { text = String(t.prefix(320)) } }
+                Button(action: sendTyped) {
+                    Image(systemName: "arrow.up").font(.system(size: 13, weight: .bold)).foregroundStyle(T.onAction)
+                        .frame(width: 28, height: 28).background(Circle().fill(T.accent))
+                }
+                .buttonStyle(.plain)
+                .disabled(!canSend)
+                .opacity(canSend ? 1 : 0.45)
+                .help("Send")
+                .accessibilityLabel("Send")
+            }
+            Text("You are \(station). Space, Return and the number keys work the switcher again when this closes.")
+                .font(.sans(11)).foregroundStyle(T.inkSubtle).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(T.s3)
     }
 
     private func sendTyped() {
@@ -149,63 +226,67 @@ struct ChatPanel: View {
     }
 }
 
-/// One message in the list.
-struct ChatRow: View {
+/// One message: a bubble on the right for this Mac's, on the left with the sender's name for
+/// everyone else's. One for this Mac that hasn't been answered has a yellow outline and a
+/// Got it button beside it (not under it, so it can't be mistaken for another message).
+struct ChatBubble: View {
     @ObservedObject private var chat = BackstageChat.shared
-    let message: ChatMessage
+    let row: ChatThreadRow
     let station: String
 
     var body: some View {
-        let m = message
+        let m = row.message
+        let mine = m.from == station
         let waiting = m.needsAnswer(from: station)
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: T.s2) {
-                Text(m.from == station ? "You" : m.from).font(.sans(12, .bold))
-                Text(m.to == "all" ? "to everyone" : (m.to == station ? "to you" : "to \(m.to)"))
-                    .font(.sans(11)).foregroundStyle(T.inkMuted)
-                Spacer(minLength: 0)
-                Text(m.date.formatted(date: .omitted, time: .shortened)).font(.sans(11)).foregroundStyle(T.inkSubtle)
+        let acked = m.ackedBy.filter { $0 != m.from }
+        VStack(spacing: 0) {
+            if row.stamp {
+                Text(m.date.formatted(date: .omitted, time: .shortened))
+                    .font(.sans(11, .semibold)).foregroundStyle(T.inkSubtle)
+                    .frame(maxWidth: .infinity).padding(.top, T.s3).padding(.bottom, T.s1)
             }
-            Text(m.text).font(.sans(m.cue ? 15 : 13, m.cue ? .bold : .regular))
-                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-            if let item = m.item, !item.isEmpty {
-                Text("During \(item)").font(.sans(11)).foregroundStyle(T.inkSubtle).lineLimit(1)
-            }
-            if waiting {
-                Button("Got it") { chat.answer(m) }.buttonStyle(ControlButton(kind: .primary))
-            } else if !m.ackedBy.isEmpty {
-                Text("Got it: \(m.ackedBy.joined(separator: ", "))").font(.sans(11, .semibold)).foregroundStyle(T.success)
-            }
-        }
-        .padding(T.s2 + 2)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: T.rMD).fill(waiting ? T.accent.opacity(0.16) : T.surfaceRaised))
-        .overlay(RoundedRectangle(cornerRadius: T.rMD).stroke(waiting ? T.accent.opacity(0.7) : T.line))
-        .opacity(m.isBetweenOthers(station) ? 0.55 : 1)
-    }
-}
-
-/// The newest message for this Mac that hasn't had "Got it", across the top of the main window.
-struct ChatBanner: View {
-    @ObservedObject private var chat = BackstageChat.shared
-
-    var body: some View {
-        let waiting = chat.unanswered
-        if let m = waiting.first {
-            HStack(spacing: T.s3) {
-                Text(m.to == "all" ? "\(m.from) to everyone" : m.from).font(.sans(13, .bold))
-                Text(m.text).font(.sans(14, .semibold)).lineLimit(2)
-                if waiting.count > 1 {
-                    Text("and \(waiting.count - 1) more in Chat").font(.sans(12)).opacity(0.85)
+            VStack(alignment: mine ? .trailing : .leading, spacing: 3) {
+                if !row.run, let who = sender(m, mine: mine) {
+                    Text(who).font(.sans(11)).foregroundStyle(T.inkMuted).padding(.horizontal, 12)
                 }
-                Button("Got it") { chat.answer(m) }.buttonStyle(ControlButton())
+                HStack(spacing: T.s2) {
+                    Text(m.text)
+                        .font(.sans(14, m.cue ? .bold : .regular))
+                        .foregroundStyle(mine ? T.onAction : T.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(mine ? T.accent : T.surfaceRaised))
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(waiting ? T.warning : (mine ? Color.clear : T.line), lineWidth: waiting ? 1.5 : 1))
+                        .help(m.date.formatted(date: .omitted, time: .shortened))
+                    if waiting {
+                        Button { chat.answer(m) } label: { Label("Got it", systemImage: "checkmark") }
+                            .buttonStyle(ControlButton(kind: .quiet))
+                            .help("Let \(m.from) know you've seen it")
+                    }
+                }
+                if !row.run, let item = m.item, !item.isEmpty {
+                    caption("During \(item)")
+                }
+                if mine && !acked.isEmpty {
+                    caption("Got it: \(acked.joined(separator: ", "))")
+                }
             }
-            .foregroundStyle(T.onAction)
-            .padding(.leading, T.s4).padding(.trailing, T.s2).padding(.vertical, T.s2)
-            .background(Capsule().fill(T.accent))
-            .padding(.top, T.s3)
-            .frame(maxWidth: 900)
+            .frame(maxWidth: 320, alignment: mine ? .trailing : .leading)
+            .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+            .padding(.top, row.run ? 0 : T.s2)
+            .opacity(m.isBetweenOthers(station) ? 0.55 : 1)
         }
+    }
+
+    private func sender(_ m: ChatMessage, mine: Bool) -> String? {
+        if mine { return m.to == "all" ? nil : "To \(m.to)" }
+        return m.to == "all" ? m.from : (m.to == station ? "\(m.from) to you" : "\(m.from) to \(m.to)")
+    }
+
+    private func caption(_ s: String) -> some View {
+        Text(s).font(.sans(11)).foregroundStyle(T.inkSubtle).lineLimit(1).padding(.horizontal, 12)
     }
 }
 

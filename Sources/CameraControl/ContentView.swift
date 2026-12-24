@@ -8,15 +8,15 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TopBar()
+            TopBar().zIndex(1) // above the page, so the chat pop-up under the Chat button shows over it
             Rectangle().fill(T.line).frame(height: 1)
             if booth.view == .engineer {
                 // Reachable before the switcher is found too: Setup is where its address goes.
                 EngineerView()
-                    .overlay(alignment: .top) { VStack(spacing: 0) { LinkBanner(); ConfigBanner(); ChatBanner() } }
+                    .overlay(alignment: .top) { VStack(spacing: 0) { LinkBanner(); ConfigBanner() } }
             } else if booth.connectedOnce || atem.link == .online {
                 VolunteerView()
-                    .overlay(alignment: .top) { VStack(spacing: 0) { LinkBanner(); ConfigBanner(); ChatBanner() } }
+                    .overlay(alignment: .top) { VStack(spacing: 0) { LinkBanner(); ConfigBanner() } }
             } else {
                 ConnectView()
             }

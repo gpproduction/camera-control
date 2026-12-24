@@ -88,6 +88,37 @@ public struct ChatState: Codable, Equatable, Sendable {
     public func unanswered(for station: String) -> [ChatMessage] { messages.filter { $0.needsAnswer(from: station) } }
     /// Where this station can send: everyone, then each other station.
     public func targets(for station: String) -> [String] { ["all"] + stations.filter { $0 != station } }
+
+    /// Messages for this station that weren't in `earlier`, newest first: the ones to pop up.
+    public func arrivals(after earlier: ChatState, for station: String) -> [ChatMessage] {
+        let known = Set(earlier.messages.map(\.id))
+        return messages.filter { $0.isFor(station) && !known.contains($0.id) }
+    }
+
+    /// The messages as a conversation, oldest first, laid out like Backstage's other screens:
+    /// a time above a message sent more than 10 minutes after the one before it, and no name
+    /// over a message from the same sender to the same place within 3 minutes of their last.
+    public var thread: [ChatThreadRow] {
+        var rows: [ChatThreadRow] = []
+        var prev: ChatMessage?
+        for m in messages.sorted(by: { $0.at < $1.at }) {
+            let stamp = prev.map { m.at - $0.at > 10 * 60_000 } ?? true
+            let run = !stamp && prev.map { $0.from == m.from && $0.to == m.to && m.at - $0.at < 3 * 60_000 } == true
+            rows.append(ChatThreadRow(message: m, stamp: stamp, run: run))
+            prev = m
+        }
+        return rows
+    }
+}
+
+/// One message in the conversation, with how it sits under the one before it.
+public struct ChatThreadRow: Identifiable, Equatable, Sendable {
+    public var message: ChatMessage
+    /// Show the time above it.
+    public var stamp: Bool
+    /// Same sender and recipient as the message above, soon after: no name over it.
+    public var run: Bool
+    public var id: String { message.id }
 }
 
 private struct Lenient<T: Decodable>: Decodable {

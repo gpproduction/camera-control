@@ -24,6 +24,14 @@ final class BackstageChat: ObservableObject {
     @Published private(set) var sending = false
     /// Why the last send or "Got it" didn't go through. Cleared by the next one.
     @Published var problem: String?
+    /// The newest message for this Mac, shown for a few seconds under the Chat button.
+    @Published private(set) var toast: ChatMessage?
+    /// Messages for this Mac that have been seen: shown in the open chat, or there when it was opened.
+    @Published private(set) var readIDs: Set<String> = []
+    /// The chat popover. Opening it counts every message as seen and puts the pop-up away.
+    @Published var panelOpen = false {
+        didSet { if panelOpen { markAllRead(); hideToast() } }
+    }
 
     private let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
@@ -46,6 +54,38 @@ final class BackstageChat: ObservableObject {
 
     /// Messages for this station it hasn't answered, newest first. Empty while chat is off in Backstage.
     var unanswered: [ChatMessage] { state.enabled ? state.unanswered(for: station) : [] }
+    /// The number on the Chat button: messages for this Mac not seen yet and not answered.
+    /// "Got it" isn't needed to clear it; opening the chat is enough.
+    var unread: [ChatMessage] { unanswered.filter { !readIDs.contains($0.id) } }
+
+    private var hasState = false
+    private var toastHide: DispatchWorkItem?
+
+    /// A chat update from Backstage. A message that arrives while the app is running pops up;
+    /// the ones already there when it connects only count on the Chat button.
+    private func take(_ s: ChatState) {
+        let fresh = hasState ? s.arrivals(after: state, for: station) : []
+        state = s
+        hasState = true
+        readIDs.formIntersection(s.messages.map(\.id))
+        if panelOpen { markAllRead(); return }
+        if s.enabled, let m = fresh.first { showToast(m) }
+    }
+
+    func markAllRead() { readIDs.formUnion(state.messages.map(\.id)) }
+
+    private func showToast(_ m: ChatMessage) {
+        toastHide?.cancel()
+        toast = m
+        let w = DispatchWorkItem { [weak self] in self?.toast = nil }
+        toastHide = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: w)
+    }
+
+    func hideToast() {
+        toastHide?.cancel(); toastHide = nil
+        toast = nil
+    }
 
     /// Follows the Backstage address in the setup file: connects, moves, or stops when it changes.
     func start() {
@@ -72,6 +112,7 @@ final class BackstageChat: ObservableObject {
         task?.cancel(with: .goingAway, reason: nil); task = nil
         backoff = 1
         base = url
+        hasState = false
         guard let url, let socket = BackstageChatWire.socketURL(url) else {
             link = .off
             state = ChatState()
@@ -101,7 +142,7 @@ final class BackstageChat: ObservableObject {
                     case .data(let d): text = String(data: d, encoding: .utf8)
                     @unknown default: text = nil
                     }
-                    if let text, let s = BackstageChatWire.state(fromFrame: text) { self.state = s }
+                    if let text, let s = BackstageChatWire.state(fromFrame: text) { self.take(s) }
                     // Backstage sends the chat as soon as the connection opens, so any frame means it's up.
                     self.link = .online
                     self.backoff = 1
