@@ -1624,7 +1624,10 @@ const autoSwitch = new AutoSwitch({
   goFollow: async (shot) => {
     const l = ptzLive();
     if (!l) throw new Error("no camera on the PTZ's ATEM input");
-    const r = await routes["POST /api/cam/:id/shot/recall"](l, { name: shot, follow: true, fromAuto: true });
+    // Dec 24 (user, mid Christmas Eve prep: tracking "not staying on the shots correctly" —
+    // "i will handle turning on/off tracking"): auto switch only parks the camera on the
+    // shot and NEVER engages tracking; the operator owns the Track switch entirely.
+    const r = await routes["POST /api/cam/:id/shot/recall"](l, { name: shot, fromAuto: true });
     if (r && r.ok === false) throw new Error(r.error || "couldn't go to the shot");
   },
   // Never put a PTZ on air whose Mac Vision tracker has lost its person or has no pictures.

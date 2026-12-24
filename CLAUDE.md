@@ -39,7 +39,7 @@ Switcher page (two taps to start; Settings: cameras 1–4 as ATEM inputs — 1 i
 Auto (the ATEM's own transition), pace Slow/Medium/Fast, hold after a hand switch), AUTO pill in the top bar
 of every page, `GET/POST /api/autoswitch` (settings in `config.autoSwitch`, operator switch `allow.autoswitch`).
 Rules: off at every restart; the section = Backstage's item on now (`serviceSummary().now`, with withSpeaker),
-its leaders mapped to PTZ person shots by PCO person id (else a shot with their name); new section with the
+its leaders mapped to PTZ person shots by PCO person id (else a shot with their name); **auto never touches tracking** (Dec 24, user mid Christmas Eve prep: tracking "not staying on the shots correctly", "i will handle turning on/off tracking" — goFollow recalls without follow, so it parks on the shot and the operator owns the Track switch); new section with the
 PTZ on program → take the wide camera first, then move (shot/recall follow:true, `fromAuto`), wait 1.2 s,
 take the PTZ; dwell on the PTZ, cut to another of cameras 2–4, next leader while off air. Never moves the PTZ
 on program; only switches when program is one of its cameras (ProPresenter etc. → waits); a program change it
