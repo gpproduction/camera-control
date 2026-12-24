@@ -127,6 +127,18 @@ Nicoloff had no PTZ shots (worship → other cameras only); Sumer Smith and Josh
   the chat panel header already showed "as <station>" so it reflects it per browser. The name has
   to BE a station (add e.g. "Switcher" to Backstage Admin → Production chat → Stations first);
   an unmatched name falls back to the default. Service test locks a browser named "stage".
+  **Messages layout (Dec 24, user: "give them all the same look" as Backstage's phone, FOH and
+  /chat; "remove the gold ring"; count should clear when opened)**, all in shell.js + style.css,
+  server unchanged: the amber banner strip is gone. Panel = thread, oldest at the top (time
+  between messages >10 min apart, no name on a quick follow-up), this station's messages as blue
+  bubbles on the right (#2f6be0, the colour Backstage's chat uses, so the windows match), others
+  on the left with "FOH" / "FOH to you"; "✓ Got it" text button beside a waiting bubble (no
+  ring); box at the bottom with a round send button. Scrolling: follows a new message only when
+  the bottom was showing; focus in the box or a send goes back down. A new message for this
+  station pops up under CHAT for 6 s (`#chatToast`, click opens the panel) and fades upward. The
+  badge counts waiting messages this browser hasn't had on screen (`localStorage
+  cc.chat.seen.<station>`), so opening the panel clears it; Got it only tells the sender.
+  `chat.summary().unread/banner` are still sent (tests use them) but the page no longer shows them.
 - **Soundcheck page** (`public/phone.html`): Stage Scan on a phone: this week's people, scan once,
   tap Find + tap the person, the shot is framed close (frameOn) and saved with photo and look.
 - **Look (Dec 5, "Studio")**: the user chose a neutral MxU-like style over an Apple/blue one (mockups:
