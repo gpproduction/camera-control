@@ -97,6 +97,8 @@ struct ChatPanel: View {
     let close: () -> Void
     @State private var text = ""
     @FocusState private var typing: Bool
+    /// The bottom of the list is on screen. New messages scroll into view only then.
+    @State private var atEnd = true
 
     var body: some View {
         let station = store.config.backstage.station
@@ -132,25 +134,35 @@ struct ChatPanel: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    /// Oldest at the top, newest at the bottom. Opens at the newest and follows each new one.
+    /// Oldest at the top, newest at the bottom. Opens at the newest. A new message scrolls into
+    /// view when the bottom is already showing; scrolled up to read, the list stays put until
+    /// you click into the typing box.
     private func messages(_ station: String) -> some View {
         let rows = chat.state.thread
         return ScrollViewReader { proxy in
             ScrollView {
-                VStack(spacing: 2) {
+                LazyVStack(spacing: 2) {
                     if rows.isEmpty {
                         Text("No messages yet. Write one below to send it to every station.")
                             .font(.sans(12)).foregroundStyle(T.inkSubtle).multilineTextAlignment(.center)
                             .padding(.top, T.s5)
                     }
                     ForEach(rows) { row in ChatBubble(row: row, station: station) }
+                    // A lazy stack shows and hides this as it scrolls in and out of view.
                     Color.clear.frame(height: 1).id("end")
+                        .onAppear { atEnd = true }
+                        .onDisappear { atEnd = false }
                 }
                 .padding(.horizontal, T.s3).padding(.bottom, T.s3)
             }
             .frame(maxHeight: .infinity)
             .onAppear { DispatchQueue.main.async { proxy.scrollTo("end", anchor: .bottom) } }
             .onChange(of: rows.last?.id) { _, _ in
+                guard atEnd else { return }
+                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("end", anchor: .bottom) }
+            }
+            .onChange(of: typing) { _, now in
+                guard now else { return } // going to write: back to the newest message
                 withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("end", anchor: .bottom) }
             }
         }
@@ -227,8 +239,8 @@ struct ChatPanel: View {
 }
 
 /// One message: a bubble on the right for this Mac's, on the left with the sender's name for
-/// everyone else's. One for this Mac that hasn't been answered has a yellow outline and a
-/// Got it button beside it (not under it, so it can't be mistaken for another message).
+/// everyone else's. One for this Mac that hasn't been answered has a Got it button beside it
+/// (not under it, so it can't be mistaken for another message).
 struct ChatBubble: View {
     @ObservedObject private var chat = BackstageChat.shared
     let row: ChatThreadRow
@@ -257,8 +269,7 @@ struct ChatBubble: View {
                         .textSelection(.enabled)
                         .padding(.horizontal, 12).padding(.vertical, 7)
                         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(mine ? T.accent : T.surfaceRaised))
-                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(waiting ? T.warning : (mine ? Color.clear : T.line), lineWidth: waiting ? 1.5 : 1))
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(mine ? Color.clear : T.line))
                         .help(m.date.formatted(date: .omitted, time: .shortened))
                     if waiting {
                         Button { chat.answer(m) } label: { Label("Got it", systemImage: "checkmark") }
