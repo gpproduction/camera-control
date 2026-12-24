@@ -169,6 +169,12 @@
         <p class="help"><b>Not a Mac?</b> Windows: in PowerShell run <code id="caWin" class="copy"></code> then open the file → Install Certificate → Trusted Root Certification Authorities. <b>iPad / iPhone:</b> open <span id="caUrl"></span> in <b>Safari</b> → Allow; then Settings → <b>Profile Downloaded</b> → Install (enter the passcode); then Settings → General → About → <b>Certificate Trust Settings</b> → turn on Camera Control. Open the secure address in Safari and use Share → <b>Add to Home Screen</b> for a full-screen app; sign in (and lock operator mode) inside that home-screen app, since it keeps its own sign-in apart from Safari.</p>
         <p id="httpsFp" class="help"></p>
       </div>
+      <div class="panel" id="companionBox">
+        <p class="label">Button boxes (Bitfocus Companion)</p>
+        <p class="help">In Companion, add a <b>Generic: HTTP Requests</b> connection (leave its base URL empty), then give each button a <b>GET</b> action with one of these addresses. Click an address to copy it — each one carries this Camera Control's key, so treat them like the password.</p>
+        <ul class="steps" id="companionUrls"></ul>
+        <p class="help">Each call answers with how things stand (<code>{"on":true,"mode":"assist",…}</code>), so a button style can follow it where your Companion offers HTTP feedback. The status address changes nothing — poll it for feedback.</p>
+      </div>
       <button id="signOut" class="pillbtn">Sign out of this browser</button>
       <p class="help">Setting a new password signs out every other browser. If no one can get in, run <code>npm run password</code> in Terminal on the production Mac.</p>
     </section>

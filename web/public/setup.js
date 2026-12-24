@@ -131,6 +131,26 @@ async function loadCams() {
   const rows = $("#camRows"); rows.innerHTML = "";
   (s.cameras.length ? s.cameras : [{}]).forEach((c) => rows.append(camRow(c)));
   $("#schedRows").innerHTML = ""; (s.powerSchedule ?? []).forEach((r) => $("#schedRows").append(schedRow(r)));
+  companionList(s.companionKey);
+}
+
+// Ready-to-paste addresses for Bitfocus Companion buttons (Access section). Each carries the
+// key, so they're only shown to unlocked browsers (companionKey is null on locked ones).
+function companionList(key) {
+  const box = $("#companionBox");
+  if (key == null) { box.hidden = true; return; }
+  box.hidden = false;
+  const base = `http://${location.hostname}:${location.protocol === "http:" ? (location.port || 80) : 8080}/api/companion/autoswitch`;
+  const k = key ? `key=${encodeURIComponent(key)}&` : "";
+  $("#companionUrls").innerHTML = [
+    ["Auto switch on — Full Auto", `${base}?${k}set=on&mode=full`],
+    ["Auto switch on — Assist", `${base}?${k}set=on&mode=assist`],
+    ["Auto switch off", `${base}?${k}set=off`],
+    ["Toggle on / off", `${base}?${k}set=toggle`],
+    ["Mood Upbeat", `${base}?${k}mood=upbeat`],
+    ["Mood Gentle", `${base}?${k}mood=gentle`],
+    ["Status only (for feedback)", key ? `${base}?key=${encodeURIComponent(key)}` : base],
+  ].map(([label, url]) => `<li><b>${esc(label)}</b><code class="copy">${esc(url)}</code></li>`).join("");
 }
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 function schedRow(r = { action: "sleep", day: 0, time: "22:00" }) {

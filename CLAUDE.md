@@ -322,6 +322,15 @@ Nicoloff had no PTZ shots (worship → other cameras only); Sumer Smith and Josh
   everything else worship pace amber 10 s / red 20 s (cut on musical phrases). Overridable:
   `config.atem.shotClock = { worship: {amber,red}, message: {amber,red} }` seconds (no Setup UI yet).
   Tooltip explains the pace. Checked in the harness (chip sits in the PROGRAM label, ticks, compact).
+- **Companion buttons (Dec 24, user: turn auto switch on/off from Bitfocus Companion)**:
+  `GET|POST /api/companion/autoswitch` (`companionAuto` in server.js) — made for Companion's
+  Generic HTTP module: one URL per button, the key in the query (`?key=` already opens every
+  /api route), no body. `set=on|off|toggle`, `mode=full|assist`, `mood=upbeat|gentle` (mode and
+  mood also work alone); answers `{ok,on,mode,mood,status}` for HTTP feedback; without `set` it
+  only reports. Starts as from "Companion"; respects atem.control. Setup → Access gains a
+  "Button boxes (Bitfocus Companion)" panel with click-to-copy ready URLs (`companionList` in
+  setup.js; `/api/setup` returns `companionKey`, null to locked browsers, so they never see the
+  key). Covered in the auto-switch service test. Not yet pressed from a real Companion.
 - **OBS chapter markers**: at each new Backstage item while OBS records (`CreateRecordChapter`,
   OBS 30.2+, Hybrid MP4). The only change Camera Control makes in OBS.
 - **Operator mode** (Setup → Operator mode): **per browser** (user, Dec 5). The page sends a

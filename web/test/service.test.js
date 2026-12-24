@@ -220,6 +220,20 @@ test("auto switch: on, holds after a hand switch, off", async () => {
   assert.equal(st.on, false);
   const s2 = await post("/api/autoswitch", { settings: { pace: "fast", transition: "auto", inputs: [1, 2, 3, 4], wide: 3 } });
   assert.equal(s2.settings.pace, "fast"); assert.equal(s2.settings.wide, 3);
+
+  // Companion buttons (Dec 24): one GET per button, query only, answers with how it stands.
+  let c = await get("/api/companion/autoswitch?set=on&mode=assist");
+  assert.equal(c.ok, true); assert.equal(c.on, true); assert.equal(c.mode, "assist");
+  c = await get("/api/companion/autoswitch"); // status only, changes nothing
+  assert.equal(c.on, true);
+  c = await get("/api/companion/autoswitch?set=toggle");
+  assert.equal(c.on, false, "toggle turns it off");
+  c = await get("/api/companion/autoswitch?mood=gentle");
+  assert.equal(c.mood, "gentle"); assert.equal(c.on, false, "mood alone doesn't start it");
+  c = await get("/api/companion/autoswitch?set=toggle&mode=full");
+  assert.equal(c.on, true); assert.equal(c.mode, "full");
+  c = await get("/api/companion/autoswitch?set=off");
+  assert.equal(c.on, false);
 });
 
 // People's shots last one plan (Dec 16): when Backstage moves to the next plan they go; places stay.

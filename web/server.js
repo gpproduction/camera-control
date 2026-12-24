@@ -1385,6 +1385,15 @@ const routes = {
 
   // ---------- Auto switch (lib/autoswitch.js) ----------
   "GET /api/autoswitch": () => ({ ok: true, ...autoSwitch.public(), sections: autoPreview() }),
+  // ---------- Button boxes (Bitfocus Companion and the like, Dec 24) ----------
+  // One URL per button, the key in the query, GET or POST, no body needed — made for
+  // Companion's Generic HTTP module. ?set=on|off|toggle, and optionally &mode=full|assist
+  // or &mood=upbeat|gentle (either can also come alone to change it without starting).
+  // Answers { ok, on, mode, mood, status } so a button with HTTP feedback can show state;
+  // without set it only reports.
+  "GET /api/companion/autoswitch": (_, b) => companionAuto(b),
+  "POST /api/companion/autoswitch": (_, b) => companionAuto(b),
+
   "POST /api/autoswitch": (_, b, req) => {
     if (isLocked(req) && !operatorPublic(req).allow.autoswitch) return { ok: false, operator: true, error: "Auto switch is off in operator mode." };
     if (b.settings) { config.autoSwitch = cleanAutoSettings(b.settings, autoSettings()); saveConfig(); }
@@ -1436,7 +1445,7 @@ const routes = {
     return { ok: true, operator: operatorPublic(req) };
   },
 
-  "GET /api/setup": () => ({ powerSchedule: powerSchedule(), atemButtons: config.atem?.buttons ?? null, atemInputs: atem?.panel().inputs.filter((i) => i.bus && i.id >= 1 && i.id <= 999).map((i) => ({ id: i.id, short: i.short, long: i.long })) ?? [], hyperdeckHost: config.hyperdeck?.host ?? "", hyperdeckOnline: hyperdeck.online, atemHost: config.atem?.host ?? "", atemControl: config.atem?.control !== false, cameras: config.cameras.map((c) => ({ id: c.id, name: c.name, host: c.host, viscaPort: c.viscaPort ?? 5678, user: c.user ?? "", hasPassword: !!live.get(c.id)?.login?.pass, atemInput: c.atemInput ?? "", tally: c.tally !== false, tracker: c.tracker === "mac" ? "mac" : "camera", videoLag: c.videoLag ?? null })) }),
+  "GET /api/setup": (_, __, req) => ({ companionKey: isLocked(req) ? null : KEY || "", powerSchedule: powerSchedule(), atemButtons: config.atem?.buttons ?? null, atemInputs: atem?.panel().inputs.filter((i) => i.bus && i.id >= 1 && i.id <= 999).map((i) => ({ id: i.id, short: i.short, long: i.long })) ?? [], hyperdeckHost: config.hyperdeck?.host ?? "", hyperdeckOnline: hyperdeck.online, atemHost: config.atem?.host ?? "", atemControl: config.atem?.control !== false, cameras: config.cameras.map((c) => ({ id: c.id, name: c.name, host: c.host, viscaPort: c.viscaPort ?? 5678, user: c.user ?? "", hasPassword: !!live.get(c.id)?.login?.pass, atemInput: c.atemInput ?? "", tally: c.tally !== false, tracker: c.tracker === "mac" ? "mac" : "camera", videoLag: c.videoLag ?? null })) }),
   // Sleep / wake schedule (Setup → Cameras), by this Mac's clock: { rules: [{ action: "wake" |
   // "sleep", day: 0–6 (Sunday = 0) or -1 every day, time: "07:00" }] }. Default: wake Sundays 7:00.
   "POST /api/power-schedule": (_, b) => {
@@ -1614,6 +1623,20 @@ const autoSwitch = new AutoSwitch({
   saveWeights: (w) => { config.autoSwitch = { ...autoSettings(), weights: w }; saveConfig(); },
   note,
 });
+/** A button box's one call (see the companion routes): flip auto switch, and say how it stands. */
+function companionAuto(b) {
+  if (b.mode === "full" || b.mode === "assist") { config.autoSwitch = { ...autoSettings(), mode: b.mode }; saveConfig(); }
+  if (b.mood === "upbeat" || b.mood === "gentle") autoSwitch.mood = b.mood;
+  const want = b.set === "toggle" ? !autoSwitch.on : b.set === "on" ? true : b.set === "off" ? false : null;
+  if (want === true && !autoSwitch.on) {
+    if (!atem || config.atem?.control === false) return { ok: false, on: false, error: "Switching is turned off in Setup → ATEM." };
+    const r = autoSwitch.start("Companion");
+    if (!r.ok) return { ...r, on: autoSwitch.on, mode: autoSettings().mode };
+  }
+  if (want === false && autoSwitch.on) autoSwitch.stop("turned off from Companion");
+  const p = autoSwitch.public();
+  return { ok: true, on: p.on, mode: p.settings.mode, mood: p.mood, status: p.status ?? null };
+}
 // The sermon usually has no one assigned to the item in Planning Center (Dec 6: only the songs do),
 // so Backstage gives it no leader. Fill it from whoever is scheduled as Speaking Pastor (or another
 // speaking / preaching position) on the same plan, so the Service Order, Up Next and the person's
