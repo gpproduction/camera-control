@@ -218,8 +218,11 @@ test("auto switch: on, holds after a hand switch, off", async () => {
   assert.ok(await until(async () => /Holding/.test((await get("/api/autoswitch")).status), 3000), "a hand switch makes it wait");
   st = await post("/api/autoswitch", { on: false });
   assert.equal(st.on, false);
-  const s2 = await post("/api/autoswitch", { settings: { pace: "fast", transition: "auto", inputs: [1, 2, 3, 4], wide: 3 } });
-  assert.equal(s2.settings.pace, "fast"); assert.equal(s2.settings.wide, 3);
+  const s2 = await post("/api/autoswitch", { settings: { pace: "fast", transition: "auto", inputs: [1, 2, 3, 4], wide: 4 } });
+  assert.equal(s2.settings.pace, "fast"); assert.equal(s2.settings.wide, 4);
+  // The PTZ here is input 3 (the camera's atemInput): asking for wide = the PTZ gets corrected.
+  const s3 = await post("/api/autoswitch", { settings: { ...s2.settings, wide: 3 } });
+  assert.equal(s3.settings.ptz, 3); assert.notEqual(s3.settings.wide, 3);
 
   // Companion buttons (Dec 24): one GET per button, query only, answers with how it stands.
   let c = await get("/api/companion/autoswitch?set=on&mode=assist");

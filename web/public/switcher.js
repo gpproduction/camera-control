@@ -243,7 +243,8 @@ function renderAuto() {
   if ($("#autoSet").hidden) return;
   const ins = (sw?.inputs ?? []).filter((i) => i.bus && i.id >= 1 && i.id <= 40);
   const name = (id) => ins.find((i) => i.id === id)?.long || ins.find((i) => i.id === id)?.short || `Input ${id}`;
-  set($("#autoInputs"), st.inputs.map((id, k) => `<select data-k="${k}" aria-label="Camera ${k + 1}">${ins.map((i) => `<option value="${i.id}"${i.id === id ? " selected" : ""}>${k + 1}: ${esc(i.long || i.short)}</option>`).join("")}</select>`).join(""));
+  set($("#autoInputs"), ins.map((i) => `<button type="button" data-id="${i.id}" class="${st.inputs.includes(i.id) ? "on" : ""}" aria-pressed="${st.inputs.includes(i.id)}">${esc(i.long || i.short)}</button>`).join(""));
+  set($("#autoPtz"), st.inputs.map((id) => `<option value="${id}"${id === st.ptz ? " selected" : ""}>${esc(name(id))}</option>`).join(""));
   set($("#autoWide"), st.inputs.filter((id) => id !== st.ptz).map((id) => `<option value="${id}"${id === st.wide ? " selected" : ""}>${esc(name(id))}</option>`).join(""));
   for (const b of $("#autoTrans").children) b.classList.toggle("on", b.dataset.v === st.transition);
   for (const b of $("#autoPace").children) b.classList.toggle("on", b.dataset.v === st.pace);
@@ -269,7 +270,15 @@ $("#autoToggle").onclick = async () => {
   autoPoll();
 };
 $("#autoMore").onclick = () => { const s = $("#autoSet"); s.hidden = !s.hidden; $("#autoMore").setAttribute("aria-expanded", String(!s.hidden)); $("#autoSet").querySelectorAll("[data-html]").forEach((e) => delete e.dataset.html); renderAuto(); };
-$("#autoInputs").onchange = (e) => { const k = +e.target.dataset.k; const inputs = [...auto.settings.inputs]; inputs[k] = +e.target.value; autoSave({ inputs, ...(k === 0 ? { ptz: +e.target.value } : {}) }); };
+$("#autoInputs").onclick = (e) => {
+  const b = e.target.closest("button[data-id]"); if (!b) return;
+  const id = +b.dataset.id;
+  const had = auto.settings.inputs.includes(id);
+  const inputs = had ? auto.settings.inputs.filter((x) => x !== id) : [...auto.settings.inputs, id].sort((a, z) => a - z);
+  if (inputs.length < 2) { b.title = "Auto switch needs at least two cameras."; return; }
+  autoSave({ inputs });
+};
+$("#autoPtz").onchange = (e) => autoSave({ ptz: +e.target.value });
 $("#autoWide").onchange = (e) => autoSave({ wide: +e.target.value });
 $("#autoHold").onchange = (e) => autoSave({ holdSeconds: +e.target.value });
 $("#autoTrans").onclick = (e) => e.target.dataset.v && autoSave({ transition: e.target.dataset.v });

@@ -97,6 +97,22 @@ test("auto switch settings are cleaned", () => {
   assert.equal(s.holdSeconds, 120);
 });
 
+// Dec 24, user has six cameras: the list is any 2–8 inputs, chosen with on/off chips, and the
+// PTZ and wide stay coherent whatever is turned off.
+test("camera list: six inputs stick; dropping the PTZ or the wide picks a sane one", () => {
+  const six = cleanAutoSettings({ inputs: [1, 2, 3, 4, 5, 8], ptz: 1, wide: 5 });
+  assert.deepEqual(six.inputs, [1, 2, 3, 4, 5, 8]);
+  assert.equal(six.ptz, 1); assert.equal(six.wide, 5);
+  const noPtz = cleanAutoSettings({ inputs: [2, 3, 4] }, six);
+  assert.equal(noPtz.ptz, 2, "PTZ turned off: the first listed camera stands in");
+  assert.notEqual(noPtz.wide, noPtz.ptz);
+  const noWide = cleanAutoSettings({ inputs: [1, 2, 3] }, six);
+  assert.equal(noWide.ptz, 1);
+  assert.equal(noWide.wide, 2, "wide turned off: the first camera that isn't the PTZ");
+  const collide = cleanAutoSettings({ wide: 1 }, six);
+  assert.notEqual(collide.wide, collide.ptz, "wide can't be the PTZ");
+});
+
 // ---------- Dec 21: Full Auto & Assist, reasoning feed, human pacing ----------
 
 test("assist mode: suggests on Preview, never cuts; the operator's cut is an acceptance, not a hand switch", async () => {

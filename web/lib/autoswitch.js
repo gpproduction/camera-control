@@ -38,9 +38,14 @@ export function cleanAutoSettings(b = {}, old = AUTO_DEFAULTS) {
   const inputs = Array.isArray(b.inputs) ? [...new Set(b.inputs.map(n).filter((x) => x > 0 && x < 10000))].slice(0, 8) : old.inputs;
   const ptz = b.ptz != null && n(b.ptz) > 0 ? n(b.ptz) : old.ptz;
   const wide = b.wide != null && n(b.wide) > 0 ? n(b.wide) : old.wide;
+  // Keep the trio coherent whatever the caller sent (Dec 24, user has 6 cameras: the list is
+  // any 2–8 ATEM inputs; the PTZ and the wide must be in it, and not the same one).
+  const list = inputs.length ? inputs : AUTO_DEFAULTS.inputs;
+  const ptzIn = list.includes(ptz) ? ptz : list[0];
+  const wideIn = list.includes(wide) && wide !== ptzIn ? wide : (list.find((x) => x !== ptzIn) ?? list[0]);
   return {
-    inputs: inputs.length ? inputs : AUTO_DEFAULTS.inputs,
-    ptz, wide,
+    inputs: list,
+    ptz: ptzIn, wide: wideIn,
     transition: ["cut", "auto"].includes(b.transition) ? b.transition : old.transition,
     pace: PACE[b.pace] ? b.pace : old.pace,
     holdSeconds: Number.isFinite(Number(b.holdSeconds)) ? Math.max(5, Math.min(120, n(b.holdSeconds))) : old.holdSeconds,

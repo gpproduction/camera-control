@@ -58,7 +58,15 @@ PTZ for the next leader. **ptzHealthy** dep: never takes a PTZ whose Mac tracker
 pictures. **Wide holds ~1.35×**; mood toggle on the card (Upbeat=cut / Gentle=mix + 1.3× dwell,
 runtime only). **Override memory**: a hand switch within 5 s of an auto take drops that camera's
 weight ×0.85 (floor 0.4, `settings.weights`, saved; shown in Settings with a reset button);
-pickOther is weight-random. 11 unit tests, checked visually in the harness. Real inputs (Dec 13): 1–5 Camera 1–5, 6 LOWER 1/3,
+pickOther is weight-random. 11 unit tests, checked visually in the harness.
+**Camera chips (Dec 24, user: six cameras, "turn on/off which inputs i want it to use")**: the
+card's Settings replace the four fixed input selects with one on/off chip per ATEM input
+(`#autoInputs`, seg style, tap toggles membership, at least 2 stay on; works while auto is on)
+plus explicit **PTZ** and **Wide** selects over the chosen set. `cleanAutoSettings` now keeps the
+trio coherent: 2–8 inputs; a PTZ or wide that's turned off falls to the first (non-PTZ) camera;
+wide can never equal the PTZ (that broke a service-test expectation that had been silently
+relying on wide=PTZ). Engine was already length-agnostic. Unit test "camera list: six inputs
+stick"; harness screenshot. Real inputs (Dec 13): 1–5 Camera 1–5, 6 LOWER 1/3,
 7 ProPresenter, 8/9 Camera 6/7, 10 FOH. Dec 13 plan: song leaders Nathan Hammond, Marisa Mize, Roslyn
 Nicoloff had no PTZ shots (worship → other cameras only); Sumer Smith and Josh Smith have shots.
 
