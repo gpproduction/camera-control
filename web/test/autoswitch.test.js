@@ -144,6 +144,32 @@ test("follow the song: a new chorus goes wide, a new verse goes back to the lead
   sw.stop("test");
 });
 
+// Dec 24, user ("The Gift", two leaders: "it kept adjusting cam 1"): with 2+ leaders auto
+// never moves camera 1; the operator frames it, takes it, and that framing rides out the item.
+test("two leaders: camera 1 is never moved, joins the rotation once taken by hand", async () => {
+  const a = (await import("node:assert/strict")).default;
+  const { a: atem, sw, moves, setSection } = rig({
+    program: 2,
+    leaders: [{ name: "Sumer", personId: "2" }, { name: "Nico", personId: "3" }],
+    settings: { pace: "fast", holdSeconds: 5 },
+  });
+  sw.start();
+  const until = async (fn, ms = 2500) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await wait(20); } return fn(); };
+  await wait(300); // several dwell cycles
+  a.equal(moves.length, 0, "camera 1 was never moved for the two-leader item");
+  a.ok(!atem.log.includes(1), "and never taken: its shot isn't set yet");
+  atem.programInput = 1; // the operator frames the two-shot and takes camera 1 by hand
+  a.ok(await until(() => sw.public().feed.some((f) => /set by hand/.test(f.s))), "noticed the hand-set");
+  await wait(250); // hold (50 ms) passes, rotation continues
+  a.equal(moves.length, 0, "still never moved");
+  a.ok(await until(() => atem.log.includes(1), 3000), "camera 1 is in the rotation now");
+  a.equal(moves.length, 0, "taken, not re-aimed");
+  // Next item has one leader: normal framing comes back.
+  setSection({ key: "song2", title: "Song 2", leaders: [{ name: "Ann", personId: "1" }] });
+  a.ok(await until(() => moves.length > 0, 3000), "single leader: camera 1 moves again");
+  sw.stop("test");
+});
+
 // Dec 24, user: during the Message, "when the speaking pastor gets out of the hold zone the
 // camera should switch to camera 2 which is a full body shot" — no panning on air.
 test("message: the speaker leaving the hold zone cuts to the wide, and it waits to come back", async () => {

@@ -58,7 +58,13 @@ PTZ for the next leader. **Escape cut (Dec 24, user, pre service)**: during the 
 Mac tracker reports the speaker left the hold zone (`ptzEscaped` dep = l.hold.state "following"),
 auto cuts to the wide full-body shot at once (mix, pre-empts the dwell, breath-guarded) instead of
 showing the pan, and won't return to the speaker while he's still on the move; needs Mac Vision
-tracking on — with tracking off there's no signal. Unit test with a fake escape flag. **ptzHealthy** dep: never takes a PTZ whose Mac tracker says lost/no
+tracking on — with tracking off there's no signal. Unit test with a fake escape flag. **Two leaders = hands off camera 1 (Dec 24, "The Gift" ran during Christmas Eve prep: "it kept
+adjusting cam 1 … when there are two leaders i will setup the shot")**: with 2+ leaders auto
+never calls framePtz and never rotates leaders; the operator frames the two-shot and a hand
+switch TO the PTZ sets `ptzHandSet` ("Camera 1 set by hand — keeping this framing for this
+item"), after which it joins the rotation untouched ("back to the shot you framed") until the
+next item resets it; the new-section wide-first dance also only runs with exactly one leader.
+Leader rotation is gone entirely (it only ever applied to multi-leader items). **ptzHealthy** dep: never takes a PTZ whose Mac tracker says lost/no
 pictures. **Wide holds ~1.35×**; mood toggle on the card (Upbeat=cut / Gentle=mix + 1.3× dwell,
 runtime only). **Override memory**: a hand switch within 5 s of an auto take drops that camera's
 weight ×0.85 (floor 0.4, `settings.weights`, saved; shown in Settings with a reset button);

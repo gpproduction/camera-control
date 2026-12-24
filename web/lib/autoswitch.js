@@ -186,6 +186,10 @@ export class AutoSwitch {
 
   /** Move the PTZ (off air) to the current leader and follow; it's ready to take when done. */
   async framePtz() {
+    // Two or more leaders (Dec 24, user, "The Gift": it kept re-aiming camera 1 between
+    // Sumer and Nico): the operator frames the two-shot themselves — auto never moves the
+    // camera for this item, and it joins the rotation once they've put it on program.
+    if (this.leaders.length > 1) return;
     const ld = this.leaders[this.leaderIx];
     if (!ld || this.ptzBusy) return;
     const a = this.d.atem();
@@ -212,6 +216,13 @@ export class AutoSwitch {
       const prev = this.lastProgram;
       const ours = this.expect && this.expect.input === program && now < this.expect.until;
       this.lastProgram = program;
+      // A multi-leader item: the operator putting camera 1 up means "the shot is set" —
+      // from here it joins the rotation, framing untouched, until the next item.
+      if (program === st.ptz && this.leaders.length > 1 && !this.ptzHandSet) {
+        this.ptzHandSet = true;
+        this.ptzReady = "set by hand";
+        this.say("Camera 1 set by hand — keeping this framing for this item");
+      }
       if (!ours && st.mode === "assist" && this.suggested?.input === program) {
         this.say(`You took camera ${st.inputs.indexOf(program) + 1}`);
         this.suggested = null;
@@ -234,11 +245,14 @@ export class AutoSwitch {
       this.leaders = (sec?.leaders ?? []).map((l) => ({ name: l.name, shot: this.d.shotFor(l) })).filter((l) => l.shot);
       this.leaderIx = 0;
       this.ptzReady = null;
+      this.ptzHandSet = false;
       this.prePositioned = null;
       this.wideBreakUntil = 0;
       if (this.sectionTitle) this.say(`${this.sectionKind === "message" ? "Message" : "New section"}: ${this.sectionTitle}${this.leaders.length ? ` — ${this.leaders.map((l) => l.name).join(", ")}` : " (no leader with a shot: other cameras only)"}`, { quiet: true });
-      // New section with the PTZ on air: go wide first so it can move.
-      if (this.leaders.length && program === st.ptz && now >= this.holdUntil && st.inputs.includes(program)) {
+      if (this.leaders.length > 1) this.say("Two leaders: camera 1 stays where you put it — frame the shot and take camera 1 when it's ready", { quiet: true });
+      // New section with the PTZ on air: go wide first so it can move (one leader only —
+      // with several, the camera isn't going anywhere).
+      if (this.leaders.length === 1 && program === st.ptz && now >= this.holdUntil && st.inputs.includes(program)) {
         this.busy = true;
         try { await this.take(st.wide, "new section, freeing camera 1 to move"); } finally { this.busy = false; }
       }
@@ -329,7 +343,8 @@ export class AutoSwitch {
           if (await this.take(next, "time for another look")) {
             this.lastOther = next;
             this.say(`On camera ${st.inputs.indexOf(next) + 1}`);
-            if (this.leaders.length > 1) { this.leaderIx = (this.leaderIx + 1) % this.leaders.length; this.ptzReady = null; }
+            // (Several leaders used to rotate camera 1 between them here — now the operator's
+            // framing is kept for the whole item.)
           }
         }
         this.dwellUntil = Date.now() + this.otherDwell(this.d.atem().programInput);
@@ -339,8 +354,8 @@ export class AutoSwitch {
           this.say(`Keeping this shot: camera 1 ${health.why || "isn't ready"}`);
           this.dwellUntil = Date.now() + 4000 * this.scale;
         } else {
-          const name = this.leaders[this.leaderIx]?.name;
-          if (await this.take(st.ptz, `${name} is leading`)) this.say(`On ${name} (camera 1)`);
+          const name = this.ptzHandSet ? "your camera 1 shot" : this.leaders[this.leaderIx]?.name;
+          if (await this.take(st.ptz, this.ptzHandSet ? "back to the shot you framed" : `${name} is leading`)) this.say(this.ptzHandSet ? "On your camera 1 shot" : `On ${name} (camera 1)`);
           this.dwellUntil = Date.now() + this.ptzDwell();
         }
       } else if (this.leaders.length && this.ptzBusy) {
@@ -386,7 +401,7 @@ export class AutoSwitch {
       this.dwellUntil = Date.now() + (message ? between(MESSAGE_WIDE_EVERY, this.rnd) * this.scale : this.ptzDwell());
     } else {
       this.lastOther = input;
-      if (prev === st.ptz && !message && this.leaders.length > 1) { this.leaderIx = (this.leaderIx + 1) % this.leaders.length; this.ptzReady = null; }
+      // (No leader rotation: with several leaders the operator's framing is kept.)
       this.dwellUntil = Date.now() + (message ? between(MESSAGE_WIDE_FOR, this.rnd) * this.scale : this.otherDwell(input));
     }
   }
