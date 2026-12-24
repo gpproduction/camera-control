@@ -708,7 +708,10 @@ const routes = {
     return { ok: true, power: "on", restored };
   },
 
-  "POST /api/cam/:id/tracking": async (l, b) => setTracking(l, !!b.on),
+  // The Track switch is the operator's word on following (Dec 24): auto switch reads
+  // l.followWanted to decide whether a leader move follows (tracking on) or only parks on
+  // the shot (tracking off). Only operator actions set it, never auto's own moves.
+  "POST /api/cam/:id/tracking": async (l, b) => { l.followWanted = !!b.on; return setTracking(l, !!b.on); },
 
   // The Live warning on or off for this camera: { on: true | false }. Saved, so it applies to
   // every browser. Off means moves go straight through while the camera is on program.
@@ -996,6 +999,7 @@ const routes = {
 
   // Start following whoever the camera is framed on now (after Follow found someone who moved).
   "POST /api/cam/:id/follow-here": async (l, b) => {
+    l.followWanted = true; // the operator asked for following
     const name = b.name ? String(b.name).slice(0, 40) : null;
     const t = await followHere(l, { tiltLock: !!b.tiltLock, name });
     note(`${l.cam.name}: following ${name ? `"${name}"` : "who's in the shot"}${b.moved ? " (found somewhere else on stage)" : ""}${b.tiltLock ? " with Tilt Lock (to keep the headroom)" : ""}`);
@@ -1640,6 +1644,8 @@ const autoSwitch = new AutoSwitch({
     if (state === "no pictures") return { ok: false, why: "has no pictures" };
     return { ok: true };
   },
+  // The speaker has left the hold zone and the Mac tracker is panning after them.
+  ptzEscaped: () => { const l = ptzLive(); return !!(l?.hold?.running && l.hold.state === "following"); },
   saveWeights: (w) => { config.autoSwitch = { ...autoSettings(), weights: w }; saveConfig(); },
   note,
 });

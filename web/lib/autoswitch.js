@@ -297,6 +297,22 @@ export class AutoSwitch {
       } else this.lyricCue = null;
     }
 
+    // Message: the speaker walked out of the hold zone and the tracker is panning after him —
+    // don't show the pan, cut to the wide full-body shot at once and let the camera catch up
+    // off air (Dec 24, user). Needs Mac Vision tracking on; otherwise there is no signal.
+    if (this.sectionKind === "message" && this.leaders.length && a.programInput === st.ptz
+      && this.d.ptzEscaped?.() && Date.now() - (this.lastTake?.t ?? 0) > 3000 * this.scale) {
+      this.busy = true;
+      try {
+        if (await this.take(st.wide, "the speaker is on the move — full body", { mix: true })) {
+          this.say("Speaker left the shot: wide");
+          this.wideBreakUntil = Date.now() + between(MESSAGE_WIDE_FOR, this.rnd) * this.scale;
+          this.dwellUntil = this.wideBreakUntil;
+        } else this.dwellUntil = Date.now() + 2000 * this.scale;
+      } finally { this.busy = false; }
+      return;
+    }
+
     const onPtz = a.programInput === st.ptz;
     // While off air, get the PTZ onto the leader.
     if (!onPtz && this.leaders.length && !this.ptzReady && !this.ptzBusy) this.framePtz();
@@ -350,6 +366,8 @@ export class AutoSwitch {
         this.wideBreakUntil = Date.now() + between(MESSAGE_WIDE_FOR, this.rnd) * this.scale;
         this.dwellUntil = this.wideBreakUntil;
       } else if (this.ptzReady) {
+        // Don't go back while the speaker is still on the move: the wide holds him full body.
+        if (this.d.ptzEscaped?.()) { this.dwellUntil = now + 2500 * this.scale; return; }
         const health = this.d.ptzHealthy?.() ?? { ok: true };
         if (!health.ok) { this.say(`Staying wide: camera 1 ${health.why || "isn't ready"}`); this.dwellUntil = now + 5000 * this.scale; return; }
         const name = this.leaders[this.leaderIx]?.name;

@@ -39,7 +39,7 @@ Switcher page (two taps to start; Settings: cameras 1–4 as ATEM inputs — 1 i
 Auto (the ATEM's own transition), pace Slow/Medium/Fast, hold after a hand switch), AUTO pill in the top bar
 of every page, `GET/POST /api/autoswitch` (settings in `config.autoSwitch`, operator switch `allow.autoswitch`).
 Rules: off at every restart; the section = Backstage's item on now (`serviceSummary().now`, with withSpeaker),
-its leaders mapped to PTZ person shots by PCO person id (else a shot with their name); **auto never touches tracking** (Dec 24, user mid Christmas Eve prep: tracking "not staying on the shots correctly", "i will handle turning on/off tracking" — goFollow recalls without follow, so it parks on the shot and the operator owns the Track switch); new section with the
+its leaders mapped to PTZ person shots by PCO person id (else a shot with their name); **auto never touches tracking** (Dec 24, user mid Christmas Eve prep: tracking "not staying on the shots correctly", "i will handle turning on/off tracking" — goFollow recalls with follow = `l.followWanted` — the Track switch is the operator's word: tracking turned ON by hand means leader moves follow again, OFF means they only park; set in POST tracking and follow-here, never by auto); new section with the
 PTZ on program → take the wide camera first, then move (shot/recall follow:true, `fromAuto`), wait 1.2 s,
 take the PTZ; dwell on the PTZ, cut to another of cameras 2–4, next leader while off air. Never moves the PTZ
 on program; only switches when program is one of its cameras (ProPresenter etc. → waits); a program change it
@@ -54,7 +54,11 @@ input is an acceptance, not a hold). **Live reasoning feed** on the card while o
 `feed`, newest first, 10 shown). **Message pacing** (section.kind from the SERMON regex): stay on
 the speaker ~2.5–4 min, a 10–16 s breath of wide, gentle mixes, only speaker+wide. **Pre-position
 during videos**: while program isn't one of its cameras it still reads the section and frames the
-PTZ for the next leader. **ptzHealthy** dep: never takes a PTZ whose Mac tracker says lost/no
+PTZ for the next leader. **Escape cut (Dec 24, user, pre service)**: during the Message, when the
+Mac tracker reports the speaker left the hold zone (`ptzEscaped` dep = l.hold.state "following"),
+auto cuts to the wide full-body shot at once (mix, pre-empts the dwell, breath-guarded) instead of
+showing the pan, and won't return to the speaker while he's still on the move; needs Mac Vision
+tracking on — with tracking off there's no signal. Unit test with a fake escape flag. **ptzHealthy** dep: never takes a PTZ whose Mac tracker says lost/no
 pictures. **Wide holds ~1.35×**; mood toggle on the card (Upbeat=cut / Gentle=mix + 1.3× dwell,
 runtime only). **Override memory**: a hand switch within 5 s of an auto take drops that camera's
 weight ×0.85 (floor 0.4, `settings.weights`, saved; shown in Settings with a reset button);

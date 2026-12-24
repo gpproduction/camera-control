@@ -144,6 +144,37 @@ test("follow the song: a new chorus goes wide, a new verse goes back to the lead
   sw.stop("test");
 });
 
+// Dec 24, user: during the Message, "when the speaking pastor gets out of the hold zone the
+// camera should switch to camera 2 which is a full body shot" — no panning on air.
+test("message: the speaker leaving the hold zone cuts to the wide, and it waits to come back", async () => {
+  const a = (await import("node:assert/strict")).default;
+  const at = fakeAtem(1); // the speaker's camera is on program
+  let escaped = false;
+  const sw = new AutoSwitch({
+    atem: () => at,
+    settings: () => ({ ...AUTO_DEFAULTS, pace: "medium" }),
+    section: () => ({ key: "msg", title: "Message", kind: "message", leaders: [{ name: "Josh", personId: "9" }] }),
+    shotFor: () => "Josh shot",
+    goFollow: async () => { await wait(10); },
+    ptzEscaped: () => escaped,
+    note: () => {},
+  }, { tickMs: 20, scale: 0.01, random: () => 0.5 });
+  sw.start();
+  const until = async (fn, ms = 2500) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await wait(20); } return fn(); };
+  // The opening dance goes wide first, moves camera 1, then takes it back: wait it out.
+  let sawWide = false;
+  a.ok(await until(() => { if (at.programInput === 2) sawWide = true; return sawWide && at.programInput === 1; }), "settled on the speaker after the opening dance");
+  await wait(60); // a breath past the last take
+  escaped = true;
+  a.ok(await until(() => at.programInput === 2), "cut to the full-body wide when he left the zone");
+  a.ok(sw.public().feed.some((f) => /Speaker left the shot/.test(f.s)), "the feed says why");
+  await wait(300); // well past the usual breath of wide
+  a.equal(at.programInput, 2, "stays full body while he's still on the move");
+  escaped = false;
+  a.ok(await until(() => at.programInput === 1), "back on the speaker once he settles");
+  sw.stop("test");
+});
+
 test("follow the song: lyrics off means the lyric feed changes nothing", async () => {
   const a = (await import("node:assert/strict")).default;
   const at = fakeAtem(1);
