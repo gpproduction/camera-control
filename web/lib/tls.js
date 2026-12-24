@@ -37,6 +37,8 @@ export function ensureCerts(dir, now = Date.now()) {
   const host = os.hostname().replace(/\.local$/i, "").replace(/[^A-Za-z0-9-]/g, "") || "mac";
   const ips = [...new Set(["127.0.0.1", ...lanAddresses()])];
   const names = [...new Set(["localhost", host, `${host}.local`])];
+  // The certificate's name (CN) holds at most 64 characters, and some Macs' names are longer
+  // (GitHub's test Macs are): the CA's name keeps the first 40; the full name stays in the SAN.
 
   if (!fs.existsSync(p("ca.pem")) || !fs.existsSync(p("ca-key.pem"))) {
     fs.writeFileSync(p("ca.cnf"), `[req]
@@ -44,7 +46,7 @@ distinguished_name = dn
 prompt = no
 x509_extensions = v3_ca
 [dn]
-CN = Camera Control (${host})
+CN = Camera Control (${host.slice(0, 40)})
 O = Camera Control
 [v3_ca]
 basicConstraints = critical, CA:TRUE, pathlen:0
