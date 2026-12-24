@@ -246,6 +246,12 @@ function renderAuto() {
   set($("#autoInputs"), ins.map((i) => `<button type="button" data-id="${i.id}" class="${st.inputs.includes(i.id) ? "on" : ""}" aria-pressed="${st.inputs.includes(i.id)}">${esc(i.long || i.short)}</button>`).join(""));
   set($("#autoPtz"), st.inputs.map((id) => `<option value="${id}"${id === st.ptz ? " selected" : ""}>${esc(name(id))}</option>`).join(""));
   set($("#autoWide"), st.inputs.filter((id) => id !== st.ptz).map((id) => `<option value="${id}"${id === st.wide ? " selected" : ""}>${esc(name(id))}</option>`).join(""));
+  if (document.activeElement !== $("#autoLyrics")) $("#autoLyrics").checked = !!st.lyrics;
+  const pp = auto.propresenter ?? {};
+  $("#autoLyricsState").textContent = !st.lyrics ? ""
+    : !pp.host ? "Set the ProPresenter address in Setup → Backstage first."
+    : pp.online ? `ProPresenter: ${pp.presentation ?? "connected"}${pp.group ? ` — ${pp.group}` : ""}`
+    : "ProPresenter isn't answering (it polls only while this is on).";
   for (const b of $("#autoTrans").children) b.classList.toggle("on", b.dataset.v === st.transition);
   for (const b of $("#autoPace").children) b.classList.toggle("on", b.dataset.v === st.pace);
   if (document.activeElement !== $("#autoHold")) $("#autoHold").value = String(st.holdSeconds);
@@ -279,6 +285,7 @@ $("#autoInputs").onclick = (e) => {
   autoSave({ inputs });
 };
 $("#autoPtz").onchange = (e) => autoSave({ ptz: +e.target.value });
+$("#autoLyrics").onchange = (e) => autoSave({ lyrics: e.target.checked });
 $("#autoWide").onchange = (e) => autoSave({ wide: +e.target.value });
 $("#autoHold").onchange = (e) => autoSave({ holdSeconds: +e.target.value });
 $("#autoTrans").onclick = (e) => e.target.dataset.v && autoSave({ transition: e.target.dataset.v });

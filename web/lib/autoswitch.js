@@ -27,7 +27,7 @@ const PACE = {
   medium: { ptz: [14, 26], other: [6, 11] },
   fast: { ptz: [8, 15], other: [4, 7] },
 };
-export const AUTO_DEFAULTS = { inputs: [1, 2, 3, 4], ptz: 1, wide: 2, transition: "cut", pace: "medium", holdSeconds: 20, mode: "full", weights: {} };
+export const AUTO_DEFAULTS = { inputs: [1, 2, 3, 4], ptz: 1, wide: 2, transition: "cut", pace: "medium", holdSeconds: 20, mode: "full", weights: {}, lyrics: false };
 const VETO_MS = 2500;          // Full Auto: how long a pick sits on Preview before the take
 const WIDE_DWELL = 1.35;       // the wide camera holds longer than the tighter ones
 const MESSAGE_WIDE_EVERY = [150, 240]; // seconds on the speaker before a breath of wide
@@ -50,6 +50,7 @@ export function cleanAutoSettings(b = {}, old = AUTO_DEFAULTS) {
     pace: PACE[b.pace] ? b.pace : old.pace,
     holdSeconds: Number.isFinite(Number(b.holdSeconds)) ? Math.max(5, Math.min(120, n(b.holdSeconds))) : old.holdSeconds,
     mode: ["full", "assist"].includes(b.mode) ? b.mode : (old.mode ?? "full"),
+    lyrics: b.lyrics != null ? !!b.lyrics : (old.lyrics ?? false),
     weights: b.weights === null ? {} : (typeof b.weights === "object" && b.weights ? Object.fromEntries(Object.entries(b.weights).map(([k, v]) => [k, Math.max(0.4, Math.min(1, Number(v) || 1))]) ) : (old.weights ?? {})),
   };
 }
@@ -259,6 +260,43 @@ export class AutoSwitch {
     if (now < this.holdUntil) return;
     if (this.status.startsWith("Holding")) this.status = "Running";
 
+    // Song-aware (Dec 24, user: leader on verses, wide on choruses and bridges; lyrics switch,
+    // off by default): a NEW chorus or verse from ProPresenter is a musical cut point, so it
+    // may pre-empt the dwell — but never twice for one change, never within a breath of the
+    // last take, and only during songs, with everything else (veto, assist, holds) as usual.
+    const ly = st.lyrics && this.sectionKind !== "message" ? this.d.lyric?.() : null;
+    if (ly && ly.kind && ly.changedAt !== this.lyricSeen) { this.lyricSeen = ly.changedAt; this.lyricCue = { ...ly, at: now }; }
+    if (this.lyricCue && now - this.lyricCue.at > 10000 * this.scale) this.lyricCue = null; // too old to act on
+    if (this.lyricCue && Date.now() - (this.lastTake?.t ?? 0) > 4000 * this.scale) {
+      const cue = this.lyricCue;
+      if (cue.kind === "chorus") {
+        if (a.programInput === st.wide || !st.inputs.includes(a.programInput)) this.lyricCue = null;
+        else {
+          this.lyricCue = null; this.busy = true;
+          try {
+            if (await this.take(st.wide, `${cue.group} — everyone sings, going wide`)) {
+              this.say(`${cue.group}: wide`);
+              this.dwellUntil = Date.now() + this.otherDwell(st.wide);
+            }
+          } finally { this.busy = false; }
+          return;
+        }
+      } else if (cue.kind === "verse") {
+        if (a.programInput === st.ptz) this.lyricCue = null;
+        else if (this.ptzReady && this.leaders.length && (this.d.ptzHealthy?.() ?? { ok: true }).ok) {
+          this.lyricCue = null; this.busy = true;
+          try {
+            const name = this.leaders[this.leaderIx]?.name;
+            if (await this.take(st.ptz, `${cue.group} — back to ${name}`)) {
+              this.say(`${cue.group}: on ${name}`);
+              this.dwellUntil = Date.now() + this.ptzDwell();
+            }
+          } finally { this.busy = false; }
+          return;
+        }
+      } else this.lyricCue = null;
+    }
+
     const onPtz = a.programInput === st.ptz;
     // While off air, get the PTZ onto the leader.
     if (!onPtz && this.leaders.length && !this.ptzReady && !this.ptzBusy) this.framePtz();
@@ -340,11 +378,15 @@ export class AutoSwitch {
     let ms = between(PACE[this.s.pace].other, this.rnd) * this.scale;
     if (input === this.s.wide) ms *= WIDE_DWELL;
     if (this.mood === "gentle") ms *= 1.3;
+    // Lyrics on: the wide shot rides out the chorus a little longer.
+    if (this.s.lyrics && input === this.s.wide && this.d.lyric?.()?.kind === "chorus") ms *= 1.5;
     return ms;
   }
   ptzDwell() {
     let ms = between(PACE[this.s.pace].ptz, this.rnd) * this.scale;
     if (this.mood === "gentle") ms *= 1.3;
+    // Lyrics on: stay with the leader while their verse runs.
+    if (this.s.lyrics && this.d.lyric?.()?.kind === "verse") ms *= 1.5;
     return ms;
   }
 

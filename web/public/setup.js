@@ -296,7 +296,18 @@ async function loadBackstage() {
     : !c.online ? "Backstage isn't answering chat yet."
     : b.chatKeySet ? `On, as ${b.station || "Cameras"}. Sending works.`
     : `On, as ${b.station || "Cameras"} — read only until the key is pasted here.`;
+  // ProPresenter for "Follow the song" (Dec 24).
+  const pp = b.propresenter ?? {};
+  if (document.activeElement !== $("#ppHost")) $("#ppHost").value = pp.host || "";
+  if (document.activeElement !== $("#ppPort")) $("#ppPort").value = pp.port || 1025;
+  if (pp.host) $("#ppState").textContent = pp.on
+    ? (pp.online ? `Connected: ${pp.presentation ?? "ProPresenter"}${pp.group ? ` — ${pp.group}` : ""}.` : "Saved, but ProPresenter isn't answering (it polls only while \"Follow the song\" is on).")
+    : "Saved. It connects once Auto switch's \"Follow the song\" is turned on (Switcher tab → Auto switch → Settings).";
 }
+$("#ppSave").onclick = async () => {
+  const r = await api("/api/setup", { propresenter: { host: $("#ppHost").value.trim(), port: +$("#ppPort").value || 1025 } });
+  if (r.ok) loadBackstage();
+};
 $("#chatSave").onclick = async () => {
   const body = { url: $("#bsUrl").value.trim(), station: $("#chatStation").value };
   const key = $("#chatKey").value.trim();

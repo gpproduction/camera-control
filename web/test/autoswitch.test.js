@@ -113,6 +113,58 @@ test("camera list: six inputs stick; dropping the PTZ or the wide picks a sane o
   assert.notEqual(collide.wide, collide.ptz, "wide can't be the PTZ");
 });
 
+// Dec 24, user: "leader shot more when they are on verses … more wide shots in choruses/bridges".
+test("follow the song: a new chorus goes wide, a new verse goes back to the leader, once each", async () => {
+  const a = (await import("node:assert/strict")).default;
+  let lyric = null;
+  const { a: atem, sw } = (() => {
+    const at = fakeAtem(1); // start on the PTZ
+    const sw2 = new AutoSwitch({
+      atem: () => at,
+      settings: () => ({ ...AUTO_DEFAULTS, lyrics: true, pace: "slow" }),
+      section: () => ({ key: "song1", title: "Song 1", leaders: [{ name: "Ann", personId: "1" }] }),
+      shotFor: () => "Ann shot",
+      goFollow: async () => { await wait(10); },
+      lyric: () => lyric,
+      note: () => {},
+    }, { tickMs: 20, scale: 0.01, random: () => 0.5 });
+    return { a: at, sw: sw2 };
+  })();
+  sw.start();
+  const feedLines = (re) => sw.public().feed.filter((f) => re.test(f.s));
+  const until = async (fn, ms = 2000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await wait(25); } return fn(); };
+  await wait(120); // past the first take's breath
+  lyric = { group: "Chorus 1", kind: "chorus", changedAt: 1000 };
+  a.ok(await until(() => feedLines(/Chorus 1: wide/).length === 1), "chorus: went wide once");
+  a.ok(atem.log.includes(2), "the wide camera really went to program");
+  await wait(150); // dwells keep running, but the same lyric change must not fire again
+  a.equal(feedLines(/Chorus 1: wide/).length, 1, "one lyric change, one move");
+  lyric = { group: "Verse 2", kind: "verse", changedAt: 2000 };
+  a.ok(await until(() => feedLines(/Verse 2: on Ann/).length >= 1), "verse: back to the leader");
+  sw.stop("test");
+});
+
+test("follow the song: lyrics off means the lyric feed changes nothing", async () => {
+  const a = (await import("node:assert/strict")).default;
+  const at = fakeAtem(1);
+  let lyric = { group: "Chorus 1", kind: "chorus", changedAt: 1 };
+  const sw = new AutoSwitch({
+    atem: () => at,
+    settings: () => ({ ...AUTO_DEFAULTS, pace: "slow" }), // lyrics: false
+    section: () => ({ key: "song1", title: "Song 1", leaders: [{ name: "Ann", personId: "1" }] }),
+    shotFor: () => "Ann shot",
+    goFollow: async () => { await wait(10); },
+    lyric: () => lyric,
+    note: () => {},
+  }, { tickMs: 20, scale: 0.01, random: () => 0.5 });
+  sw.start();
+  await wait(100);
+  lyric = { group: "Chorus 1", kind: "chorus", changedAt: 500 };
+  await wait(120);
+  a.ok(!sw.public().feed.some((f) => /Chorus/.test(f.s)), "no lyric lines in the feed");
+  sw.stop("test");
+});
+
 // ---------- Dec 21: Full Auto & Assist, reasoning feed, human pacing ----------
 
 test("assist mode: suggests on Preview, never cuts; the operator's cut is an acceptance, not a hand switch", async () => {

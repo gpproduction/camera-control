@@ -24,6 +24,7 @@ import { HyperDeck, findHyperDecks } from "./lib/hyperdeck.js";
 import { ensureCerts } from "./lib/tls.js";
 import { easePan } from "./lib/ease.js";
 import { AutoSwitch, AUTO_DEFAULTS, cleanAutoSettings } from "./lib/autoswitch.js";
+import { ProPresenter } from "./lib/propresenter.js";
 import { Vision } from "./lib/vision.js";
 import { HoldTracker } from "./lib/tracker.js";
 import { GrayPipe, measureVideoLag } from "./lib/lagtest.js";
@@ -1177,7 +1178,7 @@ const routes = {
   },
 
   // ---------- Backstage (where we are in the service) and this week's people ----------
-  "GET /api/backstage": (_, __, req) => ({ url: config.backstage?.url ?? "", station: config.backstage?.station || "Cameras", chatKeySet: !!config.backstage?.chatKey, chat: chat.summary(chatStationFor(req)), ...(serviceSummary() ?? { state: "not set up" }) }),
+  "GET /api/backstage": (_, __, req) => ({ url: config.backstage?.url ?? "", station: config.backstage?.station || "Cameras", chatKeySet: !!config.backstage?.chatKey, chat: chat.summary(chatStationFor(req)), propresenter: propresenter.summary(), ...(serviceSummary() ?? { state: "not set up" }) }),
   "POST /api/backstage/setup": async (_, b) => {
     const url = String(b.url ?? "").trim().replace(/\/+$/, "");
     if (url && !/^https?:\/\/[A-Za-z0-9.\-]+(:\d+)?$/.test(url)) return { ok: false, error: "Use an address like http://192.168.1.20:8080" };
@@ -1384,7 +1385,7 @@ const routes = {
   },
 
   // ---------- Auto switch (lib/autoswitch.js) ----------
-  "GET /api/autoswitch": () => ({ ok: true, ...autoSwitch.public(), sections: autoPreview() }),
+  "GET /api/autoswitch": () => ({ ok: true, ...autoSwitch.public(), sections: autoPreview(), propresenter: propresenter.summary() }),
   // ---------- Button boxes (Bitfocus Companion and the like, Dec 24) ----------
   // One URL per button, the key in the query, GET or POST, no body needed — made for
   // Companion's Generic HTTP module. ?set=on|off|toggle, and optionally &mode=full|assist
@@ -1469,6 +1470,13 @@ const routes = {
       config.atem = { ...(config.atem ?? {}), buttons: list.some((v) => v != null) ? list : undefined };
       saveConfig();
       return { ok: true, buttons: config.atem.buttons ?? null };
+    }
+    if (b.propresenter !== undefined && !Array.isArray(b.cameras)) {
+      const host = String(b.propresenter?.host ?? "").trim();
+      const port = Math.max(1, Math.min(65535, Math.round(Number(b.propresenter?.port)) || 1025));
+      config.propresenter = /^[A-Za-z0-9.\-]*$/.test(host) && host ? { host, port } : undefined;
+      saveConfig();
+      return { ok: true, propresenter: propresenter.summary() };
     }
     if ((b.atemHost !== undefined || b.atemControl !== undefined) && !Array.isArray(b.cameras)) {
       if (b.atemHost !== undefined) {
@@ -1560,6 +1568,14 @@ const chat = new Chat({
   note,
 });
 chat.start();
+// Which part of the song ProPresenter is showing (the auto card's "Follow the song", Dec 24).
+// Polls only while that switch is on and a host is set — otherwise it never touches the network.
+const propresenter = new ProPresenter({
+  where: () => ({ host: config.propresenter?.host ?? "", port: config.propresenter?.port || 1025 }),
+  wanted: () => !!config.propresenter?.host && !!autoSettings().lyrics,
+  note,
+});
+propresenter.start();
 /** Which station a browser speaks as (Dec 22, user: one person runs the switcher, another the
  *  cameras). A locked browser whose Operator-mode name is a Backstage station (case ignored) is
  *  that station; every other browser is this computer's default from Setup → Backstage. */
@@ -1612,6 +1628,7 @@ const autoSwitch = new AutoSwitch({
     if (r && r.ok === false) throw new Error(r.error || "couldn't go to the shot");
   },
   // Never put a PTZ on air whose Mac Vision tracker has lost its person or has no pictures.
+  lyric: () => propresenter.lyric(),
   ptzHealthy: () => {
     const l = ptzLive();
     if (!l) return { ok: false, why: "isn't connected" };

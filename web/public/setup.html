@@ -140,6 +140,13 @@
           <button id="chatSave" class="pillbtn">Save</button>
         </div>
         <p class="help">Short messages with Front of House, the ProPresenter operator and the stage, through Backstage. In Backstage, open Admin → Production chat, copy the Camera Control key and paste it here. Without it, Camera Control shows the messages but can't send or answer them. The Chat button is in the top bar of every page; a message for a browser's station shows across the top until someone there presses Got it. <b>Who a browser speaks as:</b> a locked browser whose Operator mode name is one of the stations (say the switcher computer is named "Switcher", and "Switcher" is in Backstage's station list) sends and gets messages as that station; every other browser uses the station picked here. The chat panel's header says which one it is ("as Cameras").</p>
+        <h3 class="subhead">ProPresenter — for Auto switch's "Follow the song"</h3>
+        <div class="row">
+          <input id="ppHost" placeholder="192.168.1.5" autocomplete="off" class="grow" aria-label="ProPresenter address">
+          <input id="ppPort" type="number" min="1" max="65535" placeholder="1025" style="width:92px" aria-label="Port">
+          <button id="ppSave" class="pillbtn">Save</button>
+        </div>
+        <p class="help" id="ppState">The same address as Backstage's ProPresenter connection (Backstage Admin → Connections → ProPresenter). Used only while Auto switch's "Follow the song" is on: Camera Control reads which slide group is on screen (Verse 2, Chorus 1, Bridge) so verses stay on the leader and choruses go wide. Nothing in ProPresenter is ever changed.</p>
       </div>
       <p class="help">The same address you open Backstage's dashboard with, without /dashboard. Camera Control only reads Backstage's dashboard state; it never changes anything there.</p>
     </section>
