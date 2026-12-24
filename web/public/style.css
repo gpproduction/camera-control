@@ -804,6 +804,16 @@ body.deny-autoswitch .op-autoswitch { display: none !important; }
 .autocard.on .autotoggle { background: var(--success); color: #000; } .autocard.on .autotoggle i { background: #000; box-shadow: none; animation: mpulse 1.6s ease-in-out infinite; }
 .autocard.on { box-shadow: inset 0 0 0 2px rgba(50,215,75,.45); }
 .autotext { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.autotoggle { white-space: nowrap; flex: 0 0 auto; }
+/* Phones: the head wraps (unwrapped, the status text was crushed to width 0 and wrapped
+   letter-by-letter into a ~400px-tall column — the Dec 24 "huge empty card"), and the
+   status line takes a row of its own. */
+@media (max-width: 760px) {
+  .autohead { flex-wrap: wrap; gap: 8px 10px; }
+  .autohead .grow { display: none; }
+  .autotext { order: 9; flex: 1 1 100%; }
+  .autotext .sub { white-space: normal; }
+}
 .autotext b { font-size: 14px; } .autotext .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .autoset { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 14px; }
 .autogrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px 18px; align-items: start; }
